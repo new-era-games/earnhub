@@ -10,7 +10,9 @@
 // strips any Domain attribute from Set-Cookie so the browser keeps the cookie
 // host-only on the Pages origin.
 
-const UPSTREAM = 'https://earnhub-api.printixsuport0.workers.dev';
+// The staging Pages project proxies to the staging Worker. Production keeps
+// its own deployment; nothing here points at the production Worker.
+const UPSTREAM = 'https://earnhub-staging-api.printixsuport0.workers.dev';
 
 export async function onRequest(context) {
   const { request } = context;

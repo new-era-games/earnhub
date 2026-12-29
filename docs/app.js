@@ -483,7 +483,7 @@ async function renderWallet() {
   view.innerHTML = `
     <div class="card gold">
       <div class="balance"><span class="label">${t('wallet.availableToWithdraw')}</span>
-        <span class="amount">${moneyHtml(b.availableCents)}<small>${esc(w.currency)}</small></span></div>
+        <span class="amount">${moneyHtml(b.availableCents)}</span></div>
       <p class="tiny muted mt-sm">${t('wallet.ledgerNote')}</p>
     </div>
     <div class="grid two mt">
