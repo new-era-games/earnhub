@@ -8,6 +8,7 @@ import { bitlabsReconciliation } from '../../services/bitlabs.js';
 import { listAllTickets, getTicket, addMessage, setTicketStatus } from '../../services/support.js';
 import { notify } from '../../services/notifications.js';
 import { providerStatus } from '../../services/providers.js';
+import { listVersions, publishVersion, acceptanceReport, reviewItems } from '../../services/policies.js';
 import { postLedgerEntry } from '../../services/ledger.js';
 import { newId } from '../../core/ids.js';
 import {
@@ -173,6 +174,42 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/providers/bitlabs/reconciliation', async (request, { auth }) => {
     requireAdmin(auth);
     return json(await bitlabsReconciliation(ctx.db, ctx.config));
+  });
+
+  /* ---------------------------- policies -------------------------- */
+
+  router.get('/api/admin/policies', async (request, { auth }) => {
+    requireAdmin(auth);
+    return json({
+      versions: await listVersions(ctx.db),
+      reviewItems: reviewItems(),
+    });
+  });
+
+  router.get('/api/admin/policies/acceptances', async (request, { auth }) => {
+    requireAdmin(auth);
+    const url = new URL(request.url);
+    return json({
+      acceptances: await acceptanceReport(ctx.db, {
+        key: url.searchParams.get('key'),
+        version: url.searchParams.get('version') ? Number(url.searchParams.get('version')) : null,
+      }),
+    });
+  });
+
+  router.post('/api/admin/policies', async (request, { auth }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const result = await publishVersion(ctx.db, {
+      key: body.key, lang: body.lang, title: body.title, body: body.body,
+      summary: body.summary ?? null, effectiveAt: body.effectiveAt, createdBy: admin.id,
+    });
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'policy.publish',
+      targetType: 'policy', targetId: `${result.key}@${result.version}`,
+      details: { lang: result.lang }, ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json(result, 201);
   });
 
   /* --------------------------- support ---------------------------- */

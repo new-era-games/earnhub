@@ -14,9 +14,9 @@ describe('schema and migrations', () => {
     const again = await migrate(db);
     assert.equal(again.length, 0);
     const rows = await db.all('SELECT * FROM schema_migrations');
-    assert.equal(rows.length, 7);
+    assert.equal(rows.length, 8);
     const versions = rows.map((r) => Number(r.version)).sort();
-    assert.deepEqual(versions, [1, 2, 3, 4, 5, 6, 7]);
+    assert.deepEqual(versions, [1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it('has every required table', async () => {
@@ -24,7 +24,8 @@ describe('schema and migrations', () => {
     for (const table of ['users', 'sessions', 'tasks', 'task_completions', 'offers', 'provider_events',
       'ledger_entries', 'withdrawal_requests', 'admin_audit_log', 'activity_log', 'rate_limits',
       'email_verifications', 'password_resets', 'provider_revenue', 'provider_callback_replays',
-      'notifications', 'support_tickets', 'support_messages', 'user_settings']) {
+      'notifications', 'support_tickets', 'support_messages', 'user_settings',
+      'policy_versions', 'policy_acceptances', 'policy_review_items']) {
       assert.ok(names.includes(table), `missing table ${table}`);
     }
   });

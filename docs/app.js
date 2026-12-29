@@ -184,10 +184,13 @@ const ROUTES = {
   faq: renderFaq,
   support: renderSupport,
   settings: renderSettings,
+  policies: renderPolicies,
   profile: renderProfile,
   admin: renderAdmin,
 };
 
+// Policies are public: someone deciding whether to sign up must be able to
+// read them before they have an account.
 const PROTECTED = new Set(['dashboard', 'tasks', 'offers', 'wallet', 'referrals', 'notifications', 'faq', 'support', 'settings', 'profile', 'admin']);
 
 function currentRoute() {
@@ -325,7 +328,10 @@ function renderLanding() {
       </div>
       <p class="tiny muted mt">${t('landing.noFake')}</p>
     </div>
-    <footer class="foot">${CFG.staging ? t('landing.footer') : 'EarnHub'}</footer>`;
+    <footer class="foot">
+      <a class="link" href="#/policies">${t('nav.policies')}</a>
+      <div class="mt-sm">${CFG.staging ? t('landing.footer') : 'EarnHub'}</div>
+    </footer>`;
 }
 
 function authCard(title, subtitle, fieldsHtml, submitLabel, action, footerHtml) {
@@ -364,6 +370,11 @@ function renderRegister() {
         <span class="hint">${t('field.passwordHint')}</span></div>
       <div class="field"><label for="referralCode">${t('field.referral')}</label>
         <input id="referralCode" name="referralCode" autocapitalize="characters" dir="ltr" /></div>
+      <label class="check">
+        <input type="checkbox" id="consent" name="consent" required />
+        <span class="small">${t('policies.signupConsent')}
+          <a class="link" href="#/policies/terms">${t('policies.title')}</a></span>
+      </label>
     `, t('register.submit'), 'register', `
       <p class="small">${t('register.haveAccount')} <a href="#/login" class="link">${t('register.signInLink')}</a></p>
       <p class="tiny muted">${t('register.note')}</p>
@@ -595,6 +606,8 @@ async function renderProfile() {
           <div class="sub">${t('faq.title')}</div></div></a>
         <a class="item" href="#/support"><div><div class="title">${t('nav.support')}</div>
           <div class="sub">${t('support.subtitle')}</div></div></a>
+        <a class="item" href="#/policies"><div><div class="title">${t('nav.policies')}</div>
+          <div class="sub">${t('policies.subtitle')}</div></div></a>
         <a class="item" href="#/notifications"><div><div class="title">${t('nav.notifications')}</div>
           <div class="sub">${t('notif.title')}</div></div></a>
       </div>
@@ -610,7 +623,7 @@ async function renderProfile() {
     </div>`;
 }
 
-const ADMIN_PANELS = ['overview', 'users', 'rewards', 'withdrawals', 'support', 'finance', 'fraud', 'providers', 'audit'];
+const ADMIN_PANELS = ['overview', 'users', 'rewards', 'withdrawals', 'support', 'finance', 'fraud', 'providers', 'policies', 'audit'];
 
 function adminNav(active) {
   return `<div class="admin-nav scroll-x">${ADMIN_PANELS.map((key) => `
@@ -632,6 +645,7 @@ async function renderAdmin() {
   if (which === 'finance') return adminFinance(draw);
   if (which === 'fraud') return adminFraud(draw);
   if (which === 'providers') return adminProviders(draw);
+  if (which === 'policies') return adminPolicies(draw);
   return adminAudit(draw);
 }
 
@@ -803,6 +817,38 @@ async function adminProviders(draw) {
     </div>`);
 }
 
+async function adminPolicies(draw) {
+  const data = await api('/api/admin/policies');
+  const accepted = await api('/api/admin/policies/acceptances');
+  draw(`
+    <div class="card">
+      <h3>${t('admin.policies.versions')}</h3>
+      <div class="list mt-sm">
+        ${data.versions.map((v) => `<div class="item">
+          <div><div class="title">${esc(v.key)} · ${t('policies.version', { v: v.version })}</div>
+            <div class="sub">${esc(v.lang.toUpperCase())} · ${shortDate(v.createdAt)}</div></div>
+          <span class="chip ${v.published ? 'ok' : 'off'}">${v.published ? t('chip.live') : t('chip.notEnabled')}</span>
+        </div>`).join('')}
+      </div>
+    </div>
+    <div class="card mt">
+      <h3>${t('admin.policies.review')}</h3>
+      <div class="list mt-sm">
+        ${data.reviewItems.map((i) => `<div class="item"><div>
+          <div class="title">${esc(i.docKey)}</div><div class="sub">${esc(i.note)}</div></div></div>`).join('')}
+      </div>
+    </div>
+    <div class="card mt">
+      <h3>${t('admin.policies.acceptances')}</h3>
+      <div class="scroll-x"><table class="table">
+        <thead><tr><th>${t('th.user')}</th><th>${t('th.action')}</th><th>${t('th.when')}</th></tr></thead>
+        <tbody>${accepted.acceptances.slice(0, 50).map((a) => `
+          <tr><td class="tiny">${esc(a.email)}</td><td>${esc(a.docKey)} v${a.version}</td>
+            <td class="tiny">${shortDate(a.acceptedAt)}</td></tr>`).join('')
+          || `<tr><td colspan="3" class="muted">—</td></tr>`}</tbody></table></div>
+    </div>`);
+}
+
 async function adminAudit(draw) {
   const audit = await api('/api/admin/audit-log');
   draw(`<div class="section-title"><h2>${t('admin.audit')}</h2><span class="chip">${audit.entries.length}</span></div>
@@ -813,6 +859,53 @@ async function adminAudit(draw) {
           <td>${esc(a.action)}</td><td class="tiny">${esc(a.target_id || '')}</td></tr>`).join('')
           || `<tr><td colspan="4" class="muted">${t('admin.noAudit')}</td></tr>`}
       </tbody></table></div></div>`);
+}
+
+
+/* ------------------------------ policies -------------------------------- */
+
+async function renderPolicies() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  const key = parts[1];
+  if (key) {
+    const data = await api(`/api/policies/${encodeURIComponent(key)}?lang=${LANG}`);
+    const doc = data.document;
+    view.innerHTML = `
+      <a class="small link" href="#/policies">← ${t('policies.back')}</a>
+      <div class="section-title"><h2>${esc(doc.title)}</h2>
+        <span class="chip">${t('policies.version', { v: doc.version })}</span></div>
+      <p class="tiny muted">${t('policies.effective', { date: shortDate(doc.effectiveAt) })}</p>
+      <div class="card mt">
+        ${doc.sections.map((sec) => `
+          <h3 class="mt-sm">${esc(sec.heading)}</h3>
+          ${sec.paragraphs.map((para) => `<p class="small">${esc(para)}</p>`).join('')}`).join('')}
+      </div>`;
+    return;
+  }
+
+  const data = await api(`/api/policies?lang=${LANG}`);
+  let status = null;
+  if (state.user) {
+    status = await api(`/api/policies/status?lang=${LANG}`).catch(() => null);
+  }
+  const pending = status && status.needsAcceptance.length ? status.needsAcceptance : [];
+  view.innerHTML = `
+    <div class="section-title"><h2>${t('policies.title')}</h2></div>
+    <p class="small">${t('policies.subtitle')}</p>
+    ${pending.length ? `<div class="card gold mt">
+      <p class="small">${t('policies.acceptRequired')}</p>
+      <button class="btn btn-gold btn-block mt-sm" data-action="accept-policies" data-keys="${esc(pending.join(','))}">${t('policies.accept')}</button>
+    </div>` : ''}
+    <div class="list mt">
+      ${data.documents.map((d) => `
+        <a class="card tight" href="#/policies/${esc(d.key)}">
+          <div class="row between">
+            <div><div class="title">${esc(d.title)}</div>
+              <div class="sub">${esc(d.summary || '')}</div></div>
+            <span class="chip">${t('policies.version', { v: d.version })}</span>
+          </div>
+        </a>`).join('')}
+    </div>`;
 }
 
 /* -------------------- notifications / faq / support --------------------- */
@@ -976,11 +1069,27 @@ async function handleAction(action, node, form) {
     }
     if (action === 'login' || action === 'register') {
       const payload = Object.fromEntries(new FormData(form).entries());
+      if (action === 'register') {
+        if (!payload.consent) {
+          toast(t('policies.signupConsentRequired'), 'err');
+          return;
+        }
+        // The server records this acceptance against the published version.
+        payload.acceptedPolicies = ['terms', 'privacy'];
+        delete payload.consent;
+      }
       const path = action === 'login' ? '/api/auth/login' : '/api/auth/register';
       const result = await api(path, { method: 'POST', body: payload });
       state.user = result.user;
       toast(action === 'login' ? t('toast.signedIn') : t('toast.accountCreated'));
       location.hash = '#/dashboard';
+      render();
+      return;
+    }
+    if (action === 'accept-policies') {
+      const keys = String(node.dataset.keys || '').split(',').filter(Boolean);
+      await api('/api/policies/accept', { method: 'POST', body: { keys } });
+      toast(t('policies.accepted'));
       render();
       return;
     }

@@ -360,6 +360,33 @@ export const DICT = {
   'settings.saved': { en: 'Settings saved', ar: 'الإعدادات اتحفظت' },
   'profile.help': { en: 'Help & settings', ar: 'المساعدة والإعدادات' },
 
+  /* ----------------------------- policies ----------------------------- */
+  'nav.policies': { en: 'Terms & policies', ar: 'الشروط والسياسات' },
+  'policies.title': { en: 'Terms and policies', ar: 'الشروط والسياسات' },
+  'policies.subtitle': {
+    en: 'These documents describe what EarnHub actually does. Each has a version number, and both languages share it.',
+    ar: 'المستندات دى بتوصف اللى EarnHub بيعمله فعلاً. كل واحد ليه رقم نسخة، والنسختين عربى وإنجليزى ليهم نفس الرقم.',
+  },
+  'policies.version': { en: 'Version {v}', ar: 'نسخة {v}' },
+  'policies.effective': { en: 'Effective {date}', ar: 'سارية من {date}' },
+  'policies.read': { en: 'Read', ar: 'اقرأ' },
+  'policies.back': { en: 'All documents', ar: 'كل المستندات' },
+  'policies.acceptRequired': { en: 'You need to accept the updated documents to keep earning.', ar: 'محتاج تقبل المستندات المحدّثة عشان تكمّل كسب.' },
+  'policies.accept': { en: 'I accept', ar: 'أوافق' },
+  'policies.accepted': { en: 'Accepted. Thank you.', ar: 'تم القبول. شكراً.' },
+  'policies.signupConsent': {
+    en: 'I have read and accept the Terms of Service and the Privacy Policy.',
+    ar: 'قرأت ووافقت على شروط الخدمة وسياسة الخصوصية.',
+  },
+  'policies.signupConsentRequired': {
+    en: 'You must accept the terms and the privacy policy to create an account.',
+    ar: 'لازم تقبل الشروط وسياسة الخصوصية عشان تعمل حساب.',
+  },
+  'admin.nav.policies': { en: 'Policies', ar: 'السياسات' },
+  'admin.policies.versions': { en: 'Published versions', ar: 'النسخ المنشورة' },
+  'admin.policies.review': { en: 'Needs owner or lawyer', ar: 'محتاج المالك أو محامى' },
+  'admin.policies.acceptances': { en: 'Acceptance records', ar: 'سجلات القبول' },
+
   /* --------------------------- admin panels --------------------------- */
   'admin.nav.overview': { en: 'Overview', ar: 'نظرة عامة' },
   'admin.nav.users': { en: 'Users', ar: 'المستخدمين' },
