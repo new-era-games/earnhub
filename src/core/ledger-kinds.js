@@ -5,7 +5,7 @@
 // and no bucket can be edited in place: money only moves by appending entries.
 export const BUCKETS = {
   available: ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward',
-    'admin_adjustment', 'reward_released', 'withdrawal_reversal', 'withdrawal_hold'],
+    'admin_adjustment', 'reward_released', 'reward_reversal', 'withdrawal_reversal', 'withdrawal_hold'],
   pending: ['reward_pending', 'reward_release'],
   reserved: ['withdrawal_reserved', 'withdrawal_reserved_release', 'payout_paid'],
   paid: ['payout_settled'],
@@ -34,6 +34,7 @@ export const KIND_LABELS = {
   reward_released: 'Reward available',
   withdrawal_hold: 'Withdrawal hold',
   withdrawal_reserved: 'Moved to reserved',
+  reward_reversal: 'Provider reward reversed',
   withdrawal_reversal: 'Withdrawal rejected, hold released',
   withdrawal_reserved_release: 'Reserved released',
   payout_paid: 'Payout taken from reserved',

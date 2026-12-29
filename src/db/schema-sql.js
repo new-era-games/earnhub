@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
   kind            TEXT NOT NULL CHECK (kind IN (
                     'task_reward','offer_reward','survey_reward','ad_reward',
                     'referral_reward','admin_adjustment','withdrawal_hold','withdrawal_reversal',
-                    'reward_pending','reward_release','reward_released',
+                    'reward_pending','reward_release','reward_released','reward_reversal',
                     'withdrawal_reserved','withdrawal_reserved_release',
                     'payout_paid','payout_settled')),
   amount_cents    INTEGER NOT NULL CHECK (amount_cents <> 0),
@@ -138,6 +138,16 @@ END;
 
 -- Provider revenue as the provider reports it. Nothing is inferred: a row is
 -- either a confirmed postback amount or a pending one awaiting reconciliation.
+-- Every signed callback URL we have seen, keyed by its hash. Used to spot a
+-- replayed callback and to count how often a provider retried a delivery.
+CREATE TABLE IF NOT EXISTS provider_callback_replays (
+  provider      TEXT NOT NULL,
+  hash          TEXT NOT NULL,
+  event_key     TEXT NOT NULL,
+  first_seen_at TEXT NOT NULL,
+  PRIMARY KEY (provider, hash)
+);
+
 CREATE TABLE IF NOT EXISTS provider_revenue (
   id            TEXT PRIMARY KEY,
   provider      TEXT NOT NULL,

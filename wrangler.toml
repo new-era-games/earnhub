@@ -8,6 +8,10 @@ workers_dev = true
 CLIENT_ORIGIN = "https://new-era-games.github.io,https://earnhub-f3q.pages.dev"
 NODE_ENV = "production"
 WITHDRAWALS_ENABLED = "false"
+# Reward providers stay off until the owner approves activation. These are the
+# two switches that must both be true (plus the provider secret) to enable one.
+BITLABS_ENABLED = "false"
+CPX_ENABLED = "false"
 COOKIE_SAMESITE = "Lax"
 
 # Created by: wrangler d1 create earnhub

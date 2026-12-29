@@ -25,6 +25,10 @@ export function hmacHex(secret, body) {
   return createHmac('sha256', secret).update(body).digest('hex');
 }
 
+export function hmacSha1Hex(secret, value) {
+  return createHmac('sha1', secret).update(value).digest('hex');
+}
+
 export function safeEqualHex(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const ba = Buffer.from(a, 'utf8');

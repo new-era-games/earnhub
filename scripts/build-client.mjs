@@ -7,7 +7,12 @@ export function build() {
 const docs = new URL('../docs/', import.meta.url);
 const html = readFileSync(new URL('index.html', docs), 'utf8');
 const css = readFileSync(new URL('styles.css', docs), 'utf8');
-const app = readFileSync(new URL('app.js', docs), 'utf8');
+// The interface strings ship in the same single-file bundle. Both files are
+// ES modules in the repository; the bundle inlines them in one module scope,
+// so `export` keywords and the import between them are stripped here.
+const i18n = readFileSync(new URL('i18n.js', docs), 'utf8').replace(/^export\s+/gm, '');
+const app = readFileSync(new URL('app.js', docs), 'utf8')
+  .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/i18n\.js';\n/m, '');
 const cfg = "window.EARNHUB_CONFIG = { apiBase: '', preview: false };";
 
 // One self-contained page: same-origin API only. The Worker serves it at "/"
@@ -16,7 +21,7 @@ let out = html
   .replace('<link rel="stylesheet" href="styles.css" />', `<style>\n${css}\n</style>`)
   .replace('<link rel="icon" href="favicon.svg" type="image/svg+xml" />', '')
   .replace('<script src="config.js"></script>', `<script>\n${cfg}\n</script>`)
-  .replace('<script type="module" src="app.js"></script>', `<script type="module">\n${app}\n</script>`);
+  .replace('<script type="module" src="app.js"></script>', `<script type="module">\n${i18n}\n${app}\n</script>`);
 
 // --- Content-Security-Policy ------------------------------------------------
 // Every inline script gets a SHA-256 hash, so script-src needs no

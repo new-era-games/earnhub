@@ -3,7 +3,15 @@
  *  - live: the EarnHub API (server-side auth, ledger, admin checks)
  *  - preview: a read-only snapshot produced by the tested server build, clearly
  *    labelled in the UI. No mutation is ever accepted in preview mode.
+ *
+ * Every visible string comes from i18n.js (Arabic + English). Switching
+ * language sets <html lang dir> and re-renders; the layout mirrors through
+ * logical CSS properties, never through hand-written RTL rules.
  */
+import {
+  translate, pickLang, storedLang, dirOf, localeOf, normalizeLang, DICT,
+} from './i18n.js';
+
 const CFG = window.EARNHUB_CONFIG || { apiBase: '', preview: false };
 
 const SAME_ORIGIN = !CFG.apiBase || CFG.apiBase === location.origin;
@@ -17,6 +25,9 @@ const csrfFromCookie = () => {
   const match = document.cookie.match(/(?:^|;\s*)eh_csrf=([^;]+)/);
   return match ? decodeURIComponent(match[1]) : '';
 };
+
+let LANG = pickLang(navigator.language, storedLang());
+const t = (key, vars) => translate(LANG, key, vars);
 
 const state = {
   mode: CFG.preview ? 'preview' : 'live',
@@ -46,11 +57,17 @@ function money(cents, currency = 'USD') {
   return `${sign}$${Math.floor(abs / 100).toLocaleString('en-US')}.${String(abs % 100).padStart(2, '0')} ${currency}`;
 }
 
+// Amounts are Latin digits in both languages and are isolated from the
+// surrounding direction, so "$1.50 USD" never reorders inside Arabic text.
+function moneyHtml(cents, currency = 'USD') {
+  return `<bdi class="money">${money(cents, currency)}</bdi>`;
+}
+
 function shortDate(iso) {
   if (!iso) return '';
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' +
-    d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(localeOf(LANG), { month: 'short', day: 'numeric' }) + ' · ' +
+    d.toLocaleTimeString(localeOf(LANG), { hour: '2-digit', minute: '2-digit' });
 }
 
 function toast(message, kind = 'ok') {
@@ -60,6 +77,19 @@ function toast(message, kind = 'ok') {
   node.hidden = false;
   clearTimeout(toast._t);
   toast._t = setTimeout(() => { node.hidden = true; }, 4200);
+}
+
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = dirOf(LANG);
+  document.title = t('app.title');
+}
+
+function setLang(next) {
+  LANG = normalizeLang(next);
+  try { localStorage.setItem('earnhub.lang', LANG); } catch { /* private mode */ }
+  applyLang();
+  render();
 }
 
 class ApiError extends Error {
@@ -102,8 +132,7 @@ async function api(path, { method = 'GET', body } = {}) {
     const snap = await loadSnapshot();
     const key = `${method} ${path.split('?')[0]}`;
     if (PREVIEW_ROUTES[key]) return structuredClone(PREVIEW_ROUTES[key](snap));
-    throw new ApiError(409, 'PREVIEW_READ_ONLY',
-      'Preview mode is read-only: this action needs the live API server.');
+    throw new ApiError(409, 'PREVIEW_READ_ONLY', t('toast.previewReadOnly'));
   }
   const headers = { 'content-type': 'application/json' };
   if (method !== 'GET' && method !== 'HEAD') headers['x-csrf-token'] = csrfFromCookie();
@@ -114,8 +143,8 @@ async function api(path, { method = 'GET', body } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
-    setBanner('API offline: the EarnHub server is not reachable from this page.', true);
-    throw new ApiError(0, 'NETWORK', 'Cannot reach the EarnHub API');
+    setBanner(t('toast.apiOffline'), true);
+    throw new ApiError(0, 'NETWORK', t('api.network'));
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -123,7 +152,7 @@ async function api(path, { method = 'GET', body } = {}) {
     if (res.status === 401) {
       state.user = null;
     }
-    throw new ApiError(res.status, e.code || 'ERROR', e.message || `Request failed (${res.status})`, e.details);
+    throw new ApiError(res.status, e.code || 'ERROR', e.message || t('api.failed', { status: res.status }), e.details);
   }
   return data;
 }
@@ -136,7 +165,7 @@ function setBanner(text, offline = false) {
 
 function previewBanner() {
   if (state.mode !== 'preview') { setBanner(''); return; }
-  setBanner('PREVIEW MODE · sample data from a tested build · no live backend, no real accounts or money');
+  setBanner(t('preview.banner'));
 }
 
 /* ------------------------------- routing -------------------------------- */
@@ -171,50 +200,54 @@ async function render() {
     return;
   }
   if (route === 'admin' && state.user && state.user.role !== 'admin') {
-    view.innerHTML = `<div class="card"><h2>Admins only</h2><p>The server rejects this page for non-admin accounts (403).</p></div>`;
+    view.innerHTML = `<div class="card"><h2>${t('admin.only.title')}</h2><p>${t('admin.only.body')}</p></div>`;
     return;
   }
   renderTopbar();
   renderTabbar(route);
-  view.innerHTML = '<div class="card"><p class="muted">Loading…</p></div>';
+  view.innerHTML = `<div class="card"><p class="muted">${t('loading')}</p></div>`;
   try {
     await ROUTES[route]();
   } catch (err) {
-    view.innerHTML = `<div class="card"><h2>Something went wrong</h2>
+    view.innerHTML = `<div class="card"><h2>${t('error.title')}</h2>
       <p>${esc(err.message)}</p>
       <p class="tiny muted">${esc(err.code || '')}</p>
-      <button class="btn btn-primary" data-action="retry">Try again</button></div>`;
+      <button class="btn btn-primary" data-action="retry">${t('error.retry')}</button></div>`;
   }
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 
 function renderTopbar() {
   const right = el('topbar-right');
+  const langButton = `<button class="btn btn-sm btn-ghost lang-btn" data-action="toggle-lang"
+      aria-label="${esc(t('lang.switchLabel'))}" title="${esc(t('lang.switchLabel'))}">${esc(t('lang.switch'))}</button>`;
   if (state.user) {
     right.innerHTML = `
+      ${langButton}
       <span class="chip gold">${esc(state.user.displayName)}</span>
-      <button class="btn btn-sm btn-ghost" data-action="logout">Sign out</button>`;
+      <button class="btn btn-sm btn-ghost" data-action="logout">${t('topbar.signOut')}</button>`;
   } else {
     right.innerHTML = `
-      <a class="btn btn-sm btn-ghost" href="#/login">Sign in</a>
-      <a class="btn btn-sm btn-primary" href="#/register">Get started</a>`;
+      ${langButton}
+      <a class="btn btn-sm btn-ghost" href="#/login">${t('topbar.signIn')}</a>
+      <a class="btn btn-sm btn-primary" href="#/register">${t('topbar.getStarted')}</a>`;
   }
 }
 
 const TABS = [
-  ['dashboard', '⌂', 'Home'],
-  ['tasks', '◈', 'Earn'],
-  ['wallet', '◎', 'Wallet'],
-  ['referrals', '⇄', 'Invite'],
-  ['profile', '☺', 'Profile'],
+  ['dashboard', '⌂', 'nav.home'],
+  ['tasks', '◈', 'nav.earn'],
+  ['wallet', '◎', 'nav.wallet'],
+  ['referrals', '⇄', 'nav.invite'],
+  ['profile', '☺', 'nav.profile'],
 ];
 
 function renderTabbar(route) {
   if (!state.user) { tabbar.hidden = true; return; }
   tabbar.hidden = false;
-  tabbar.innerHTML = TABS.map(([key, ico, label]) => `
+  tabbar.innerHTML = TABS.map(([key, ico, labelKey]) => `
     <a href="#/${key}" class="${route === key ? 'active' : ''}">
-      <span class="ico">${ico}</span><span>${label}</span>
+      <span class="ico">${ico}</span><span>${esc(t(labelKey))}</span>
     </a>`).join('');
 }
 
@@ -223,17 +256,15 @@ function renderTabbar(route) {
 function renderLanding() {
   view.innerHTML = `
     <section class="hero">
-      <span class="chip gold">Phase 1 · foundation build</span>
-      <h1 class="mt-sm">Earn honestly.<br />Every cent <span>ledger-verified.</span></h1>
-      <p>EarnHub pays for rewarded ads, paid surveys, micro-tasks, sponsored offers and referrals.
-         Every balance is computed on the server from an append-only transaction ledger — never from
-         what the browser claims.</p>
+      <span class="chip gold">${t('landing.badge')}</span>
+      <h1 class="mt-sm">${t('landing.h1a')}<br />${t('landing.h1b')}<span>${t('landing.h1span')}</span></h1>
+      <p>${t('landing.lede')}</p>
       <div class="hero-actions">
         <a class="btn btn-primary btn-block" href="#/${state.user ? 'dashboard' : 'register'}">
-          ${state.user ? 'Open dashboard' : 'Create free account'}
+          ${state.user ? t('landing.cta.dashboard') : t('landing.cta.register')}
         </a>
         <a class="btn btn-ghost btn-block" href="#/${state.user ? 'tasks' : 'login'}">
-          ${state.user ? 'Browse tasks' : 'I already have an account'}
+          ${state.user ? t('landing.cta.tasks') : t('landing.cta.login')}
         </a>
       </div>
     </section>
@@ -241,43 +272,40 @@ function renderLanding() {
     <div class="grid three mt">
       <div class="card"><div class="feature">
         <div class="ico">🛡</div>
-        <div><h3>Server-side money</h3>
-        <p class="small">Balances come from the ledger, not a browser field. Duplicate claims are
-        rejected by a unique constraint, so a retry can never double-pay.</p></div>
+        <div><h3>${t('landing.f1.title')}</h3>
+        <p class="small">${t('landing.f1.body')}</p></div>
       </div></div>
       <div class="card"><div class="feature">
         <div class="ico">⚡</div>
-        <div><h3>Real earning paths</h3>
-        <p class="small">Rewarded ads, surveys and offers are wired as provider integrations with
-        signed callbacks — enabled only once a provider is connected.</p></div>
+        <div><h3>${t('landing.f2.title')}</h3>
+        <p class="small">${t('landing.f2.body')}</p></div>
       </div></div>
       <div class="card"><div class="feature">
         <div class="ico">👥</div>
-        <div><h3>Referrals that pay out once</h3>
-        <p class="small">A referral bonus posts only after the invited account completes a
-        server-verified task, and only once per account.</p></div>
+        <div><h3>${t('landing.f3.title')}</h3>
+        <p class="small">${t('landing.f3.body')}</p></div>
       </div></div>
     </div>
 
     <div class="card mt">
-      <h2>What is live in this build</h2>
+      <h2>${t('landing.live.title')}</h2>
       <div class="list mt-sm">
-        <div class="item"><div><div class="title">Accounts &amp; sessions</div>
-          <div class="sub">scrypt password hashing, revocable server sessions, role-based access</div></div>
-          <span class="chip ok">live</span></div>
-        <div class="item"><div><div class="title">Ledger &amp; wallet</div>
-          <div class="sub">append-only entries, database-level overdraft protection</div></div>
-          <span class="chip ok">live</span></div>
-        <div class="item"><div><div class="title">Rewarded ads · surveys · offers</div>
-          <div class="sub">integration structure + signed callback; needs provider credentials</div></div>
-          <span class="chip off">not enabled</span></div>
-        <div class="item"><div><div class="title">Withdrawals</div>
-          <div class="sub">no payout provider connected — the endpoint refuses and moves no money</div></div>
-          <span class="chip off">not enabled</span></div>
+        <div class="item"><div><div class="title">${t('landing.row.accounts.title')}</div>
+          <div class="sub">${t('landing.row.accounts.body')}</div></div>
+          <span class="chip ok">${t('chip.live')}</span></div>
+        <div class="item"><div><div class="title">${t('landing.row.ledger.title')}</div>
+          <div class="sub">${t('landing.row.ledger.body')}</div></div>
+          <span class="chip ok">${t('chip.live')}</span></div>
+        <div class="item"><div><div class="title">${t('landing.row.providers.title')}</div>
+          <div class="sub">${t('landing.row.providers.body')}</div></div>
+          <span class="chip off">${t('chip.notEnabled')}</span></div>
+        <div class="item"><div><div class="title">${t('landing.row.withdrawals.title')}</div>
+          <div class="sub">${t('landing.row.withdrawals.body')}</div></div>
+          <span class="chip off">${t('chip.notEnabled')}</span></div>
       </div>
-      <p class="tiny muted mt">No fake earnings and no simulated payment confirmations exist in this build.</p>
+      <p class="tiny muted mt">${t('landing.noFake')}</p>
     </div>
-    <footer class="foot">EarnHub · Phase 1 foundation</footer>`;
+    <footer class="foot">${t('landing.footer')}</footer>`;
 }
 
 function authCard(title, subtitle, fieldsHtml, submitLabel, action, footerHtml) {
@@ -294,32 +322,31 @@ function authCard(title, subtitle, fieldsHtml, submitLabel, action, footerHtml) 
 }
 
 function renderLogin() {
-  view.innerHTML = authCard('Welcome back', 'Sign in to your EarnHub account.', `
-      <div class="field"><label for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" required /></div>
-      <div class="field"><label for="password">Password</label>
+  view.innerHTML = authCard(t('login.title'), t('login.sub'), `
+      <div class="field"><label for="email">${t('field.email')}</label>
+        <input id="email" name="email" type="email" autocomplete="email" dir="ltr" required /></div>
+      <div class="field"><label for="password">${t('field.password')}</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required /></div>
-    `, 'Sign in', 'login', `
-      <p class="small">New here? <a href="#/register" style="color:var(--gold)">Create an account</a></p>
-      ${state.mode === 'preview' ? '<button class="btn btn-gold btn-block" data-action="preview-login">Enter preview (sample account)</button>' : ''}
+    `, t('login.submit'), 'login', `
+      <p class="small">${t('login.newHere')} <a href="#/register" class="link">${t('login.createLink')}</a></p>
+      ${state.mode === 'preview' ? `<button class="btn btn-gold btn-block" data-action="preview-login">${t('login.preview')}</button>` : ''}
     `);
 }
 
 function renderRegister() {
-  view.innerHTML = authCard('Create your account', 'Free. No card needed. Earnings are ledger-backed.', `
-      <div class="field"><label for="displayName">Name</label>
+  view.innerHTML = authCard(t('register.title'), t('register.sub'), `
+      <div class="field"><label for="displayName">${t('field.name')}</label>
         <input id="displayName" name="displayName" autocomplete="name" required /></div>
-      <div class="field"><label for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" required /></div>
-      <div class="field"><label for="password">Password</label>
+      <div class="field"><label for="email">${t('field.email')}</label>
+        <input id="email" name="email" type="email" autocomplete="email" dir="ltr" required /></div>
+      <div class="field"><label for="password">${t('field.password')}</label>
         <input id="password" name="password" type="password" autocomplete="new-password" required />
-        <span class="hint">At least 10 characters, with a letter and a number.</span></div>
-      <div class="field"><label for="referralCode">Referral code (optional)</label>
-        <input id="referralCode" name="referralCode" autocapitalize="characters" /></div>
-    `, 'Create account', 'register', `
-      <p class="small">Already registered? <a href="#/login" style="color:var(--gold)">Sign in</a></p>
-      <p class="tiny muted">No money is credited at sign-up. Referral bonuses post only after the
-      invited account completes a server-verified task.</p>
+        <span class="hint">${t('field.passwordHint')}</span></div>
+      <div class="field"><label for="referralCode">${t('field.referral')}</label>
+        <input id="referralCode" name="referralCode" autocapitalize="characters" dir="ltr" /></div>
+    `, t('register.submit'), 'register', `
+      <p class="small">${t('register.haveAccount')} <a href="#/login" class="link">${t('register.signInLink')}</a></p>
+      <p class="tiny muted">${t('register.note')}</p>
     `);
 }
 
@@ -331,58 +358,58 @@ async function renderDashboard() {
   view.innerHTML = `
     <div class="card gold">
       <div class="balance">
-        <span class="label">Available balance</span>
-        <span class="amount">${money(w.balanceCents)}<small>from the ledger</small></span>
+        <span class="label">${t('dash.available')}</span>
+        <span class="amount">${moneyHtml(w.balanceCents)}<small>${t('dash.fromLedger')}</small></span>
       </div>
       <div class="row between mt">
-        <div class="stat"><span class="k">Earned today</span><span class="v">${money(w.earnedTodayCents)}</span></div>
-        <div class="stat"><span class="k">Daily cap</span><span class="v">${money(w.dailyCapCents)}</span></div>
+        <div class="stat"><span class="k">${t('dash.earnedToday')}</span><span class="v">${moneyHtml(w.earnedTodayCents)}</span></div>
+        <div class="stat"><span class="k">${t('dash.dailyCap')}</span><span class="v">${moneyHtml(w.dailyCapCents)}</span></div>
       </div>
       <div class="progress mt-sm"><span style="width:${capPct}%"></span></div>
       <p class="tiny muted mt-sm">${w.dailyCapRemainingCents > 0
-        ? `${money(w.dailyCapRemainingCents)} of today's cap left.`
-        : 'Daily cap reached — it resets at midnight UTC.'}</p>
+        ? t('dash.capLeft', { amount: money(w.dailyCapRemainingCents) })
+        : t('dash.capReached')}</p>
     </div>
 
     <div class="grid two mt">
       <div class="card">
-        <div class="row between"><h3>Tasks</h3><a class="small" href="#/tasks" style="color:var(--gold)">Open</a></div>
+        <div class="row between"><h3>${t('dash.tasks')}</h3><a class="small link" href="#/tasks">${t('landing.cta.tasks')}</a></div>
         <div class="row between mt-sm">
-          <div class="stat"><span class="k">Available</span><span class="v">${data.tasks.available}</span></div>
-          <div class="stat"><span class="k">Completed</span><span class="v">${data.tasks.completed}</span></div>
+          <div class="stat"><span class="k">${t('dash.availableTasks')}</span><span class="v">${data.tasks.available}</span></div>
+          <div class="stat"><span class="k">${t('dash.completed')}</span><span class="v">${data.tasks.completed}</span></div>
         </div>
       </div>
       <div class="card">
-        <div class="row between"><h3>Referrals</h3><a class="small" href="#/referrals" style="color:var(--gold)">Invite</a></div>
+        <div class="row between"><h3>${t('dash.referrals')}</h3><a class="small link" href="#/referrals">${t('nav.invite')}</a></div>
         <div class="row between mt-sm">
-          <div class="stat"><span class="k">Invited</span><span class="v">${data.referrals.invited}</span></div>
-          <div class="stat"><span class="k">Rewarded</span><span class="v">${data.referrals.rewarded}</span></div>
+          <div class="stat"><span class="k">${t('dash.invited')}</span><span class="v">${data.referrals.invited}</span></div>
+          <div class="stat"><span class="k">${t('dash.rewarded')}</span><span class="v">${data.referrals.rewarded}</span></div>
         </div>
       </div>
     </div>
 
     <div class="card mt">
-      <h3>Provider integrations</h3>
-      <p class="tiny muted">Reward sources stay switched off until a real provider is connected.</p>
+      <h3>${t('dash.providers')}</h3>
+      <p class="tiny muted">${t('dash.providersNote')}</p>
       <div class="list mt-sm">
         ${data.providers.map((p) => `
           <div class="item">
             <div><div class="title">${esc(p.label)}</div>
-              <div class="sub">${p.configured ? 'Provider secret configured' : 'No provider credentials yet'}</div></div>
-            <span class="chip ${p.configured ? 'ok' : 'off'}">${p.configured ? 'ready' : 'not enabled'}</span>
+              <div class="sub">${p.configured ? t('dash.secretConfigured') : t('dash.noCredentials')}</div></div>
+            <span class="chip ${p.enabled ? 'ok' : 'off'}">${p.enabled ? t('chip.ready') : t('chip.notActive')}</span>
           </div>`).join('')}
         <div class="item">
-          <div><div class="title">Withdrawals</div>
-            <div class="sub">${w.withdrawalsEnabled ? 'Payout provider connected' : 'No payout provider connected'}</div></div>
-          <span class="chip ${w.withdrawalsEnabled ? 'ok' : 'off'}">${w.withdrawalsEnabled ? 'ready' : 'not enabled'}</span>
+          <div><div class="title">${t('dash.withdrawals')}</div>
+            <div class="sub">${w.withdrawalsEnabled ? t('dash.payoutConnected') : t('dash.noPayout')}</div></div>
+          <span class="chip ${w.withdrawalsEnabled ? 'ok' : 'off'}">${w.withdrawalsEnabled ? t('chip.ready') : t('chip.notEnabled')}</span>
         </div>
       </div>
     </div>
 
     <div class="card mt">
-      <div class="row between"><h3>Recent activity</h3><a class="small" href="#/wallet" style="color:var(--gold)">All</a></div>
+      <div class="row between"><h3>${t('dash.recent')}</h3><a class="small link" href="#/wallet">${t('nav.wallet')}</a></div>
       ${data.recentTransactions.length ? `<div class="list mt-sm">${data.recentTransactions.map(txRow).join('')}</div>`
-        : '<div class="empty">No transactions yet. Complete a task to post the first ledger entry.</div>'}
+        : `<div class="empty">${t('dash.noTx')}</div>`}
     </div>`;
 }
 
@@ -392,66 +419,49 @@ function txRow(entry) {
     <div class="item">
       <div><div class="title">${esc(kindLabel(entry.kind))}</div>
         <div class="sub">${esc(entry.memo || entry.refType || '')} · ${shortDate(entry.createdAt)}</div></div>
-      <div class="${positive ? 'amount-pos' : 'amount-neg'} nowrap">${positive ? '+' : ''}${money(entry.amountCents)}</div>
+      <div class="${positive ? 'amount-pos' : 'amount-neg'} nowrap">${positive ? '+' : ''}${moneyHtml(entry.amountCents)}</div>
     </div>`;
 }
 
 function kindLabel(kind) {
-  return ({
-    task_reward: 'Task reward',
-    offer_reward: 'Offer reward',
-    survey_reward: 'Survey reward',
-    ad_reward: 'Rewarded ad',
-    referral_reward: 'Referral bonus',
-    admin_adjustment: 'Admin adjustment',
-    withdrawal_hold: 'Withdrawal hold',
-    withdrawal_reversal: 'Withdrawal released',
-    withdrawal_reserved: 'Moved to reserved',
-    withdrawal_reserved_release: 'Reserved released',
-    payout_paid: 'Payout taken from reserved',
-    payout_settled: 'Payout settled',
-    reward_pending: 'Reward pending verification',
-    reward_release: 'Pending reward released',
-    reward_released: 'Reward available',
-  })[kind] || kind;
+  const key = `kind.${kind}`;
+  return DICT[key] ? t(key) : kind;
 }
 
 async function renderTasks() {
   const data = await api('/api/tasks');
   view.innerHTML = `
-    <div class="section-title"><h2>Earn</h2><span class="chip">${data.tasks.filter((t) => !t.completed).length} open</span></div>
-    <p class="small">Every claim is verified on the server and posted to the ledger once. Retrying the
-      same claim never pays twice.</p>
+    <div class="section-title"><h2>${t('tasks.title')}</h2><span class="chip">${t('tasks.openCount', { n: data.tasks.filter((x) => !x.completed).length })}</span></div>
+    <p class="small">${t('tasks.lede')}</p>
     <div class="list mt">
-      ${data.tasks.map((t) => `
+      ${data.tasks.map((task) => `
         <div class="card tight">
           <div class="row between">
             <div>
-              <div class="row" style="gap:8px">
-                <span class="title" style="font-weight:650">${esc(t.title)}</span>
-                ${t.verification === 'provider' ? '<span class="chip off">provider</span>' : '<span class="chip ok">server-verified</span>'}
+              <div class="row wrap" style="gap:8px">
+                <span class="title" style="font-weight:650">${esc(task.title)}</span>
+                ${task.verification === 'provider' ? `<span class="chip off">${t('chip.provider')}</span>` : `<span class="chip ok">${t('chip.serverVerified')}</span>`}
               </div>
-              <p class="small mt-sm" style="margin-bottom:6px">${esc(t.description)}</p>
-              <div class="tiny muted">${esc(t.category)} · reward ${money(t.rewardCents)}</div>
+              <p class="small mt-sm" style="margin-bottom:6px">${esc(task.description)}</p>
+              <div class="tiny muted">${esc(task.category)} · ${t('tasks.reward', { amount: money(task.rewardCents) })}</div>
             </div>
             <div class="nowrap">
-              ${t.completed
-                ? '<span class="chip ok">completed</span>'
-                : t.verification === 'provider'
-                  ? `<button class="btn btn-sm" disabled title="Provider not connected">Not enabled</button>`
-                  : `<button class="btn btn-sm btn-primary" data-action="claim" data-id="${esc(t.id)}">Claim</button>`}
+              ${task.completed
+                ? `<span class="chip ok">${t('chip.completed')}</span>`
+                : task.verification === 'provider'
+                  ? `<button class="btn btn-sm" disabled title="${esc(t('tasks.providerTitle'))}">${t('tasks.notEnabled')}</button>`
+                  : `<button class="btn btn-sm btn-primary" data-action="claim" data-id="${esc(task.id)}">${t('tasks.claim')}</button>`}
             </div>
           </div>
         </div>`).join('')}
     </div>
-    <div class="notice mt">Provider tasks (ads, surveys, offers) are structure only in this build.
-      They cannot be claimed until the matching provider credentials are configured on the server.</div>`;
+    <div class="notice mt">${t('tasks.notice')}</div>`;
 }
 
 async function renderOffers() {
   const data = await api('/api/offers');
   view.innerHTML = `
-    <div class="section-title"><h2>Offers</h2><span class="chip off">provider not connected</span></div>
+    <div class="section-title"><h2>${t('offers.title')}</h2><span class="chip off">${t('offers.notConnected')}</span></div>
     <p class="small">${esc(data.note)}</p>
     <div class="list mt">
       ${data.offers.map((o) => `
@@ -459,10 +469,10 @@ async function renderOffers() {
           <div class="row between">
             <div><div class="title">${esc(o.title)}</div>
               <div class="sub">${esc(o.description)}</div>
-              <div class="tiny muted mt-sm">payout ${money(o.payoutCents)} · ${esc(o.provider)}</div></div>
-            <span class="chip off">${o.enabled ? 'ready' : 'not enabled'}</span>
+              <div class="tiny muted mt-sm">${t('offers.payout', { amount: money(o.payoutCents) })} · ${esc(o.provider)}</div></div>
+            <span class="chip off">${o.enabled ? t('chip.ready') : t('chip.notEnabled')}</span>
           </div>
-        </div>`).join('') || '<div class="empty">No offers published yet.</div>'}
+        </div>`).join('') || `<div class="empty">${t('offers.empty')}</div>`}
     </div>`;
 }
 
@@ -472,96 +482,97 @@ async function renderWallet() {
   const b = w.balances || { availableCents: w.balanceCents, pendingCents: 0, reservedCents: 0, paidCents: 0 };
   view.innerHTML = `
     <div class="card gold">
-      <div class="balance"><span class="label">Available to withdraw</span>
-        <span class="amount">${money(b.availableCents)}<small>${esc(w.currency)}</small></span></div>
-      <p class="tiny muted mt-sm">Every balance here is the sum of ledger entries. There is no stored
-        balance column that can drift from the transaction history.</p>
+      <div class="balance"><span class="label">${t('wallet.availableToWithdraw')}</span>
+        <span class="amount">${moneyHtml(b.availableCents)}<small>${esc(w.currency)}</small></span></div>
+      <p class="tiny muted mt-sm">${t('wallet.ledgerNote')}</p>
     </div>
     <div class="grid two mt">
-      <div class="card"><div class="stat"><span class="k">Pending</span><span class="v">${money(b.pendingCents)}</span></div>
-        <div class="tiny muted mt-sm">Rewards waiting for provider confirmation</div></div>
-      <div class="card"><div class="stat"><span class="k">Reserved</span><span class="v">${money(b.reservedCents)}</span></div>
-        <div class="tiny muted mt-sm">Held for a withdrawal that is being reviewed</div></div>
-      <div class="card"><div class="stat"><span class="k">Paid out</span><span class="v">${money(b.paidCents)}</span></div>
-        <div class="tiny muted mt-sm">Recorded payouts, with their payment reference</div></div>
-      <div class="card"><div class="stat"><span class="k">Earned today</span><span class="v">${money(w.earnedTodayCents)}</span></div>
-        <div class="tiny muted mt-sm">Daily cap ${money(w.dailyCapCents)}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('wallet.pending')}</span><span class="v">${moneyHtml(b.pendingCents)}</span></div>
+        <div class="tiny muted mt-sm">${t('wallet.pendingNote')}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('wallet.reserved')}</span><span class="v">${moneyHtml(b.reservedCents)}</span></div>
+        <div class="tiny muted mt-sm">${t('wallet.reservedNote')}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('wallet.paid')}</span><span class="v">${moneyHtml(b.paidCents)}</span></div>
+        <div class="tiny muted mt-sm">${t('wallet.paidNote')}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('wallet.earnedToday')}</span><span class="v">${moneyHtml(w.earnedTodayCents)}</span></div>
+        <div class="tiny muted mt-sm">${t('wallet.dailyCap', { amount: money(w.dailyCapCents) })}</div></div>
       <div class="card">
-        <div class="stat"><span class="k">Withdrawals</span><span class="v">${w.withdrawalsEnabled ? 'Available' : 'Not enabled'}</span></div>
+        <div class="stat"><span class="k">${t('wallet.withdrawals')}</span><span class="v">${w.withdrawalsEnabled ? t('wallet.available') : t('wallet.notEnabled')}</span></div>
         <div class="tiny muted mt-sm">${w.withdrawalsEnabled
-          ? `Minimum ${money(w.minWithdrawalCents)}`
-          : 'No payout provider connected — the endpoint refuses and no money moves.'}</div>
+          ? t('wallet.minimum', { amount: money(w.minWithdrawalCents) })
+          : t('wallet.noPayoutNote')}</div>
       </div>
     </div>
-    <button class="btn btn-block mt" disabled>Request withdrawal (not enabled)</button>
+    <button class="btn btn-block mt" disabled>${t('wallet.requestBtn')}</button>
 
-    <div class="section-title"><h2>Transaction history</h2><span class="chip">${data.entries.length}</span></div>
+    <div class="section-title"><h2>${t('wallet.history')}</h2><span class="chip">${data.entries.length}</span></div>
     ${data.entries.length ? `<div class="list">${data.entries.map(txRow).join('')}</div>`
-      : '<div class="card"><div class="empty">No ledger entries yet.</div></div>'}`;
+      : `<div class="card"><div class="empty">${t('wallet.noEntries')}</div></div>`}`;
 }
 
 async function renderReferrals() {
   const data = await api('/api/referrals');
   view.innerHTML = `
     <div class="card">
-      <h2>Invite friends</h2>
-      <p class="small">Share your code. The bonus posts to your ledger after your friend completes
-        their first server-verified task.</p>
-      <div class="code mt-sm"><span>${esc(data.code)}</span>
-        <button class="btn btn-sm btn-gold" data-action="copy" data-value="${esc(data.code)}">Copy</button></div>
+      <h2>${t('ref.title')}</h2>
+      <p class="small">${t('ref.lede')}</p>
+      <div class="code mt-sm"><span dir="ltr">${esc(data.code)}</span>
+        <button class="btn btn-sm btn-gold" data-action="copy" data-value="${esc(data.code)}">${t('ref.copy')}</button></div>
       <div class="row between mt">
-        <div class="stat"><span class="k">Invited</span><span class="v">${data.invitedCount}</span></div>
-        <div class="stat"><span class="k">Rewarded</span><span class="v">${data.rewardedCount}</span></div>
+        <div class="stat"><span class="k">${t('ref.invited')}</span><span class="v">${data.invitedCount}</span></div>
+        <div class="stat"><span class="k">${t('ref.rewarded')}</span><span class="v">${data.rewardedCount}</span></div>
       </div>
       <p class="tiny muted mt-sm">${esc(data.rule)}</p>
     </div>
-    <div class="section-title"><h2>Your invites</h2></div>
+    <div class="section-title"><h2>${t('ref.yourInvites')}</h2></div>
     ${data.invited.length ? `<div class="list">${data.invited.map((r) => `
       <div class="item"><div><div class="title">${esc(r.displayName)}</div>
-        <div class="sub">joined ${shortDate(r.joinedAt)}</div></div>
-        <span class="chip ${r.rewarded ? 'ok' : 'off'}">${r.rewarded ? 'bonus paid' : 'pending first task'}</span></div>`).join('')}</div>`
-      : '<div class="card"><div class="empty">No invites yet. Share your code to get started.</div></div>'}`;
+        <div class="sub">${t('ref.joined', { date: shortDate(r.joinedAt) })}</div></div>
+        <span class="chip ${r.rewarded ? 'ok' : 'off'}">${r.rewarded ? t('chip.bonusPaid') : t('chip.pendingFirstTask')}</span></div>`).join('')}</div>`
+      : `<div class="card"><div class="empty">${t('ref.empty')}</div></div>`}`;
 }
 
 async function renderProfile() {
   const me = state.user || (await api('/api/auth/me')).user;
   view.innerHTML = `
     <div class="card">
-      <h2>Profile</h2>
+      <h2>${t('profile.title')}</h2>
       <div class="row between mt-sm">
-        <div class="stat"><span class="k">Email</span><span class="v" style="font-size:15px">${esc(me.email)}</span></div>
+        <div class="stat"><span class="k">${t('field.email')}</span><span class="v" style="font-size:15px">${esc(me.email)}</span></div>
         <span class="chip ${me.role === 'admin' ? 'gold' : 'off'}">${esc(me.role)}</span>
       </div>
       <form id="profile-form" data-action="profile" class="mt">
-        <div class="field"><label for="displayName">Display name</label>
+        <div class="field"><label for="displayName">${t('field.displayName')}</label>
           <input id="displayName" name="displayName" value="${esc(me.displayName)}" /></div>
-        <div class="field"><label for="country">Country</label>
-          <input id="country" name="country" value="${esc(me.country || '')}" placeholder="e.g. Egypt" />
-          <span class="hint">Required before the "add your country" task can be claimed.</span></div>
-        <button class="btn btn-primary btn-block" type="submit">Save profile</button>
+        <div class="field"><label for="country">${t('field.country')}</label>
+          <input id="country" name="country" value="${esc(me.country || '')}" placeholder="${esc(t('field.countryPlaceholder'))}" />
+          <span class="hint">${t('field.countryHint')}</span></div>
+        <button class="btn btn-primary btn-block" type="submit">${t('profile.save')}</button>
       </form>
     </div>
 
     <div class="card mt">
-      <h3>Change password</h3>
+      <h3>${t('profile.changePassword')}</h3>
       <form id="password-form" data-action="password" class="mt-sm">
-        <div class="field"><label for="currentPassword">Current password</label>
+        <div class="field"><label for="currentPassword">${t('field.currentPassword')}</label>
           <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" /></div>
-        <div class="field"><label for="newPassword">New password</label>
+        <div class="field"><label for="newPassword">${t('field.newPassword')}</label>
           <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" /></div>
-        <button class="btn btn-block" type="submit">Update password</button>
+        <button class="btn btn-block" type="submit">${t('profile.updatePassword')}</button>
       </form>
-      <p class="tiny muted mt-sm">Changing the password revokes every existing session.</p>
+      <p class="tiny muted mt-sm">${t('profile.passwordNote')}</p>
     </div>
 
     ${me.role === 'admin' ? `<div class="card mt gold">
-      <h3>Admin</h3><p class="small">Server-side role check on every admin endpoint.</p>
-      <a class="btn btn-gold btn-block" href="#/admin">Open admin dashboard</a></div>` : ''}
+      <h3>${t('profile.admin')}</h3><p class="small">${t('profile.adminNote')}</p>
+      <a class="btn btn-gold btn-block" href="#/admin">${t('profile.openAdmin')}</a></div>` : ''}
 
     <div class="card mt">
-      <h3>Session</h3>
-      <p class="tiny muted">Signed in as ${esc(me.email)} · ${state.mode === 'preview' ? 'preview session' : 'live session'}</p>
-      <button class="btn btn-block" data-action="logout">Sign out</button>
+      <h3>${t('profile.session')}</h3>
+      <p class="tiny muted">${t('profile.signedInAs', {
+        email: me.email,
+        mode: state.mode === 'preview' ? t('profile.previewSession') : t('profile.liveSession'),
+      })}</p>
+      <button class="btn btn-block" data-action="logout">${t('topbar.signOut')}</button>
     </div>`;
 }
 
@@ -571,70 +582,74 @@ async function renderAdmin() {
     api('/api/admin/audit-log'), api('/api/admin/activity'),
   ]);
   view.innerHTML = `
-    <div class="section-title"><h2>Admin</h2><span class="chip gold">role: admin</span></div>
+    <div class="section-title"><h2>${t('admin.title')}</h2><span class="chip gold">${t('admin.role')}</span></div>
     <div class="grid three">
-      <div class="card"><div class="stat"><span class="k">Users</span><span class="v">${stats.stats.users}</span></div>
-        <div class="tiny muted">${stats.stats.suspendedUsers} suspended</div></div>
-      <div class="card"><div class="stat"><span class="k">Ledger entries</span><span class="v">${stats.ledger.entries}</span></div>
-        <div class="tiny muted">${money(stats.ledger.credited)} credited</div></div>
-      <div class="card"><div class="stat"><span class="k">Fraud flags</span><span class="v">${stats.stats.fraudFlags}</span></div>
-        <div class="tiny muted">${stats.stats.completions} completions</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.users')}</span><span class="v">${stats.stats.users}</span></div>
+        <div class="tiny muted">${t('admin.suspended', { n: stats.stats.suspendedUsers })}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.ledgerEntries')}</span><span class="v">${stats.ledger.entries}</span></div>
+        <div class="tiny muted">${t('admin.credited', { amount: money(stats.ledger.credited) })}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.fraud')}</span><span class="v">${stats.stats.fraudFlags}</span></div>
+        <div class="tiny muted">${t('admin.completions', { n: stats.stats.completions })}</div></div>
     </div>
 
     <div class="card mt">
-      <h3>Adjust a balance</h3>
-      <p class="tiny muted">Writes an audited ledger entry. The reason is stored with it.</p>
+      <h3>${t('admin.adjust')}</h3>
+      <p class="tiny muted">${t('admin.adjustNote')}</p>
       <form id="adjust-form" data-action="adjust" class="mt-sm">
-        <div class="field"><label for="userId">User ID</label><input id="userId" name="userId" placeholder="usr_…" /></div>
-        <div class="field"><label for="amount">Amount in cents (negative to debit)</label>
-          <input id="amount" name="amount" inputmode="numeric" placeholder="e.g. 250" /></div>
-        <div class="field"><label for="reason">Reason</label><input id="reason" name="reason" placeholder="Support goodwill credit" /></div>
-        <button class="btn btn-primary btn-block" type="submit">Post adjustment</button>
+        <div class="field"><label for="userId">${t('field.userId')}</label><input id="userId" name="userId" placeholder="usr_…" dir="ltr" /></div>
+        <div class="field"><label for="amount">${t('field.amount')}</label>
+          <input id="amount" name="amount" inputmode="numeric" placeholder="${esc(t('field.amountPlaceholder'))}" dir="ltr" /></div>
+        <div class="field"><label for="reason">${t('field.reason')}</label><input id="reason" name="reason" placeholder="${esc(t('field.reasonPlaceholder'))}" /></div>
+        <button class="btn btn-primary btn-block" type="submit">${t('admin.postAdjustment')}</button>
       </form>
     </div>
 
-    <div class="section-title"><h2>Users</h2><span class="chip">${users.users.length}</span></div>
+    <div class="section-title"><h2>${t('admin.users')}</h2><span class="chip">${users.users.length}</span></div>
     <div class="card"><div class="scroll-x"><table class="table">
-      <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Balance</th><th>Risk</th><th></th></tr></thead>
+      <thead><tr><th>${t('th.user')}</th><th>${t('th.role')}</th><th>${t('th.status')}</th><th>${t('th.balance')}</th><th>${t('th.risk')}</th><th></th></tr></thead>
       <tbody>${users.users.map((u) => `
         <tr><td><div class="title">${esc(u.displayName)}</div><div class="tiny muted">${esc(u.email)}</div></td>
-          <td>${esc(u.role)}</td><td>${esc(u.status)}</td><td>${money(u.balanceCents)}</td><td>${u.riskScore}</td>
+          <td>${esc(u.role)}</td><td>${esc(u.status)}</td><td>${moneyHtml(u.balanceCents)}</td><td>${u.riskScore}</td>
           <td>${u.status === 'active'
-            ? `<button class="btn btn-sm" data-action="suspend" data-id="${esc(u.id)}">Suspend</button>`
-            : `<button class="btn btn-sm" data-action="activate" data-id="${esc(u.id)}">Activate</button>`}</td></tr>`).join('')}
+            ? `<button class="btn btn-sm" data-action="suspend" data-id="${esc(u.id)}">${t('admin.suspend')}</button>`
+            : `<button class="btn btn-sm" data-action="activate" data-id="${esc(u.id)}">${t('admin.activate')}</button>`}</td></tr>`).join('')}
       </tbody></table></div></div>
 
-    <div class="section-title"><h2>Withdrawals</h2><span class="chip ${withdrawals.enabled ? 'ok' : 'off'}">${withdrawals.enabled ? 'enabled' : 'not enabled'}</span></div>
+    <div class="section-title"><h2>${t('admin.withdrawals')}</h2><span class="chip ${withdrawals.enabled ? 'ok' : 'off'}">${withdrawals.enabled ? t('admin.enabled') : t('chip.notEnabled')}</span></div>
     <div class="card">${withdrawals.withdrawals.length ? `<div class="list">${withdrawals.withdrawals.map((w) => `
-      <div class="item"><div><div class="title">${money(w.amount_cents)} · ${esc(w.user_name || w.user_id)}</div>
+      <div class="item"><div><div class="title">${moneyHtml(w.amount_cents)} · ${esc(w.user_name || w.user_id)}</div>
         <div class="sub">${esc(w.status)} · ${shortDate(w.created_at)}</div></div>
         ${w.status === 'pending_review' ? `<div class="row" style="gap:6px">
-          <button class="btn btn-sm btn-primary" data-action="wd-approve" data-id="${esc(w.id)}">Approve</button>
-          <button class="btn btn-sm" data-action="wd-reject" data-id="${esc(w.id)}">Reject</button></div>` : ''}</div>`).join('')}</div>`
-      : '<div class="empty">No withdrawal requests. Withdrawals are disabled until a payout provider is connected.</div>'}</div>
+          <button class="btn btn-sm btn-primary" data-action="wd-approve" data-id="${esc(w.id)}">${t('admin.approve')}</button>
+          <button class="btn btn-sm" data-action="wd-reject" data-id="${esc(w.id)}">${t('admin.reject')}</button></div>` : ''}</div>`).join('')}</div>`
+      : `<div class="empty">${t('admin.noWithdrawals')}</div>`}</div>
 
-    <div class="section-title"><h2>Audit log</h2><span class="chip">${audit.entries.length}</span></div>
+    <div class="section-title"><h2>${t('admin.audit')}</h2><span class="chip">${audit.entries.length}</span></div>
     <div class="card"><div class="scroll-x"><table class="table">
-      <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th></tr></thead>
+      <thead><tr><th>${t('th.when')}</th><th>${t('th.admin')}</th><th>${t('th.action')}</th><th>${t('th.target')}</th></tr></thead>
       <tbody>${audit.entries.map((a) => `
         <tr><td class="tiny">${shortDate(a.created_at)}</td><td class="tiny">${esc(a.admin_email || '')}</td>
-          <td>${esc(a.action)}</td><td class="tiny">${esc(a.target_id || '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No admin actions yet.</td></tr>'}
+          <td>${esc(a.action)}</td><td class="tiny">${esc(a.target_id || '')}</td></tr>`).join('') || `<tr><td colspan="4" class="muted">${t('admin.noAudit')}</td></tr>`}
       </tbody></table></div></div>
 
-    <div class="section-title"><h2>Activity &amp; provider events</h2></div>
+    <div class="section-title"><h2>${t('admin.activity')}</h2></div>
     <div class="card"><div class="list">
       ${activity.activity.map((a) => `<div class="item"><div><div class="title">${esc(a.kind)}</div>
         <div class="sub">${esc(a.severity)} · ${shortDate(a.created_at)}</div></div>
         <span class="chip ${a.severity === 'info' ? 'off' : 'gold'}">${esc(a.severity)}</span></div>`).join('')
-        || '<div class="empty">No activity recorded.</div>'}
+        || `<div class="empty">${t('admin.noActivity')}</div>`}
     </div></div>`;
 }
 
 /* ------------------------------- actions -------------------------------- */
 
 async function handleAction(action, node, form) {
+  if (action === 'toggle-lang') {
+    setLang(LANG === 'ar' ? 'en' : 'ar');
+    return;
+  }
   if (state.mode === 'preview' && !['copy', 'preview-login', 'logout', 'retry'].includes(action)) {
-    toast('Preview mode is read-only. Start the API server to use this action.', 'err');
+    toast(t('toast.previewReadOnly'), 'err');
     return;
   }
   try {
@@ -648,13 +663,13 @@ async function handleAction(action, node, form) {
     if (action === 'retry') { render(); return; }
     if (action === 'copy') {
       await navigator.clipboard.writeText(node.dataset.value || '');
-      toast('Referral code copied');
+      toast(t('toast.codeCopied'));
       return;
     }
     if (action === 'preview-login') {
       const snap = await loadSnapshot();
       state.user = snap.user;
-      toast('Preview session: sample account, no real money');
+      toast(t('toast.previewSession'));
       location.hash = '#/dashboard';
       render();
       return;
@@ -664,7 +679,7 @@ async function handleAction(action, node, form) {
       const path = action === 'login' ? '/api/auth/login' : '/api/auth/register';
       const result = await api(path, { method: 'POST', body: payload });
       state.user = result.user;
-      toast(action === 'login' ? 'Signed in' : 'Account created');
+      toast(action === 'login' ? t('toast.signedIn') : t('toast.accountCreated'));
       location.hash = '#/dashboard';
       render();
       return;
@@ -674,7 +689,7 @@ async function handleAction(action, node, form) {
       const result = await api(`/api/tasks/${encodeURIComponent(node.dataset.id)}/claim`, {
         method: 'POST', body: { idempotencyKey: key },
       });
-      toast(`+${money(result.rewardCents)} posted to your ledger`);
+      toast(t('toast.claimed', { amount: money(result.rewardCents) }));
       render();
       return;
     }
@@ -682,14 +697,14 @@ async function handleAction(action, node, form) {
       const payload = Object.fromEntries(new FormData(form).entries());
       const result = await api('/api/me', { method: 'PATCH', body: payload });
       state.user = result.user;
-      toast('Profile saved');
+      toast(t('toast.profileSaved'));
       render();
       return;
     }
     if (action === 'password') {
       const payload = Object.fromEntries(new FormData(form).entries());
       await api('/api/me/password', { method: 'POST', body: payload });
-      toast('Password changed. Please sign in again');
+      toast(t('toast.passwordChanged'));
       state.user = null;
       location.hash = '#/login';
       render();
@@ -704,7 +719,7 @@ async function handleAction(action, node, form) {
         idempotencyKey: (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()),
       };
       const result = await api('/api/admin/adjustments', { method: 'POST', body });
-      toast(`Adjustment posted · balance ${money(result.balanceCents)}`);
+      toast(t('toast.adjustPosted', { amount: money(result.balanceCents) }));
       render();
       return;
     }
@@ -712,7 +727,7 @@ async function handleAction(action, node, form) {
       await api(`/api/admin/users/${encodeURIComponent(node.dataset.id)}/status`, {
         method: 'POST', body: { status: action === 'suspend' ? 'suspended' : 'active' },
       });
-      toast(action === 'suspend' ? 'Account suspended' : 'Account activated');
+      toast(action === 'suspend' ? t('toast.suspended') : t('toast.activated'));
       render();
       return;
     }
@@ -720,7 +735,7 @@ async function handleAction(action, node, form) {
       await api(`/api/admin/withdrawals/${encodeURIComponent(node.dataset.id)}/decision`, {
         method: 'POST', body: { decision: action === 'wd-approve' ? 'approve' : 'reject' },
       });
-      toast('Decision recorded. No payout was executed.');
+      toast(t('toast.decision'));
       render();
     }
   } catch (err) {
@@ -750,6 +765,7 @@ window.addEventListener('hashchange', render);
 /* -------------------------------- boot ---------------------------------- */
 
 (async function boot() {
+  applyLang();
   previewBanner();
   if (state.mode === 'live') {
     try {
