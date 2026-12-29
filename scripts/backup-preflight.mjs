@@ -10,7 +10,7 @@ if (missing.length) {
     const kind = REQUIRED_SECRETS.includes(name) ? 'secret' : REQUIRED_VARS.includes(name) ? 'variable' : 'value';
     console.error(`  - ${name} (${kind})`);
   }
-  console.error('Set them in Settings -> Secrets and variables -> Actions (Secrets for the three secrets, Variables for the two variables). See docs/BACKUPS.md.');
+  console.error('Set them in Settings -> Secrets and variables -> Actions (Secrets for the two secrets, Variables for the two variables). See docs/BACKUPS.md.');
   process.exit(1);
 }
-console.log('Backup configuration complete: 3 secrets, 2 variables.');
+console.log('Backup configuration complete: 2 secrets, 2 variables.');

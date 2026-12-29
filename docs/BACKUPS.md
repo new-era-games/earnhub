@@ -8,14 +8,19 @@ that proves what the file is.
 
 | | |
 | --- | --- |
-| Storage | `new-era-games/earnhub-backups` — a **private** GitHub repository |
-| Path | `backups/` |
+| Storage | Cloudflare Workers KV, namespace `earnhub-backups` (`f3f7b1c567234eb8ac41cdcc9b27e7cd`) |
+| Path | one key per file, no folder |
 | Files | `<timestamp>-<suffix>.sql.enc` and `<timestamp>-<suffix>.sql.enc.json` |
 | Public exposure | none: no Actions artifacts, no public repository, no link |
 
 The application repository is public. Backups must never be attached to it: not as an artifact, not
 as a release asset, not as a committed file. `test/backup-storage.test.js` fails the build if
 `backup.yml` grows an `upload-artifact` step.
+
+KV is on the Workers free plan: creating the namespace needed no payment method and no subscription
+checkout, and the same Cloudflare token that exports D1 also writes the backups. A private GitHub
+repository adapter still exists as a secondary option (`BACKUP_STORAGE=github-private-repo`) but is
+not used, because fine-grained tokens are blocked by the organization policy.
 
 Cloudflare R2 is deliberately **not** used: enabling R2 requires completing an R2 subscription
 checkout, which needs a payment method. That is out of scope for a zero-budget project, so the
@@ -77,52 +82,48 @@ is the production database, so take a fresh backup with a new key immediately an
 backups as unreadable. The manifest's `keyFingerprint` tells you which key a file needs without
 revealing it.
 
-## Configuration: five values, three secrets and two variables
+## Configuration: four values, two secrets and two variables
 
 | Name | Kind | Where it goes | Scope |
 | --- | --- | --- | --- |
-| `BACKUP_CLOUDFLARE_API_TOKEN` | **secret** | Settings -> Secrets and variables -> Actions -> Secrets | Cloudflare token, Account **D1: Edit** only |
-| `BACKUP_GITHUB_TOKEN` | **secret** | Settings -> Secrets and variables -> Actions -> Secrets | contents read+write on `new-era-games/earnhub-backups` only |
+| `BACKUP_CLOUDFLARE_API_TOKEN` | **secret** | Settings -> Secrets and variables -> Actions -> Secrets | Cloudflare token: Account **D1: Edit** + **Workers KV Storage: Edit** |
 | `BACKUP_ENCRYPTION_KEY` | **secret** | Settings -> Secrets and variables -> Actions -> Secrets | AES-256-GCM key, 32 bytes base64 |
 | `CLOUDFLARE_ACCOUNT_ID` | **variable** | Settings -> Secrets and variables -> Actions -> Variables | account id, not a secret |
-| `BACKUP_REPO` | **variable** | Settings -> Secrets and variables -> Actions -> Variables | `new-era-games/earnhub-backups`, not a secret |
+| `BACKUP_KV_NAMESPACE_ID` | **variable** | Settings -> Secrets and variables -> Actions -> Variables | KV namespace id, not a secret |
 
 Nothing else is required. `src/backup/config.js` is the single definition of this list, both workflows
 map them as `${{ secrets.* }}` and `${{ vars.* }}` exactly as above, and `scripts/backup-preflight.mjs`
-runs first in each job: if any of the five is missing it exits non-zero, names the missing values
+runs first in each job: if any of the four is missing it exits non-zero, names the missing values
 (with their kind) and stops before a single API call. It never prints a value.
 
-Optional, non-secret settings with defaults: `BACKUP_STORAGE` (`github-private-repo`),
-`BACKUP_REPO_PATH` (`backups`), `BACKUP_REPO_BRANCH` (`main`), `BACKUP_D1_ID`,
+Optional, non-secret settings with defaults: `BACKUP_STORAGE` (`cloudflare-kv`), `BACKUP_D1_ID`,
 `BACKUP_RETENTION_DAYS` (`14`), `BACKUP_KEEP_MIN` (`7`), and `BACKUP_DIR` / `BACKUP_SOURCE_FILE`
 only for local runs.
 
 ### Setting them up, step by step
 
 1. Open the repository -> **Settings** -> **Secrets and variables** -> **Actions**.
-2. Tab **Secrets** -> **New repository secret**, three times:
-   `BACKUP_CLOUDFLARE_API_TOKEN`, `BACKUP_GITHUB_TOKEN`, `BACKUP_ENCRYPTION_KEY`.
-3. Tab **Variables** -> **New repository variable**, twice:
-   `CLOUDFLARE_ACCOUNT_ID` = `5e2bb8e2f063c5c43ba0ef7a14ea67c6`, `BACKUP_REPO` = `new-era-games/earnhub-backups`.
-4. Run the **Encrypted production backup** workflow manually once (Actions -> the workflow -> Run workflow).
-   The preflight step prints `Backup configuration complete: 3 secrets, 2 variables.` before the export.
+2. Tab **Secrets** -> **New repository secret**: `BACKUP_CLOUDFLARE_API_TOKEN`, `BACKUP_ENCRYPTION_KEY`.
+3. Tab **Variables** -> **New repository variable**:
+   `CLOUDFLARE_ACCOUNT_ID` = `5e2bb8e2f063c5c43ba0ef7a14ea67c6`,
+   `BACKUP_KV_NAMESPACE_ID` = `f3f7b1c567234eb8ac41cdcc9b27e7cd`.
+4. Run the **Encrypted production backup** workflow manually once. The preflight step prints
+   `Backup configuration complete: 2 secrets, 2 variables.` before the export.
 
 ### Token scopes (verified)
 
-- **Cloudflare**: the token used for backups was created with exactly one permission group,
-  `Account -> D1 -> Edit`. No `Workers Scripts`, no `Pages`, no account settings. Export and the
-  isolated restore both worked with it; a token without D1 returned `Authentication error [code: 10000]`.
-- **GitHub**: the storage token must be limited to `new-era-games/earnhub-backups` with
-  **Contents: Read and write**. A fine-grained token on that single repository is the intended
-  production shape. It is not the deploy token and has no access to the application repository.
+- **Cloudflare**: the backup token carries exactly two permission groups, `Account -> D1 -> Edit`
+  and `Account -> Workers KV Storage -> Edit`. No `Workers Scripts`, no `Pages`, no account settings.
+  Verified: D1 export and the isolated restore work, a worker script read returns
+  "No access to the specified resource", and the Pages API returns `Authentication error [code: 10000]`.
+- **GitHub**: no token is used by the backup path any more.
 
 ## Running a backup locally
 
 ```bash
 export CLOUDFLARE_ACCOUNT_ID=5e2bb8e2f063c5c43ba0ef7a14ea67c6
-export BACKUP_REPO=new-era-games/earnhub-backups
-export BACKUP_CLOUDFLARE_API_TOKEN=<D1:Edit token, backup-only>
-export BACKUP_GITHUB_TOKEN=<contents read+write on the backups repo only>
+export BACKUP_KV_NAMESPACE_ID=f3f7b1c567234eb8ac41cdcc9b27e7cd
+export BACKUP_CLOUDFLARE_API_TOKEN=<D1:Edit + Workers KV Storage:Edit>
 export BACKUP_ENCRYPTION_KEY=<base64 key>
 node scripts/backup.mjs
 ```
