@@ -9,7 +9,9 @@ basic fraud monitoring.
 credit comes from a server-verified event, and every provider-backed feature refuses to run until
 a real provider credential is configured.
 
-- Staging (static client, preview mode): `https://new-era-games.github.io/earnhub/`
+- Staging (live API + client): `https://earnhub-api.printixsuport0.workers.dev/`
+- Pages deployment of the client: `https://earnhub-f3q.pages.dev/`
+- Static mirror: `https://new-era-games.github.io/earnhub/`
 - Runtime: Node.js 22+ (no third-party runtime dependencies), SQLite via `node:sqlite`
 - Tests: `npm test` → 100 tests
 

@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [vars]
-CLIENT_ORIGIN = "https://new-era-games.github.io"
+CLIENT_ORIGIN = "https://new-era-games.github.io,https://earnhub-f3q.pages.dev"
 NODE_ENV = "production"
 WITHDRAWALS_ENABLED = "false"
 

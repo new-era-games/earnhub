@@ -8,10 +8,11 @@ Live staging (real server, real D1): https://earnhub-api.printixsuport0.workers.
 - Token: vault entry "Cloudflare API token (earnhub deploy)" (7-day expiry)
 
 Admin: admin@earnhub.app (password in vault entry "EarnHub staging admin")
-Static preview: https://new-era-games.github.io/earnhub/ (preview mode banner)
-Repo: https://github.com/new-era-games/earnhub (main) — source tree not pushed yet
+Pages (live client): https://earnhub-f3q.pages.dev/
+Static mirror: https://new-era-games.github.io/earnhub/ (same client, served by GitHub Pages)
+Repo: https://github.com/new-era-games/earnhub — branches main + dev, full source pushed
 
 Remaining:
-1. Push full source to the repo (needs a GitHub token; the web UI blocks nested folders).
-2. Create a Pages project "earnhub" for a cleaner URL.
-3. Final Phase 1 report (schema, tests, limits, credentials needed).
+1. CI workflow (.github/workflows/ci.yml) — needs a token with the `workflow` scope.
+2. Custom domain / cleaner URL (the earnhub name was taken on pages.dev, so it is earnhub-f3q).
+3. Provider credentials (CPX app + postback template, ad network, payout provider, email provider).
