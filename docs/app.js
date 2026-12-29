@@ -34,6 +34,7 @@ const state = {
   apiBase: CFG.apiBase || '',
   user: null,
   snapshot: null,
+  unread: 0,
   view: 'home',
 };
 
@@ -179,16 +180,21 @@ const ROUTES = {
   offers: renderOffers,
   wallet: renderWallet,
   referrals: renderReferrals,
+  notifications: renderNotifications,
+  faq: renderFaq,
+  support: renderSupport,
+  settings: renderSettings,
   profile: renderProfile,
   admin: renderAdmin,
 };
 
-const PROTECTED = new Set(['dashboard', 'tasks', 'offers', 'wallet', 'referrals', 'profile', 'admin']);
+const PROTECTED = new Set(['dashboard', 'tasks', 'offers', 'wallet', 'referrals', 'notifications', 'faq', 'support', 'settings', 'profile', 'admin']);
 
 function currentRoute() {
   const hash = location.hash.replace(/^#\/?/, '');
   if (!hash) return state.user ? 'dashboard' : 'home';
-  return ROUTES[hash] ? hash : 'home';
+  const base = hash.split('/')[0];
+  return ROUTES[base] ? base : 'home';
 }
 
 async function render() {
@@ -203,6 +209,7 @@ async function render() {
     view.innerHTML = `<div class="card"><h2>${t('admin.only.title')}</h2><p>${t('admin.only.body')}</p></div>`;
     return;
   }
+  await refreshUnread();
   renderTopbar();
   renderTabbar(route);
   view.innerHTML = `<div class="card"><p class="muted">${t('loading')}</p></div>`;
@@ -217,13 +224,26 @@ async function render() {
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 
+async function refreshUnread() {
+  if (!state.user) { state.unread = 0; return; }
+  try {
+    const data = await api('/api/notifications/unread-count');
+    state.unread = Number(data.unread || 0);
+  } catch {
+    state.unread = 0;
+  }
+}
+
 function renderTopbar() {
   const right = el('topbar-right');
   const langButton = `<button class="btn btn-sm btn-ghost lang-btn" data-action="toggle-lang"
       aria-label="${esc(t('lang.switchLabel'))}" title="${esc(t('lang.switchLabel'))}">${esc(t('lang.switch'))}</button>`;
   if (state.user) {
+    const unread = Number(state.unread || 0);
     right.innerHTML = `
       ${langButton}
+      <a class="btn btn-sm btn-ghost bell" href="#/notifications" aria-label="${esc(t('nav.notifications'))}">🔔${
+        unread > 0 ? `<span class="bell-count">${unread > 9 ? '9+' : unread}</span>` : ''}</a>
       <span class="chip gold">${esc(state.user.displayName)}</span>
       <button class="btn btn-sm btn-ghost" data-action="logout">${t('topbar.signOut')}</button>`;
   } else {
@@ -567,6 +587,20 @@ async function renderProfile() {
       <a class="btn btn-gold btn-block" href="#/admin">${t('profile.openAdmin')}</a></div>` : ''}
 
     <div class="card mt">
+      <h3>${t('profile.help')}</h3>
+      <div class="list mt-sm">
+        <a class="item" href="#/settings"><div><div class="title">${t('nav.settings')}</div>
+          <div class="sub">${t('settings.language')}</div></div></a>
+        <a class="item" href="#/faq"><div><div class="title">${t('nav.faq')}</div>
+          <div class="sub">${t('faq.title')}</div></div></a>
+        <a class="item" href="#/support"><div><div class="title">${t('nav.support')}</div>
+          <div class="sub">${t('support.subtitle')}</div></div></a>
+        <a class="item" href="#/notifications"><div><div class="title">${t('nav.notifications')}</div>
+          <div class="sub">${t('notif.title')}</div></div></a>
+      </div>
+    </div>
+
+    <div class="card mt">
       <h3>${t('profile.session')}</h3>
       <p class="tiny muted">${t('profile.signedInAs', {
         email: me.email,
@@ -641,6 +675,133 @@ async function renderAdmin() {
     </div></div>`;
 }
 
+
+/* -------------------- notifications / faq / support --------------------- */
+
+async function renderNotifications() {
+  const data = await api('/api/notifications');
+  state.unread = Number(data.unread || 0);
+  const items = data.notifications || [];
+  view.innerHTML = `
+    <div class="section-title"><h2>${t('notif.title')}</h2>
+      ${items.length ? `<button class="btn btn-sm" data-action="notif-read-all">${t('notif.markAll')}</button>` : ''}</div>
+    ${items.length ? `<div class="list">${items.map((n) => `
+      <div class="card tight${n.readAt ? '' : ' unread'}">
+        <div class="row between">
+          <div><div class="title">${esc(n.title)}</div>
+            ${n.body ? `<div class="sub">${esc(n.body)}</div>` : ''}
+            <div class="tiny muted mt-sm">${shortDate(n.createdAt)}</div></div>
+          ${n.readAt ? '' : `<button class="btn btn-sm" data-action="notif-read" data-id="${esc(n.id)}">✓</button>`}
+        </div>
+      </div>`).join('')}</div>`
+      : `<div class="card"><div class="empty">${t('notif.empty')}</div></div>`}`;
+}
+
+async function renderFaq() {
+  const data = await api(`/api/faq?lang=${LANG}`);
+  view.innerHTML = `
+    <div class="section-title"><h2>${t('faq.title')}</h2></div>
+    <p class="small">${t('faq.subtitle')}</p>
+    <div class="list mt">
+      ${data.entries.map((entry) => `
+        <details class="card tight faq">
+          <summary>${esc(entry.question)}</summary>
+          <p class="small mt-sm">${esc(entry.answer)}</p>
+        </details>`).join('')}
+    </div>
+    <div class="card mt">
+      <h3>${t('nav.support')}</h3>
+      <a class="btn btn-block mt-sm" href="#/support">${t('support.new')}</a>
+    </div>`;
+}
+
+const SUPPORT_CATEGORIES = ['missing_reward', 'rejected_survey', 'account', 'withdrawal', 'privacy', 'other'];
+
+async function renderSupport() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  const ticketId = parts[1];
+  if (ticketId) return renderTicket(ticketId);
+
+  const data = await api('/api/support/tickets');
+  const tickets = data.tickets || [];
+  view.innerHTML = `
+    <div class="section-title"><h2>${t('support.title')}</h2><span class="chip">${tickets.length}</span></div>
+    <p class="small">${t('support.subtitle')}</p>
+
+    <div class="card mt">
+      <h3>${t('support.new')}</h3>
+      <form id="ticket-form" data-action="ticket-create" class="mt-sm">
+        <div class="field"><label for="category">${t('support.category')}</label>
+          <select id="category" name="category">
+            ${SUPPORT_CATEGORIES.map((c) => `<option value="${c}">${t(`support.cat.${c}`)}</option>`).join('')}
+          </select></div>
+        <div class="field"><label for="subject">${t('support.subject')}</label>
+          <input id="subject" name="subject" required minlength="4" maxlength="160" /></div>
+        <div class="field"><label for="message">${t('support.message')}</label>
+          <textarea id="message" name="message" rows="4" required minlength="10" maxlength="4000"></textarea></div>
+        <button class="btn btn-primary btn-block" type="submit">${t('support.submit')}</button>
+      </form>
+    </div>
+
+    ${tickets.length ? `<div class="list mt">${tickets.map((tk) => `
+      <a class="card tight" href="#/support/${esc(tk.id)}">
+        <div class="row between">
+          <div><div class="title">${esc(tk.subject)}</div>
+            <div class="sub">${t('support.reference', { ref: esc(tk.reference) })} · ${shortDate(tk.createdAt)}</div></div>
+          <span class="chip ${tk.status === 'resolved' || tk.status === 'closed' ? 'off' : 'ok'}">${t(`support.status.${tk.status}`)}</span>
+        </div>
+      </a>`).join('')}</div>`
+      : `<div class="card mt"><div class="empty">${t('support.empty')}</div></div>`}`;
+}
+
+async function renderTicket(ticketId) {
+  const data = await api(`/api/support/tickets/${encodeURIComponent(ticketId)}`);
+  const tk = data.ticket;
+  view.innerHTML = `
+    <div class="section-title"><h2>${esc(tk.subject)}</h2>
+      <span class="chip ${tk.status === 'resolved' || tk.status === 'closed' ? 'off' : 'ok'}">${t(`support.status.${tk.status}`)}</span></div>
+    <p class="small">${t('support.reference', { ref: esc(tk.reference) })} · ${t(`support.cat.${tk.category}`)}</p>
+    <div class="list mt">
+      ${data.messages.map((m) => `
+        <div class="card tight${m.role === 'admin' ? ' gold' : ''}">
+          <div class="tiny muted">${m.role === 'admin' ? 'EarnHub' : esc(state.user?.displayName || '')} · ${shortDate(m.createdAt)}</div>
+          <p class="small mt-sm">${esc(m.body)}</p>
+        </div>`).join('')}
+    </div>
+    <div class="card mt">
+      <form id="reply-form" data-action="ticket-reply" data-id="${esc(tk.id)}">
+        <div class="field"><label for="reply">${t('support.reply')}</label>
+          <textarea id="reply" name="message" rows="3" required maxlength="4000"></textarea></div>
+        <button class="btn btn-primary btn-block" type="submit">${t('support.sendReply')}</button>
+      </form>
+    </div>`;
+}
+
+async function renderSettings() {
+  const data = await api('/api/settings');
+  const st = data.settings;
+  view.innerHTML = `
+    <div class="section-title"><h2>${t('settings.title')}</h2></div>
+    <div class="card">
+      <form id="settings-form" data-action="settings-save">
+        <div class="field"><label for="language">${t('settings.language')}</label>
+          <select id="language" name="language">
+            <option value="ar"${st.language === 'ar' ? ' selected' : ''}>العربية</option>
+            <option value="en"${st.language === 'en' ? ' selected' : ''}>English</option>
+          </select></div>
+        <label class="check"><input type="checkbox" name="emailNotifications" ${st.emailNotifications ? 'checked' : ''} />
+          <span><b>${t('settings.emailNotifications')}</b><br /><span class="tiny muted">${t('settings.emailHint')}</span></span></label>
+        <label class="check"><input type="checkbox" name="marketingConsent" ${st.marketingConsent ? 'checked' : ''} />
+          <span><b>${t('settings.marketing')}</b><br /><span class="tiny muted">${t('settings.marketingHint')}</span></span></label>
+        <button class="btn btn-primary btn-block mt" type="submit">${t('settings.save')}</button>
+      </form>
+    </div>
+    <div class="card mt">
+      <div class="row between"><a class="small link" href="#/faq">${t('nav.faq')}</a>
+        <a class="small link" href="#/support">${t('nav.support')}</a></div>
+    </div>`;
+}
+
 /* ------------------------------- actions -------------------------------- */
 
 async function handleAction(action, node, form) {
@@ -681,6 +842,45 @@ async function handleAction(action, node, form) {
       state.user = result.user;
       toast(action === 'login' ? t('toast.signedIn') : t('toast.accountCreated'));
       location.hash = '#/dashboard';
+      render();
+      return;
+    }
+    if (action === 'notif-read') {
+      await api(`/api/notifications/${encodeURIComponent(node.dataset.id)}/read`, { method: 'POST' });
+      render();
+      return;
+    }
+    if (action === 'notif-read-all') {
+      await api('/api/notifications/read-all', { method: 'POST' });
+      toast(t('notif.allRead'));
+      render();
+      return;
+    }
+    if (action === 'ticket-create') {
+      const payload = Object.fromEntries(new FormData(form).entries());
+      const result = await api('/api/support/tickets', { method: 'POST', body: payload });
+      toast(t('support.created', { ref: result.ticket.reference }));
+      location.hash = `#/support/${result.ticket.id}`;
+      render();
+      return;
+    }
+    if (action === 'ticket-reply') {
+      const payload = Object.fromEntries(new FormData(form).entries());
+      await api(`/api/support/tickets/${encodeURIComponent(node.dataset.id)}/messages`, { method: 'POST', body: payload });
+      toast(t('support.sent'));
+      render();
+      return;
+    }
+    if (action === 'settings-save') {
+      const fd = new FormData(form);
+      const body = {
+        language: fd.get('language'),
+        emailNotifications: fd.get('emailNotifications') === 'on',
+        marketingConsent: fd.get('marketingConsent') === 'on',
+      };
+      await api('/api/settings', { method: 'PATCH', body });
+      toast(t('settings.saved'));
+      if (body.language !== LANG) { setLang(body.language); return; }
       render();
       return;
     }

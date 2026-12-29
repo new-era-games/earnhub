@@ -5,6 +5,8 @@ import { getWalletSummary, getStatement, getGlobalTotals } from '../../services/
 import { decideWithdrawal, recordPayout } from '../../services/withdrawals.js';
 import { platformPosition } from '../../services/balances.js';
 import { bitlabsReconciliation } from '../../services/bitlabs.js';
+import { listAllTickets, getTicket, addMessage, setTicketStatus } from '../../services/support.js';
+import { notify } from '../../services/notifications.js';
 import { postLedgerEntry } from '../../services/ledger.js';
 import { newId } from '../../core/ids.js';
 import {
@@ -122,6 +124,13 @@ export function registerAdminRoutes(router, ctx) {
     const admin = requireAdmin(auth);
     const body = await readJson(request);
     const updated = await decideWithdrawal(ctx, admin, params.id, String(body.decision || ''), body.note);
+    await notify(ctx.db, {
+      userId: updated.user_id,
+      kind: 'withdrawal',
+      title: `Withdrawal ${updated.status}`,
+      body: body.note ? String(body.note).slice(0, 200) : 'Your withdrawal request was reviewed.',
+      link: '#/wallet',
+    });
     await insertAudit(ctx.db, {
       id: newId('aud'), adminUserId: admin.id, action: `withdrawal.${body.decision}`,
       targetType: 'withdrawal', targetId: params.id,
@@ -162,6 +171,49 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/providers/bitlabs/reconciliation', async (request, { auth }) => {
     requireAdmin(auth);
     return json(await bitlabsReconciliation(ctx.db, ctx.config));
+  });
+
+  /* --------------------------- support ---------------------------- */
+
+  router.get('/api/admin/support/tickets', async (request, { auth }) => {
+    requireAdmin(auth);
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status');
+    return json({ tickets: await listAllTickets(ctx.db, { status: status || null }) });
+  });
+
+  router.get('/api/admin/support/tickets/:id', async (request, { auth, params }) => {
+    requireAdmin(auth);
+    return json(await getTicket(ctx.db, null, params.id, { admin: true }));
+  });
+
+  router.post('/api/admin/support/tickets/:id/messages', async (request, { auth, params }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    await getTicket(ctx.db, null, params.id, { admin: true });
+    await addMessage(ctx.db, {
+      ticketId: params.id, authorRole: 'admin', authorId: admin.id,
+      body: body.message, notifyUser: true,
+    });
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'support.reply',
+      targetType: 'support_ticket', targetId: params.id, details: null,
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json(await getTicket(ctx.db, null, params.id, { admin: true }));
+  });
+
+  router.post('/api/admin/support/tickets/:id/status', async (request, { auth, params }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    await getTicket(ctx.db, null, params.id, { admin: true });
+    const result = await setTicketStatus(ctx.db, params.id, String(body.status || ''));
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: `support.${body.status}`,
+      targetType: 'support_ticket', targetId: params.id, details: null,
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json(result);
   });
 
   router.get('/api/admin/audit-log', async (request, { auth }) => {
