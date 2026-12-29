@@ -14,9 +14,9 @@ describe('schema and migrations', () => {
     const again = await migrate(db);
     assert.equal(again.length, 0);
     const rows = await db.all('SELECT * FROM schema_migrations');
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 4);
     const versions = rows.map((r) => Number(r.version)).sort();
-    assert.deepEqual(versions, [1, 2, 3]);
+    assert.deepEqual(versions, [1, 2, 3, 4]);
   });
 
   it('has every required table', async () => {
@@ -43,6 +43,28 @@ describe('schema and migrations', () => {
     const after = (await old.all("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
     assert.ok(after.includes('email_verifications'));
     assert.ok(after.includes('password_resets'));
+  });
+
+  it('rebuilds an old withdrawal table into the new states', async () => {
+    const old = new SqliteDriver(':memory:');
+    await migrate(old);
+    await old.exec(`CREATE TABLE wd_old (
+      id TEXT PRIMARY KEY, user_id TEXT NOT NULL, amount_cents INTEGER NOT NULL,
+      method TEXT NOT NULL, destination TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN ('pending_review','approved_pending_payout','rejected','cancelled')),
+      hold_entry_id TEXT, decision_by TEXT, decision_at TEXT, decision_note TEXT, created_at TEXT NOT NULL)`);
+    await old.exec('DROP TABLE withdrawal_requests');
+    await old.exec('ALTER TABLE wd_old RENAME TO withdrawal_requests');
+    await old.run(`INSERT INTO users (id, email, password_hash, display_name, referral_code, created_at, updated_at)
+      VALUES ('u1','wd@test.local','x','W','WCODE1','2026-01-01','2026-01-01')`);
+    await old.exec(`INSERT INTO withdrawal_requests VALUES ('wd1','u1',500,'bank','EG123','pending_review',NULL,NULL,NULL,NULL,'2026-01-01')`);
+    await old.run('DELETE FROM schema_migrations WHERE version = 4');
+    const ran = await migrate(old);
+    assert.deepEqual(ran, [4]);
+    const row = await old.get('SELECT status FROM withdrawal_requests WHERE id = ?', ['wd1']);
+    assert.equal(row.status, 'requested');
+    const tables = (await old.all("SELECT name FROM sqlite_master WHERE type='table'")).map((r) => r.name);
+    assert.ok(tables.includes('withdrawal_payments'));
   });
 
   it('enforces unique emails', async () => {

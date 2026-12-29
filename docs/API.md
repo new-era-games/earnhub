@@ -24,7 +24,7 @@ Authentication: `Authorization: Bearer <token>` (or the `eh_session` cookie set 
 | POST | `/api/offers/:id/start` | 409 while the provider is not configured |
 | GET | `/api/wallet` | wallet summary + last 50 ledger entries |
 | GET | `/api/wallet/transactions?limit&offset` | paged statement |
-| POST | `/api/withdrawals` | 409 `WITHDRAWALS_DISABLED` in Phase 1 |
+| POST | `/api/withdrawals` | 409 `WITHDRAWALS_DISABLED` while withdrawals are off; otherwise creates a `requested` row and holds the amount |
 | GET | `/api/withdrawals` | own requests |
 | GET | `/api/referrals` | code, invites, rewarded count |
 | GET | `/api/providers` | public provider status |
@@ -42,7 +42,9 @@ Authentication: `Authorization: Bearer <token>` (or the `eh_session` cookie set 
 | POST | `/api/admin/users/:id/status` | `{status: active\|suspended}` |
 | POST | `/api/admin/adjustments` | `{userId, amountCents, reason, idempotencyKey}` |
 | GET | `/api/admin/withdrawals?status` | all requests |
-| POST | `/api/admin/withdrawals/:id/decision` | `{decision: approve\|reject, note?}`; never executes a payout |
+| POST | `/api/admin/withdrawals/:id/decision` | `{decision: approve\|reject, note?}`; moves a request to `approved` or `rejected`; never executes a payout |
+| POST | `/api/admin/withdrawals/:id/payment` | `{idempotencyKey, providerRef, proofType?, proofRef?, note?, paidAt?}`; records a manual payout, requires an `approved` request, sets `paid`; never calls a provider and never moves money |
+| GET | `/api/admin/withdrawals/payments` | every recorded payout with its reference and proof |
 | GET | `/api/admin/audit-log` | admin action history |
 | GET | `/api/admin/activity` | fraud signals + provider events |
 

@@ -2,12 +2,12 @@ import { errors } from '../../core/errors.js';
 import { json, readJson, clientIp } from '../responses.js';
 import { publicUser } from '../../services/auth.js';
 import { getWalletSummary, getStatement, getGlobalTotals } from '../../services/ledger.js';
-import { decideWithdrawal } from '../../services/withdrawals.js';
+import { decideWithdrawal, recordPayout } from '../../services/withdrawals.js';
 import { postLedgerEntry } from '../../services/ledger.js';
 import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
-  listActivity, adminStats, listProviderEvents, nowIso,
+  listActivity, adminStats, listProviderEvents, listWithdrawalPayments, nowIso,
 } from '../../db/repo.js';
 
 function requireAdmin(auth) {
@@ -127,6 +127,28 @@ export function registerAdminRoutes(router, ctx) {
       ip: clientIp(request), createdAt: nowIso(),
     });
     return json({ withdrawal: updated, payoutExecuted: false });
+  });
+
+  // Record a payout that happened manually, outside the platform. This is a
+  // record, not a payment: no provider is called and no balance moves.
+  router.post('/api/admin/withdrawals/:id/payment', async (request, { auth, params }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const result = await recordPayout({ ...ctx, ip: clientIp(request) }, admin, params.id, body);
+    if (!result.duplicate) {
+      await insertAudit(ctx.db, {
+        id: newId('aud'), adminUserId: admin.id, action: 'withdrawal.payment_recorded',
+        targetType: 'withdrawal', targetId: result.payment.withdrawal_id ?? result.payment.withdrawalId,
+        details: { providerRef: result.payment.provider_ref ?? result.payment.providerRef, amountCents: result.payment.amount_cents ?? result.payment.amountCents },
+        ip: clientIp(request), createdAt: nowIso(),
+      });
+    }
+    return json(result);
+  });
+
+  router.get('/api/admin/withdrawals/payments', async (request, { auth }) => {
+    requireAdmin(auth);
+    return json({ payments: await listWithdrawalPayments(ctx.db) });
   });
 
   router.get('/api/admin/audit-log', async (request, { auth }) => {

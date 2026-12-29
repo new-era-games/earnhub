@@ -6,6 +6,7 @@ import {
 } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
 import { flagActivity } from './fraud.js';
+import { adapterFor } from '../providers/registry.js';
 
 export const MAX_PROVIDER_EVENT_CENTS = 2000;
 
@@ -37,8 +38,12 @@ export async function handleProviderCallback(ctx, providerKey, rawBody, signatur
     );
   }
 
-  const expected = hmacHex(provider.secret, rawBody);
-  const valid = safeEqualHex(expected, String(signature || '').trim());
+  // The adapter owns signature checking; the service only acts on its verdict.
+  const adapter = adapterFor(providerKey);
+  const verdict = adapter
+    ? adapter.verify({ config, headers: { 'x-earnhub-signature': signature }, body: rawBody })
+    : { ok: false, reason: 'NO_ADAPTER' };
+  const valid = verdict.ok;
   if (!valid) {
     await flagActivity(db, {
       kind: 'provider_bad_signature', severity: 'high',
@@ -54,10 +59,11 @@ export async function handleProviderCallback(ctx, providerKey, rawBody, signatur
     throw errors.badRequest('Callback body must be valid JSON');
   }
 
-  const eventId = String(payload.event_id || '');
-  const userId = String(payload.user_id || '');
-  const amountCents = Number(payload.amount_cents);
-  const kind = { ads: 'ad_reward', surveys: 'survey_reward', offers: 'offer_reward' }[providerKey];
+  const parsed = adapter ? adapter.parse({ config, body: rawBody }) : {};
+  const eventId = String(parsed.eventId || '');
+  const userId = String(parsed.externalUserId || '');
+  const amountCents = Number(parsed.amountCents);
+  const kind = adapter?.creditKind || { ads: 'ad_reward', surveys: 'survey_reward', offers: 'offer_reward' }[providerKey];
 
   if (!eventId || !userId || !Number.isInteger(amountCents)) {
     throw errors.badRequest('event_id, user_id and integer amount_cents are required');
