@@ -1,0 +1,25 @@
+import { SCHEMA_SQL } from './schema-sql.js';
+
+// The schema is embedded (generated from schema.sql by scripts/build-schema.mjs)
+// so migrations run identically on Node and on Cloudflare D1.
+export const MIGRATIONS = [
+  { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
+];
+
+export async function migrate(db, log = () => {}) {
+  await db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`);
+  const applied = new Set((await db.all('SELECT version FROM schema_migrations')).map((r) => Number(r.version)));
+  const ran = [];
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    await db.exec(migration.sql);
+    await db.run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [
+      migration.version,
+      new Date().toISOString(),
+    ]);
+    ran.push(migration.version);
+    log(`applied migration ${migration.version} (${migration.name})`);
+  }
+  return ran;
+}

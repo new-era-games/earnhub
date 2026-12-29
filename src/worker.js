@@ -1,0 +1,64 @@
+// Cloudflare Worker entry point. Same services, same routes, same ledger —
+// only the storage driver changes (D1 instead of node:sqlite).
+import { loadConfig } from './config.js';
+import { D1Driver } from './db/d1-driver.js';
+import { migrate } from './db/migrate.js';
+import { seed } from './seed.js';
+import { createApp } from './http/app.js';
+import { CLIENT_HTML } from './client-html.js';
+
+let ready = null;
+
+function configFromEnv(env) {
+  return loadConfig({
+    NODE_ENV: 'production',
+    CLIENT_ORIGIN: env.CLIENT_ORIGIN || 'https://new-era-games.github.io',
+    BOOTSTRAP_SECRET: env.BOOTSTRAP_SECRET || '',
+    COOKIE_SECURE: 'true',
+    COOKIE_SAMESITE: 'None',
+    WITHDRAWALS_ENABLED: env.WITHDRAWALS_ENABLED || 'false',
+    PROVIDER_ADS_SECRET: env.PROVIDER_ADS_SECRET || '',
+    PROVIDER_SURVEYS_SECRET: env.PROVIDER_SURVEYS_SECRET || '',
+    PROVIDER_OFFERS_SECRET: env.PROVIDER_OFFERS_SECRET || '',
+    DAILY_EARNING_CAP_CENTS: env.DAILY_EARNING_CAP_CENTS || '500',
+    MIN_WITHDRAWAL_CENTS: env.MIN_WITHDRAWAL_CENTS || '500',
+    PASSWORD_ITERATIONS: env.PASSWORD_ITERATIONS || '100000',
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const config = configFromEnv(env);
+    const db = new D1Driver(env.DB);
+
+    if (!ready) {
+      ready = (async () => {
+        await migrate(db);
+        await seed({ db, config, quiet: true });
+      })();
+    }
+    try {
+      await ready;
+    } catch (err) {
+      ready = null;
+      return new Response(JSON.stringify({
+        error: { code: 'MIGRATION_FAILED', message: String(err && err.message ? err.message : err) },
+      }), { status: 500, headers: { 'content-type': 'application/json' } });
+    }
+
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) {
+      return new Response(CLIENT_HTML, {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'referrer-policy': 'no-referrer',
+        },
+      });
+    }
+
+    const app = createApp({ config, db });
+    return app.fetch(request);
+  },
+};

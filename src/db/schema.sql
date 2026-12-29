@@ -1,0 +1,178 @@
+-- EarnHub schema, migration 001.
+-- Money is stored only as integer minor units (cents) in ledger_entries.
+-- There is deliberately NO balance column anywhere: a user's balance is always
+-- derived from the append-only ledger (SUM(amount_cents)).
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version     INTEGER PRIMARY KEY,
+  applied_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id                   TEXT PRIMARY KEY,
+  email                TEXT NOT NULL UNIQUE,
+  password_hash        TEXT NOT NULL,
+  display_name         TEXT NOT NULL,
+  country              TEXT,
+  role                 TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+  status               TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
+  referral_code        TEXT NOT NULL UNIQUE,
+  referred_by          TEXT REFERENCES users(id) ON DELETE SET NULL,
+  referral_rewarded_at TEXT,
+  signup_ip            TEXT,
+  risk_score           INTEGER NOT NULL DEFAULT 0,
+  email_verified       INTEGER NOT NULL DEFAULT 0,
+  created_at           TEXT NOT NULL,
+  updated_at           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users(referred_by);
+CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash  TEXT NOT NULL UNIQUE,
+  ip          TEXT,
+  user_agent  TEXT,
+  created_at  TEXT NOT NULL,
+  expires_at  TEXT NOT NULL,
+  revoked_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id           TEXT PRIMARY KEY,
+  slug         TEXT NOT NULL UNIQUE,
+  title        TEXT NOT NULL,
+  description  TEXT NOT NULL,
+  category     TEXT NOT NULL CHECK (category IN ('onboarding','microtask','survey','ad','offer')),
+  reward_cents INTEGER NOT NULL CHECK (reward_cents >= 0),
+  currency     TEXT NOT NULL DEFAULT 'USD',
+  verification TEXT NOT NULL CHECK (verification IN ('server','provider')),
+  provider     TEXT,
+  status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','archived')),
+  sort_order   INTEGER NOT NULL DEFAULT 100,
+  created_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS task_completions (
+  id              TEXT PRIMARY KEY,
+  user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  task_id         TEXT NOT NULL REFERENCES tasks(id),
+  idempotency_key TEXT NOT NULL UNIQUE,
+  reward_cents    INTEGER NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'verified' CHECK (status IN ('verified','reversed')),
+  created_at      TEXT NOT NULL,
+  UNIQUE (user_id, task_id)
+);
+CREATE INDEX IF NOT EXISTS idx_completions_user ON task_completions(user_id);
+
+CREATE TABLE IF NOT EXISTS offers (
+  id               TEXT PRIMARY KEY,
+  slug             TEXT NOT NULL UNIQUE,
+  title            TEXT NOT NULL,
+  description      TEXT NOT NULL,
+  provider         TEXT NOT NULL,
+  payout_cents     INTEGER NOT NULL CHECK (payout_cents >= 0),
+  status           TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','paused')),
+  requires_provider INTEGER NOT NULL DEFAULT 1,
+  created_at       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS provider_events (
+  id                TEXT PRIMARY KEY,
+  provider          TEXT NOT NULL,
+  provider_event_id TEXT NOT NULL,
+  signature_valid   INTEGER NOT NULL,
+  payload           TEXT NOT NULL,
+  received_at       TEXT NOT NULL,
+  processed         INTEGER NOT NULL DEFAULT 0,
+  note              TEXT,
+  UNIQUE (provider, provider_event_id)
+);
+
+CREATE TABLE IF NOT EXISTS ledger_entries (
+  id              TEXT PRIMARY KEY,
+  user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind            TEXT NOT NULL CHECK (kind IN (
+                    'task_reward','offer_reward','survey_reward','ad_reward',
+                    'referral_reward','admin_adjustment','withdrawal_hold','withdrawal_reversal')),
+  amount_cents    INTEGER NOT NULL CHECK (amount_cents <> 0),
+  currency        TEXT NOT NULL DEFAULT 'USD',
+  ref_type        TEXT,
+  ref_id          TEXT,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  memo            TEXT,
+  created_by      TEXT NOT NULL DEFAULT 'system',
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger_entries(user_id, created_at DESC);
+
+-- The ledger is append-only: rows can never be edited or deleted.
+CREATE TRIGGER IF NOT EXISTS ledger_entries_no_update
+BEFORE UPDATE ON ledger_entries
+BEGIN
+  SELECT RAISE(ABORT, 'ledger_entries is append-only: updates are not allowed');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ledger_entries_no_delete
+BEFORE DELETE ON ledger_entries
+BEGIN
+  SELECT RAISE(ABORT, 'ledger_entries is append-only: deletes are not allowed');
+END;
+
+-- A debit can never take a balance below zero, enforced in the database itself.
+CREATE TRIGGER IF NOT EXISTS ledger_entries_no_overdraft
+BEFORE INSERT ON ledger_entries
+WHEN NEW.amount_cents < 0
+BEGIN
+  SELECT RAISE(ABORT, 'insufficient_funds')
+  WHERE (SELECT COALESCE(SUM(amount_cents), 0) FROM ledger_entries WHERE user_id = NEW.user_id)
+        + NEW.amount_cents < 0;
+END;
+
+CREATE TABLE IF NOT EXISTS withdrawal_requests (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount_cents  INTEGER NOT NULL CHECK (amount_cents > 0),
+  method        TEXT NOT NULL,
+  destination   TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN (
+                  'pending_review','approved_pending_payout','rejected','cancelled')),
+  hold_entry_id TEXT,
+  decision_by   TEXT,
+  decision_at   TEXT,
+  decision_note TEXT,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_user ON withdrawal_requests(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_status ON withdrawal_requests(status);
+
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+  id            TEXT PRIMARY KEY,
+  admin_user_id TEXT NOT NULL,
+  action        TEXT NOT NULL,
+  target_type   TEXT,
+  target_id     TEXT,
+  details       TEXT,
+  ip            TEXT,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON admin_audit_log(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS activity_log (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT,
+  kind       TEXT NOT NULL,
+  severity   TEXT NOT NULL DEFAULT 'info' CHECK (severity IN ('info','warn','high')),
+  details    TEXT,
+  ip         TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key          TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count        INTEGER NOT NULL
+);

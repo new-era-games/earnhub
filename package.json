@@ -1,0 +1,29 @@
+{
+  "name": "earnhub",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "EarnHub — global rewards platform (Phase 1 foundation)",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "migrate": "node scripts/migrate-cli.mjs",
+    "seed": "node src/seed.js",
+    "test": "node --test test/*.test.js",
+    "preview": "node scripts/make-preview.js"
+  },
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "wrangler": "^3.114.17"
+  }
+}

@@ -1,0 +1,450 @@
+{
+  "generatedAt": "2026-12-29T16:30:21.871Z",
+  "note": "Read-only snapshot produced by scripts/make-preview.js from the real EarnHub server. Sample data only.",
+  "user": {
+    "id": "usr_jYRJUNkvKqYo17x1ulBS",
+    "email": "ziad@example.com",
+    "displayName": "Ziad",
+    "country": "Egypt",
+    "role": "user",
+    "status": "active",
+    "referralCode": "V46MHC",
+    "referredBy": null,
+    "emailVerified": false,
+    "createdAt": "2026-12-29T16:30:21.848Z"
+  },
+  "adminUser": {
+    "id": "usr_3CcpFa18hpfKb5c2E5o6",
+    "email": "admin@earnhub.app",
+    "displayName": "Ziad (owner)",
+    "country": null,
+    "role": "admin",
+    "status": "active",
+    "referralCode": "92YBXF",
+    "referredBy": null,
+    "emailVerified": false,
+    "createdAt": "2026-12-29T16:30:21.842Z"
+  },
+  "dashboard": {
+    "user": {
+      "id": "usr_jYRJUNkvKqYo17x1ulBS",
+      "email": "ziad@example.com",
+      "displayName": "Ziad",
+      "country": "Egypt",
+      "role": "user",
+      "status": "active",
+      "referralCode": "V46MHC",
+      "referredBy": null,
+      "emailVerified": false,
+      "createdAt": "2026-12-29T16:30:21.848Z"
+    },
+    "wallet": {
+      "currency": "USD",
+      "balanceCents": 70,
+      "balanceFormatted": "$0.70 USD",
+      "earnedTodayCents": 70,
+      "dailyCapCents": 500,
+      "dailyCapRemainingCents": 430,
+      "withdrawalsEnabled": false,
+      "minWithdrawalCents": 500
+    },
+    "tasks": {
+      "available": 4,
+      "completed": 1
+    },
+    "recentTransactions": [
+      {
+        "id": "le_1C3ot1OWFEnCVwTiZhyW",
+        "kind": "referral_reward",
+        "amountCents": 50,
+        "amountFormatted": "$0.50 USD",
+        "refType": "referral",
+        "refId": "usr_qOeaCaSJ5dz8Uuz6s6X1",
+        "memo": "Referral bonus: invited account completed its first verified task",
+        "createdAt": "2026-12-29T16:30:21.858Z"
+      },
+      {
+        "id": "le_gpJI6VgqjtNQUWMl7vnA",
+        "kind": "task_reward",
+        "amountCents": 20,
+        "amountFormatted": "$0.20 USD",
+        "refType": "task_completion",
+        "refId": "cmp_4njoyewPRwaIlIkB66WW",
+        "memo": "Task reward: Add your country to your profile",
+        "createdAt": "2026-12-29T16:30:21.852Z"
+      }
+    ],
+    "referrals": {
+      "code": "V46MHC",
+      "invited": 1,
+      "rewarded": 1
+    },
+    "withdrawals": {
+      "enabled": false,
+      "pending": 0
+    },
+    "providers": [
+      {
+        "key": "ads",
+        "label": "Rewarded Ads",
+        "configured": false,
+        "enabled": false,
+        "note": "Only networks whose terms allow incentivized traffic.",
+        "status": "not_configured"
+      },
+      {
+        "key": "surveys",
+        "label": "Paid Surveys",
+        "configured": false,
+        "enabled": false,
+        "note": "Survey walls that permit reward-based traffic only.",
+        "status": "not_configured"
+      },
+      {
+        "key": "offers",
+        "label": "Sponsored Offers",
+        "configured": false,
+        "enabled": false,
+        "note": "Offerwalls that permit incentivized completion.",
+        "status": "not_configured"
+      }
+    ],
+    "limits": {
+      "dailyEarningCapCents": 500,
+      "minWithdrawalCents": 500
+    }
+  },
+  "tasks": {
+    "tasks": [
+      {
+        "id": "tsk_WfsaMXFaA3KkzD1nB40c",
+        "slug": "profile-country",
+        "title": "Add your country to your profile",
+        "description": "Set the country you live in from the Profile tab. Payouts and tax rules depend on it later.",
+        "category": "onboarding",
+        "rewardCents": 20,
+        "currency": "USD",
+        "verification": "server",
+        "provider": null,
+        "status": "active",
+        "completed": true,
+        "completedAt": "2026-12-29T16:30:21.852Z",
+        "claimable": false
+      },
+      {
+        "id": "tsk_weNJwBz667tojUuB4fbK",
+        "slug": "invite-a-friend",
+        "title": "Invite a friend who completes a task",
+        "description": "Share your referral code. The reward unlocks once your friend finishes their first verified task.",
+        "category": "onboarding",
+        "rewardCents": 40,
+        "currency": "USD",
+        "verification": "server",
+        "provider": null,
+        "status": "active",
+        "completed": false,
+        "completedAt": null,
+        "claimable": true
+      },
+      {
+        "id": "tsk_f64J1nEDq4734YtJJ7DZ",
+        "slug": "watch-rewarded-ad",
+        "title": "Watch a rewarded ad",
+        "description": "Rewarded video from an ad network. Requires a connected rewarded-ads provider.",
+        "category": "ad",
+        "rewardCents": 5,
+        "currency": "USD",
+        "verification": "provider",
+        "provider": "ads",
+        "status": "active",
+        "completed": false,
+        "completedAt": null,
+        "claimable": false
+      },
+      {
+        "id": "tsk_Qs2I3Zoeis1CjQnekMjL",
+        "slug": "complete-survey",
+        "title": "Complete a paid survey",
+        "description": "Survey wall survey. Requires a connected survey provider that permits incentivized traffic.",
+        "category": "survey",
+        "rewardCents": 120,
+        "currency": "USD",
+        "verification": "provider",
+        "provider": "surveys",
+        "status": "active",
+        "completed": false,
+        "completedAt": null,
+        "claimable": false
+      },
+      {
+        "id": "tsk_5B8NXIQ0YVCTexSUdesp",
+        "slug": "sponsored-offer",
+        "title": "Finish a sponsored offer",
+        "description": "Sponsored offer completion. Requires a connected offerwall provider.",
+        "category": "offer",
+        "rewardCents": 250,
+        "currency": "USD",
+        "verification": "provider",
+        "provider": "offers",
+        "status": "active",
+        "completed": false,
+        "completedAt": null,
+        "claimable": false
+      }
+    ]
+  },
+  "wallet": {
+    "wallet": {
+      "currency": "USD",
+      "balanceCents": 70,
+      "balanceFormatted": "$0.70 USD",
+      "earnedTodayCents": 70,
+      "dailyCapCents": 500,
+      "dailyCapRemainingCents": 430,
+      "withdrawalsEnabled": false,
+      "minWithdrawalCents": 500
+    },
+    "entries": [
+      {
+        "id": "le_1C3ot1OWFEnCVwTiZhyW",
+        "kind": "referral_reward",
+        "amountCents": 50,
+        "amountFormatted": "$0.50 USD",
+        "refType": "referral",
+        "refId": "usr_qOeaCaSJ5dz8Uuz6s6X1",
+        "memo": "Referral bonus: invited account completed its first verified task",
+        "createdAt": "2026-12-29T16:30:21.858Z"
+      },
+      {
+        "id": "le_gpJI6VgqjtNQUWMl7vnA",
+        "kind": "task_reward",
+        "amountCents": 20,
+        "amountFormatted": "$0.20 USD",
+        "refType": "task_completion",
+        "refId": "cmp_4njoyewPRwaIlIkB66WW",
+        "memo": "Task reward: Add your country to your profile",
+        "createdAt": "2026-12-29T16:30:21.852Z"
+      }
+    ]
+  },
+  "referrals": {
+    "code": "V46MHC",
+    "invitedCount": 1,
+    "rewardedCount": 1,
+    "invited": [
+      {
+        "displayName": "Mona",
+        "joinedAt": "2026-12-29T16:30:21.854Z",
+        "rewarded": true
+      }
+    ],
+    "rule": "The bonus is posted to the ledger only after the invited account completes its first server-verified task."
+  },
+  "providers": {
+    "providers": [
+      {
+        "key": "ads",
+        "label": "Rewarded Ads",
+        "configured": false,
+        "enabled": false,
+        "note": "Only networks whose terms allow incentivized traffic.",
+        "status": "not_configured"
+      },
+      {
+        "key": "surveys",
+        "label": "Paid Surveys",
+        "configured": false,
+        "enabled": false,
+        "note": "Survey walls that permit reward-based traffic only.",
+        "status": "not_configured"
+      },
+      {
+        "key": "offers",
+        "label": "Sponsored Offers",
+        "configured": false,
+        "enabled": false,
+        "note": "Offerwalls that permit incentivized completion.",
+        "status": "not_configured"
+      }
+    ]
+  },
+  "offers": {
+    "offers": [],
+    "note": "Offers are only credited by a signed provider callback. Nothing can be completed while the provider is not configured."
+  },
+  "withdrawals": {
+    "enabled": false,
+    "withdrawals": []
+  },
+  "completions": {
+    "completions": [
+      {
+        "id": "cmp_4njoyewPRwaIlIkB66WW",
+        "task_id": "tsk_WfsaMXFaA3KkzD1nB40c",
+        "reward_cents": 20,
+        "created_at": "2026-12-29T16:30:21.852Z",
+        "title": "Add your country to your profile",
+        "category": "onboarding"
+      }
+    ]
+  },
+  "adminStats": {
+    "stats": {
+      "users": 3,
+      "suspendedUsers": 0,
+      "activeTasks": 5,
+      "completions": 2,
+      "withdrawals": 0,
+      "pendingWithdrawals": 0,
+      "fraudFlags": 1
+    },
+    "ledger": {
+      "credited": 115,
+      "debited": 0,
+      "entries": 4
+    },
+    "providers": [
+      {
+        "key": "ads",
+        "label": "Rewarded Ads",
+        "configured": false
+      },
+      {
+        "key": "surveys",
+        "label": "Paid Surveys",
+        "configured": false
+      },
+      {
+        "key": "offers",
+        "label": "Sponsored Offers",
+        "configured": false
+      }
+    ]
+  },
+  "adminUsers": {
+    "users": [
+      {
+        "id": "usr_qOeaCaSJ5dz8Uuz6s6X1",
+        "email": "mona@example.com",
+        "displayName": "Mona",
+        "country": "Egypt",
+        "role": "user",
+        "status": "active",
+        "referralCode": "PQ42Q8",
+        "referredBy": "usr_jYRJUNkvKqYo17x1ulBS",
+        "emailVerified": false,
+        "createdAt": "2026-12-29T16:30:21.854Z",
+        "riskScore": 40,
+        "balanceCents": 45
+      },
+      {
+        "id": "usr_jYRJUNkvKqYo17x1ulBS",
+        "email": "ziad@example.com",
+        "displayName": "Ziad",
+        "country": "Egypt",
+        "role": "user",
+        "status": "active",
+        "referralCode": "V46MHC",
+        "referredBy": null,
+        "emailVerified": false,
+        "createdAt": "2026-12-29T16:30:21.848Z",
+        "riskScore": 0,
+        "balanceCents": 70
+      },
+      {
+        "id": "usr_3CcpFa18hpfKb5c2E5o6",
+        "email": "admin@earnhub.app",
+        "displayName": "Ziad (owner)",
+        "country": null,
+        "role": "admin",
+        "status": "active",
+        "referralCode": "92YBXF",
+        "referredBy": null,
+        "emailVerified": false,
+        "createdAt": "2026-12-29T16:30:21.842Z",
+        "riskScore": 0,
+        "balanceCents": 0
+      }
+    ]
+  },
+  "adminWithdrawals": {
+    "enabled": false,
+    "withdrawals": []
+  },
+  "adminAudit": {
+    "entries": [
+      {
+        "id": "aud_34JlaqG7y8V4gBklzi4h",
+        "admin_user_id": "usr_3CcpFa18hpfKb5c2E5o6",
+        "action": "user.status_changed",
+        "target_type": "user",
+        "target_id": "usr_qOeaCaSJ5dz8Uuz6s6X1",
+        "details": "{\"from\":\"active\",\"to\":\"active\"}",
+        "ip": "unknown",
+        "created_at": "2026-12-29T16:30:21.871Z",
+        "admin_email": "admin@earnhub.app"
+      },
+      {
+        "id": "aud_GkMiiLEXUwWItMtBegWP",
+        "admin_user_id": "usr_3CcpFa18hpfKb5c2E5o6",
+        "action": "ledger.adjustment",
+        "target_type": "user",
+        "target_id": "usr_qOeaCaSJ5dz8Uuz6s6X1",
+        "details": "{\"amountCents\":25,\"reason\":\"Support goodwill credit\",\"duplicate\":false,\"entryId\":\"le_kK7OELE2HzkwGcRWc1wH\"}",
+        "ip": "unknown",
+        "created_at": "2026-12-29T16:30:21.870Z",
+        "admin_email": "admin@earnhub.app"
+      }
+    ]
+  },
+  "adminActivity": {
+    "activity": [
+      {
+        "id": "act_qBGmQipTZEaOQWOsfaBM",
+        "user_id": "usr_jYRJUNkvKqYo17x1ulBS",
+        "kind": "referral_reward_posted",
+        "severity": "info",
+        "details": "{\"invitedUserId\":\"usr_qOeaCaSJ5dz8Uuz6s6X1\",\"amountCents\":50}",
+        "ip": "unknown",
+        "created_at": "2026-12-29T16:30:21.858Z"
+      },
+      {
+        "id": "act_oAT5t21IAhnZjgguHSze",
+        "user_id": "usr_qOeaCaSJ5dz8Uuz6s6X1",
+        "kind": "duplicate_signup_ip",
+        "severity": "high",
+        "details": "{\"ip\":\"unknown\",\"signupsFromIp\":3,\"windowHours\":24}",
+        "ip": "unknown",
+        "created_at": "2026-12-29T16:30:21.855Z"
+      },
+      {
+        "id": "act_4JfGos594L2plTiYvicD",
+        "user_id": "usr_qOeaCaSJ5dz8Uuz6s6X1",
+        "kind": "signup",
+        "severity": "info",
+        "details": null,
+        "ip": "unknown",
+        "created_at": "2026-12-29T16:30:21.855Z"
+      },
+      {
+        "id": "act_TkOHsUtyvuSSsWTAbngC",
+        "user_id": "usr_jYRJUNkvKqYo17x1ulBS",
+        "kind": "signup",
+        "severity": "info",
+        "details": null,
+        "ip": "unknown",
+        "created_at": "2026-12-29T16:30:21.850Z"
+      },
+      {
+        "id": "act_DxJceUbWEmYsNrd1TAzx",
+        "user_id": "usr_3CcpFa18hpfKb5c2E5o6",
+        "kind": "admin_bootstrapped",
+        "severity": "info",
+        "details": null,
+        "ip": "unknown",
+        "created_at": "2026-12-29T16:30:21.844Z"
+      }
+    ],
+    "providerEvents": []
+  }
+}

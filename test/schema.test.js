@@ -1,0 +1,84 @@
+import { describe, it, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { SqliteDriver } from '../src/db/sqlite-driver.js';
+import { migrate } from '../src/db/migrate.js';
+
+describe('schema and migrations', () => {
+  let db;
+  before(async () => {
+    db = new SqliteDriver(':memory:');
+    await migrate(db);
+  });
+
+  it('is idempotent: running migrations twice changes nothing', async () => {
+    const again = await migrate(db);
+    assert.equal(again.length, 0);
+    const rows = await db.all('SELECT * FROM schema_migrations');
+    assert.equal(rows.length, 1);
+  });
+
+  it('has every required table', async () => {
+    const names = (await db.all("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
+    for (const table of ['users', 'sessions', 'tasks', 'task_completions', 'offers', 'provider_events',
+      'ledger_entries', 'withdrawal_requests', 'admin_audit_log', 'activity_log', 'rate_limits']) {
+      assert.ok(names.includes(table), `missing table ${table}`);
+    }
+  });
+
+  it('enforces unique emails', async () => {
+    await db.run(`INSERT INTO users (id, email, password_hash, display_name, referral_code, created_at, updated_at)
+      VALUES ('u1', 'dup@test.local', 'x', 'A', 'CODE1', '2026-01-01', '2026-01-01')`);
+    await assert.rejects(
+      () => db.run(`INSERT INTO users (id, email, password_hash, display_name, referral_code, created_at, updated_at)
+        VALUES ('u2', 'dup@test.local', 'x', 'B', 'CODE2', '2026-01-01', '2026-01-01')`),
+      /UNIQUE/,
+    );
+  });
+
+  it('enforces one completion per user per task', async () => {
+    await db.run(`INSERT INTO tasks (id, slug, title, description, category, reward_cents, verification, created_at)
+      VALUES ('t1', 'task-one', 'T', 'D', 'microtask', 10, 'server', '2026-01-01')`);
+    await db.run(`INSERT INTO task_completions (id, user_id, task_id, idempotency_key, reward_cents, created_at)
+      VALUES ('c1', 'u1', 't1', 'key-1', 10, '2026-01-01')`);
+    await assert.rejects(
+      () => db.run(`INSERT INTO task_completions (id, user_id, task_id, idempotency_key, reward_cents, created_at)
+        VALUES ('c2', 'u1', 't1', 'key-2', 10, '2026-01-01')`),
+      /UNIQUE/,
+    );
+  });
+
+  it('enforces unique ledger idempotency keys', async () => {
+    await db.run(`INSERT INTO ledger_entries (id, user_id, kind, amount_cents, idempotency_key, created_at)
+      VALUES ('l1', 'u1', 'task_reward', 10, 'lk-1', '2026-01-01')`);
+    await assert.rejects(
+      () => db.run(`INSERT INTO ledger_entries (id, user_id, kind, amount_cents, idempotency_key, created_at)
+        VALUES ('l2', 'u1', 'task_reward', 10, 'lk-1', '2026-01-01')`),
+      /UNIQUE/,
+    );
+  });
+
+  it('enforces unique provider event ids per provider', async () => {
+    await db.run(`INSERT INTO provider_events (id, provider, provider_event_id, signature_valid, payload, received_at)
+      VALUES ('p1', 'ads', 'evt-1', 1, '{}', '2026-01-01')`);
+    await assert.rejects(
+      () => db.run(`INSERT INTO provider_events (id, provider, provider_event_id, signature_valid, payload, received_at)
+        VALUES ('p2', 'ads', 'evt-1', 1, '{}', '2026-01-01')`),
+      /UNIQUE/,
+    );
+  });
+
+  it('has the append-only and overdraft triggers installed', async () => {
+    const triggers = (await db.all("SELECT name FROM sqlite_master WHERE type = 'trigger'")).map((r) => r.name);
+    assert.ok(triggers.includes('ledger_entries_no_update'));
+    assert.ok(triggers.includes('ledger_entries_no_delete'));
+    assert.ok(triggers.includes('ledger_entries_no_overdraft'));
+  });
+
+  it('rejects an unknown ledger kind at the database level', async () => {
+    await assert.rejects(
+      () => db.run(`INSERT INTO ledger_entries (id, user_id, kind, amount_cents, idempotency_key, created_at)
+        VALUES ('l3', 'u1', 'free_money', 10, 'lk-3', '2026-01-01')`),
+      /CHECK/,
+    );
+  });
+});

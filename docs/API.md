@@ -1,0 +1,58 @@
+# API reference
+
+Base URL: the server origin. All request and response bodies are JSON.
+Authentication: `Authorization: Bearer <token>` (or the `eh_session` cookie set on sign-in).
+
+## Auth
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register` | – | `{email, password, displayName, country?, referralCode?}` → `{user, token, expiresAt}` |
+| POST | `/api/auth/login` | – | `{email, password}` → `{user, token, expiresAt}`; rate limited |
+| POST | `/api/auth/logout` | user | revokes the session |
+| GET | `/api/auth/me` | user | current user |
+| POST | `/api/bootstrap` | secret | one-time admin creation, header `x-bootstrap-secret` |
+
+## User
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/dashboard` | wallet, task counts, recent ledger entries, referrals, provider status |
+| GET | `/api/tasks` | tasks with `claimable` / `completed` flags |
+| POST | `/api/tasks/:id/claim` | header `Idempotency-Key`; 201 on first claim, 200 replay, 409 on duplicate |
+| GET | `/api/offers` | offer catalogue with `enabled` flags |
+| POST | `/api/offers/:id/start` | 409 while the provider is not configured |
+| GET | `/api/wallet` | wallet summary + last 50 ledger entries |
+| GET | `/api/wallet/transactions?limit&offset` | paged statement |
+| POST | `/api/withdrawals` | 409 `WITHDRAWALS_DISABLED` in Phase 1 |
+| GET | `/api/withdrawals` | own requests |
+| GET | `/api/referrals` | code, invites, rewarded count |
+| GET | `/api/providers` | public provider status |
+| PATCH | `/api/me` | `{displayName?, country?}` |
+| POST | `/api/me/password` | `{currentPassword, newPassword}`; revokes all sessions |
+| GET | `/api/me/completions` | own completed tasks |
+
+## Admin (role `admin` required, otherwise 403)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/admin/stats` | users, tasks, completions, withdrawals, fraud flags, ledger totals |
+| GET | `/api/admin/users?search&limit&offset` | users with balances |
+| GET | `/api/admin/users/:id` | user + wallet + ledger |
+| POST | `/api/admin/users/:id/status` | `{status: active\|suspended}` |
+| POST | `/api/admin/adjustments` | `{userId, amountCents, reason, idempotencyKey}` |
+| GET | `/api/admin/withdrawals?status` | all requests |
+| POST | `/api/admin/withdrawals/:id/decision` | `{decision: approve\|reject, note?}`; never executes a payout |
+| GET | `/api/admin/audit-log` | admin action history |
+| GET | `/api/admin/activity` | fraud signals + provider events |
+
+## Providers
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/api/providers/:provider/callback` | `:provider` ∈ `ads`, `surveys`, `offers`; header `x-earnhub-signature` = HMAC-SHA256 hex of the raw body. Body: `{event_id, user_id, amount_cents}` |
+
+Error shape: `{ "error": { "code": "...", "message": "...", "details": {...} } }`.
+Common codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ALREADY_COMPLETED`,
+`PROVIDER_VERIFICATION_REQUIRED`, `TASK_REQUIREMENT_NOT_MET`, `DAILY_CAP_REACHED`,
+`INSUFFICIENT_FUNDS`, `WITHDRAWALS_DISABLED`, `PROVIDER_NOT_CONFIGURED`, `RATE_LIMITED`.

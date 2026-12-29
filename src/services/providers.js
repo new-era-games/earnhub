@@ -1,0 +1,99 @@
+import { errors } from '../core/errors.js';
+import { newId, hmacHex, safeEqualHex } from '../core/ids.js';
+import { formatMoney } from '../core/money.js';
+import {
+  insertProviderEventIfAbsent, markProviderEventProcessed, getUserById, nowIso,
+} from '../db/repo.js';
+import { postLedgerEntry } from './ledger.js';
+import { flagActivity } from './fraud.js';
+
+export const MAX_PROVIDER_EVENT_CENTS = 2000;
+
+export function providerStatus(config) {
+  return Object.values(config.providers).map((p) => ({
+    key: p.key,
+    label: p.label,
+    configured: Boolean(p.secret),
+    enabled: Boolean(p.secret),
+    note: p.note,
+    status: p.secret ? 'ready' : 'not_configured',
+  }));
+}
+
+/**
+ * Provider callbacks are the only path that credits ad / survey / offer money.
+ * Without a configured shared secret the route refuses to run at all: there is
+ * no simulated payment path anywhere in this codebase.
+ */
+export async function handleProviderCallback(ctx, providerKey, rawBody, signature) {
+  const { db, config } = ctx;
+  const provider = config.providers[providerKey];
+  if (!provider) throw errors.notFound('Unknown provider');
+  if (!provider.secret) {
+    throw errors.unavailable(
+      'PROVIDER_NOT_CONFIGURED',
+      `${provider.label} is not configured. Add the provider secret to enable this callback.`,
+      { provider: providerKey },
+    );
+  }
+
+  const expected = hmacHex(provider.secret, rawBody);
+  const valid = safeEqualHex(expected, String(signature || '').trim());
+  if (!valid) {
+    await flagActivity(db, {
+      kind: 'provider_bad_signature', severity: 'high',
+      details: { provider: providerKey }, ip: ctx.ip ?? null,
+    });
+    throw errors.unauthorized('Invalid provider signature');
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    throw errors.badRequest('Callback body must be valid JSON');
+  }
+
+  const eventId = String(payload.event_id || '');
+  const userId = String(payload.user_id || '');
+  const amountCents = Number(payload.amount_cents);
+  const kind = { ads: 'ad_reward', surveys: 'survey_reward', offers: 'offer_reward' }[providerKey];
+
+  if (!eventId || !userId || !Number.isInteger(amountCents)) {
+    throw errors.badRequest('event_id, user_id and integer amount_cents are required');
+  }
+  if (amountCents <= 0 || amountCents > MAX_PROVIDER_EVENT_CENTS) {
+    throw errors.badRequest(`amount_cents must be between 1 and ${MAX_PROVIDER_EVENT_CENTS}`);
+  }
+
+  const user = await getUserById(db, userId);
+  if (!user) throw errors.notFound('Unknown user');
+  if (user.status === 'suspended') throw errors.forbidden('User is suspended');
+
+  const receivedAt = nowIso();
+  const inserted = await insertProviderEventIfAbsent(db, {
+    id: newId('pev'), provider: providerKey, providerEventId: eventId,
+    signatureValid: true, payload: rawBody, receivedAt, processed: false,
+  });
+
+  if (inserted.changes === 0) {
+    // Replay of an event we already accepted: acknowledge, never credit twice.
+    return { duplicate: true, credited: false, provider: providerKey, eventId };
+  }
+
+  const { entry, duplicate } = await postLedgerEntry(db, {
+    userId, kind, amountCents,
+    refType: 'provider_event',
+    refId: `${providerKey}:${eventId}`,
+    idempotencyKey: `provider:${providerKey}:${eventId}`,
+    memo: `${provider.label} reward`,
+    createdBy: `provider:${providerKey}`,
+  });
+
+  await markProviderEventProcessed(db, providerKey, eventId, duplicate ? 'duplicate' : 'credited');
+  return {
+    duplicate, credited: !duplicate, provider: providerKey, eventId,
+    amountCents: Number(entry.amount_cents ?? entry.amountCents),
+    amountFormatted: formatMoney(Number(entry.amount_cents ?? entry.amountCents)),
+  };
+}

@@ -1,0 +1,176 @@
+import { errors } from '../../core/errors.js';
+import { json, readJson, clientIp } from '../responses.js';
+import { publicUser } from '../../services/auth.js';
+import { getWalletSummary, getStatement } from '../../services/ledger.js';
+import { listAvailableTasks, claimTask } from '../../services/tasks.js';
+import { createWithdrawal } from '../../services/withdrawals.js';
+import { providerStatus } from '../../services/providers.js';
+import { listOffers, listWithdrawalsForUser, listReferrals, listCompletions, updateUserProfile, getUserById } from '../../db/repo.js';
+import { hashPassword, verifyPassword, passwordProblems } from '../../core/password.js';
+import { revokeAllSessions } from '../../db/repo.js';
+
+const requireUser = (auth) => {
+  if (!auth) throw errors.unauthorized();
+  return auth.user;
+};
+
+export function registerUserRoutes(router, ctx) {
+  router.get('/api/dashboard', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const wallet = await getWalletSummary(ctx.db, user.id, ctx.config);
+    const tasks = await listAvailableTasks(ctx.db, user.id);
+    const statement = await getStatement(ctx.db, user.id, { limit: 5 });
+    const referrals = await listReferrals(ctx.db, user.id);
+    const withdrawals = await listWithdrawalsForUser(ctx.db, user.id);
+    return json({
+      user: publicUser(user),
+      wallet,
+      tasks: {
+        available: tasks.filter((t) => !t.completed).length,
+        completed: tasks.filter((t) => t.completed).length,
+      },
+      recentTransactions: statement.entries,
+      referrals: {
+        code: user.referral_code,
+        invited: referrals.length,
+        rewarded: referrals.filter((r) => r.referral_rewarded_at).length,
+      },
+      withdrawals: {
+        enabled: ctx.config.withdrawalsEnabled,
+        pending: withdrawals.filter((w) => w.status === 'pending_review').length,
+      },
+      providers: providerStatus(ctx.config),
+      limits: {
+        dailyEarningCapCents: ctx.config.dailyEarningCapCents,
+        minWithdrawalCents: ctx.config.minWithdrawalCents,
+      },
+    });
+  });
+
+  router.get('/api/tasks', async (request, { auth }) => {
+    const user = requireUser(auth);
+    return json({ tasks: await listAvailableTasks(ctx.db, user.id) });
+  });
+
+  router.post('/api/tasks/:id/claim', async (request, { auth, params }) => {
+    const user = requireUser(auth);
+    const body = await readJson(request);
+    const idempotencyKey = request.headers.get('idempotency-key') || body.idempotencyKey;
+    const result = await claimTask(ctx, user, params.id, idempotencyKey, clientIp(request));
+    return json({
+      ok: true,
+      duplicate: result.duplicate,
+      completionId: result.completion.id,
+      rewardCents: Number(result.completion.reward_cents),
+      balanceCents: result.balanceCents,
+      completedAt: result.completion.created_at,
+    }, result.duplicate ? 200 : 201);
+  });
+
+  router.get('/api/offers', async (request, { auth }) => {
+    requireUser(auth);
+    const offers = await listOffers(ctx.db);
+    return json({
+      offers: offers.map((o) => ({
+        id: o.id, title: o.title, description: o.description, provider: o.provider,
+        payoutCents: Number(o.payout_cents), status: o.status,
+        enabled: Boolean(ctx.config.providers[o.provider]?.secret),
+      })),
+      note: 'Offers are only credited by a signed provider callback. Nothing can be completed while the provider is not configured.',
+    });
+  });
+
+  router.post('/api/offers/:id/start', async (request, { auth, params }) => {
+    requireUser(auth);
+    const provider = String(params.id).split('-')[0];
+    if (!ctx.config.providers[provider]?.secret) {
+      throw errors.conflict(
+        'PROVIDER_NOT_CONFIGURED',
+        'This offer needs an external provider that is not connected yet. No reward can be earned from it.',
+        { provider },
+      );
+    }
+    throw errors.conflict('OFFER_NOT_AVAILABLE', 'Offer launch is not implemented until the provider is connected');
+  });
+
+  router.get('/api/wallet', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const wallet = await getWalletSummary(ctx.db, user.id, ctx.config);
+    const statement = await getStatement(ctx.db, user.id, { limit: 50 });
+    return json({ wallet, entries: statement.entries });
+  });
+
+  router.get('/api/wallet/transactions', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const url = new URL(request.url);
+    const limit = Math.min(100, Number(url.searchParams.get('limit') || 50));
+    const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
+    return json(await getStatement(ctx.db, user.id, { limit, offset }));
+  });
+
+  router.post('/api/withdrawals', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const body = await readJson(request);
+    const request_ = await createWithdrawal(ctx, user, body);
+    return json({ withdrawal: request_ }, 201);
+  });
+
+  router.get('/api/withdrawals', async (request, { auth }) => {
+    const user = requireUser(auth);
+    return json({
+      enabled: ctx.config.withdrawalsEnabled,
+      withdrawals: await listWithdrawalsForUser(ctx.db, user.id),
+    });
+  });
+
+  router.get('/api/referrals', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const invited = await listReferrals(ctx.db, user.id);
+    return json({
+      code: user.referral_code,
+      invitedCount: invited.length,
+      rewardedCount: invited.filter((r) => r.referral_rewarded_at).length,
+      invited: invited.map((r) => ({
+        displayName: r.display_name, joinedAt: r.created_at, rewarded: Boolean(r.referral_rewarded_at),
+      })),
+      rule: 'The bonus is posted to the ledger only after the invited account completes its first server-verified task.',
+    });
+  });
+
+  router.get('/api/providers', async () => json({ providers: providerStatus(ctx.config) }));
+
+  router.patch('/api/me', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const body = await readJson(request);
+    const fields = {};
+    if (body.displayName !== undefined) {
+      const name = String(body.displayName).trim();
+      if (name.length < 2 || name.length > 60) throw errors.badRequest('Display name must be 2-60 characters');
+      fields.display_name = name;
+    }
+    if (body.country !== undefined) fields.country = String(body.country).trim().slice(0, 60);
+    if (!Object.keys(fields).length) throw errors.badRequest('Nothing to update');
+    await updateUserProfile(ctx.db, user.id, fields);
+    return json({ user: publicUser(await getUserById(ctx.db, user.id)) });
+  });
+
+  router.post('/api/me/password', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const body = await readJson(request);
+    if (!(await verifyPassword(String(body.currentPassword || ''), user.password_hash))) {
+      throw errors.forbidden('Current password is wrong');
+    }
+    const problems = passwordProblems(String(body.newPassword || ''));
+    if (problems.length) throw errors.badRequest(problems.join('. '), { problems });
+    await updateUserProfile(ctx.db, user.id, {
+      password_hash: await hashPassword(String(body.newPassword), ctx.config.passwordCost),
+    });
+    await revokeAllSessions(ctx.db, user.id);
+    return json({ ok: true, message: 'Password changed. Please sign in again.' });
+  });
+
+  router.get('/api/me/completions', async (request, { auth }) => {
+    const user = requireUser(auth);
+    return json({ completions: await listCompletions(ctx.db, user.id) });
+  });
+}
