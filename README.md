@@ -12,7 +12,7 @@ a real provider credential is configured.
 - Live app + API (Worker serves both): `https://earnhub-api.printixsuport0.workers.dev/`
 - Pages deployment (same client, `/api/*` proxied to the Worker): `https://earnhub-f3q.pages.dev/`
 - Runtime: Cloudflare Worker + D1 in production; Node.js 22+ with `node:sqlite` locally
-- Tests: `npm test` → 162 tests
+- Tests: `npm test` → 175 tests
 
 ## Quick start
 
@@ -126,10 +126,11 @@ adding one file, not touching the ledger or the routes.
 
 ### Backups
 
-`scripts/backup.mjs` exports D1, encrypts it with AES-256-GCM, writes a manifest and verifies the
-round trip before reporting success. `scripts/backup-restore.mjs` decrypts and verifies before a
-restore. `.github/workflows/backup.yml` runs it daily. See `docs/BACKUPS.md` and
-`docs/CUSTOM-DOMAIN-PLAN.md`.
+`scripts/backup.mjs` exports D1, encrypts it with AES-256-GCM, stores it in a **private** repository
+(`new-era-games/earnhub-backups`), reads it back and verifies the hashes before it reports success,
+then applies retention. Backups are never published as Actions artifacts. `scripts/backup-restore.mjs`
+runs a full drill: verify, decrypt, import into a throwaway D1 database, compare all 14 tables and
+the ledger, clean up. See `docs/BACKUPS.md` and `docs/CUSTOM-DOMAIN-PLAN.md`.
 
 ## Deployment status
 

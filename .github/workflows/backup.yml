@@ -1,5 +1,9 @@
 name: Encrypted production backup
 
+# Backups go to a PRIVATE repository, never to Actions artifacts: this
+# repository is public, and an artifact would publish the dump to anyone.
+# The only secrets used here are the backup-specific ones (see docs/BACKUPS.md).
+
 on:
   schedule:
     - cron: '15 3 * * *'   # daily 03:15 UTC
@@ -7,6 +11,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: earnhub-backup
+  cancel-in-progress: false
 
 jobs:
   backup:
@@ -16,21 +24,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Export, encrypt and verify the production database
+      - name: Export, encrypt, store and verify
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.BACKUP_CLOUDFLARE_API_TOKEN }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
-          BACKUP_DIR: ${{ runner.temp }}/backups
+          BACKUP_STORAGE: github-private-repo
+          BACKUP_REPO: ${{ secrets.BACKUP_REPO }}
+          BACKUP_GITHUB_TOKEN: ${{ secrets.BACKUP_GITHUB_TOKEN }}
           BACKUP_RETENTION_DAYS: '14'
           BACKUP_KEEP_MIN: '7'
-        run: node scripts/backup.mjs | tee backup-summary.json
-      - name: Upload the encrypted backup and its manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: earnhub-backup-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/backups/*.sql.enc
-            ${{ runner.temp }}/backups/*.sql.enc.json
-          retention-days: 14
-          if-no-files-found: error
+        run: node scripts/backup.mjs

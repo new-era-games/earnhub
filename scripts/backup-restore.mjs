@@ -1,41 +1,125 @@
 #!/usr/bin/env node
-// Decrypt a backup and restore it into an ISOLATED D1 database, then compare
-// row counts with the manifest. Never points at production.
+// Full restore drill: private storage -> verify -> decrypt -> isolated D1 ->
+// compare every table, row counts and ledger totals -> clean up.
 //
-//   CLOUDFLARE_API_TOKEN=... BACKUP_ENCRYPTION_KEY=... \
-//     node scripts/backup-restore.mjs --file /workspace/backups/earnhub-....sql.enc
-import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+//   BACKUP_REPO=owner/private-repo BACKUP_GITHUB_TOKEN=... \
+//   CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... BACKUP_ENCRYPTION_KEY=... \
+//   node scripts/backup-restore.mjs [--file <key>]
+//
+// It never writes to the production database and always deletes the isolated
+// database and every temporary file it created.
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { keyFromEnv, decryptBuffer, sha256 } from '../src/backup/crypto.js';
 import { checkManifest, summariseDump } from '../src/backup/manifest.js';
+import { getStorage } from '../src/backup/storage/index.js';
+import { splitStatements } from '../src/db/sql-split.js';
+
+const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID;
+const TOKEN = process.env.CLOUDFLARE_API_TOKEN;
+const PROD_DB = process.env.BACKUP_D1_ID || 'b712c14f-fb80-4428-8a09-19c9f149e9ce';
+const API = 'https://api.cloudflare.com/client/v4';
+const TABLES = ['activity_log', 'admin_audit_log', 'email_verifications', 'ledger_entries', 'offers',
+  'password_resets', 'provider_events', 'rate_limits', 'schema_migrations', 'sessions',
+  'task_completions', 'tasks', 'users', 'withdrawal_requests'];
 
 const args = process.argv.slice(2);
 const fileArg = args.indexOf('--file');
-if (fileArg === -1) {
-  console.error('usage: node scripts/backup-restore.mjs --file <backup.sql.enc>');
-  process.exit(1);
+const wanted = fileArg === -1 ? null : args[fileArg + 1];
+
+async function cf(path, init = {}) {
+  const res = await fetch(`${API}${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', ...(init.headers || {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || body.success === false) throw new Error(`Cloudflare API ${path} failed: ${res.status} ${JSON.stringify(body.errors || body)}`);
+  return body;
 }
-const file = args[fileArg + 1];
-const key = keyFromEnv(process.env.BACKUP_ENCRYPTION_KEY);
-const manifest = JSON.parse(readFileSync(`${file}.json`, 'utf8'));
-const blob = readFileSync(file);
-const plaintext = decryptBuffer(key, blob);
-const check = checkManifest(manifest, { plaintext, ciphertext: blob, key });
-if (!check.ok) {
-  console.error(`refusing to restore: ${check.problems.join(', ')}`);
-  process.exit(1);
+
+const query = (dbId, sql) => cf(`/accounts/${ACCOUNT}/d1/database/${dbId}/query`, {
+  method: 'POST', body: JSON.stringify({ sql }),
+});
+
+async function main() {
+  if (!ACCOUNT || !TOKEN) throw new Error('CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required');
+  const key = keyFromEnv(process.env.BACKUP_ENCRYPTION_KEY);
+  const storage = getStorage(process.env);
+  const workDir = mkdtempSync(join(tmpdir(), 'earnhub-restore-'));
+  let testDb = null;
+
+  try {
+    const stored = await storage.list();
+    const candidates = stored.filter((f) => f.key.endsWith('.sql.enc')).map((f) => f.key).sort().reverse();
+    const target = wanted || candidates[0];
+    if (!target) throw new Error('No backups found in storage');
+
+    const blob = await storage.get(target);
+    const manifest = JSON.parse((await storage.get(`${target}.json`)).toString('utf8'));
+    const plaintext = decryptBuffer(key, blob);
+    const check = checkManifest(manifest, { plaintext, ciphertext: blob, key });
+    if (!check.ok) throw new Error(`Backup verification failed: ${check.problems.join(', ')}`);
+    const { tables, rowCounts } = summariseDump(plaintext.toString('utf8'));
+
+    const sqlPath = join(workDir, 'restore.sql');
+    writeFileSync(sqlPath, plaintext, { mode: 0o600 });
+
+    const created = await cf(`/accounts/${ACCOUNT}/d1/database`, {
+      method: 'POST', body: JSON.stringify({ name: `earnhub-restore-test-${Date.now()}` }),
+    });
+    testDb = created.result.uuid;
+
+    const statements = splitStatements(plaintext.toString('utf8'))
+      .filter((s) => s.trim() && !/^PRAGMA/i.test(s.trim()));
+    for (const statement of statements) {
+      await query(testDb, statement);
+    }
+
+    const comparison = [];
+    let mismatches = 0;
+    for (const table of TABLES) {
+      const restored = await query(testDb, `SELECT count(*) AS n FROM ${table}`);
+      const production = await query(PROD_DB, `SELECT count(*) AS n FROM ${table}`);
+      const a = Number(restored.result?.[0]?.results?.[0]?.n ?? -1);
+      const b = Number(production.result?.[0]?.results?.[0]?.n ?? -1);
+      if (a !== b) mismatches += 1;
+      comparison.push({ table, restored: a, production: b, match: a === b });
+    }
+    const ledgerRestored = await query(testDb, 'SELECT count(*) AS n, coalesce(sum(amount_cents),0) AS total FROM ledger_entries');
+    const ledgerProd = await query(PROD_DB, 'SELECT count(*) AS n, coalesce(sum(amount_cents),0) AS total FROM ledger_entries');
+    const lr = ledgerRestored.result?.[0]?.results?.[0];
+    const lp = ledgerProd.result?.[0]?.results?.[0];
+    const ledgerMatch = Number(lr.n) === Number(lp.n) && Number(lr.total) === Number(lp.total);
+    if (!ledgerMatch) mismatches += 1;
+
+    console.log(JSON.stringify({
+      storage: storage.describe(),
+      backup: target,
+      keyFingerprint: manifest.keyFingerprint,
+      manifestMatches: true,
+      plaintextSha256: sha256(plaintext),
+      tablesInDump: tables.length,
+      statementsExecuted: statements.length,
+      isolatedDatabase: testDb,
+      comparison,
+      ledger: { restored: lr, production: lp, match: ledgerMatch },
+      allTablesMatch: mismatches === 0,
+      rowCounts,
+    }, null, 2));
+
+    if (mismatches !== 0) process.exitCode = 2;
+  } finally {
+    if (testDb) {
+      await cf(`/accounts/${ACCOUNT}/d1/database/${testDb}`, { method: 'DELETE' }).catch((err) => {
+        console.error(`warning: could not delete the isolated database ${testDb}: ${err.message}`);
+      });
+    }
+    rmSync(workDir, { recursive: true, force: true });
+  }
 }
-const { tables, rowCounts } = summariseDump(plaintext.toString('utf8'));
-const out = join(tmpdir(), `earnhub-restore-${Date.now()}.sql`);
-writeFileSync(out, plaintext, { mode: 0o600 });
-console.log(JSON.stringify({
-  decryptedTo: out,
-  plaintextSha256: sha256(plaintext),
-  manifestMatches: true,
-  keyFingerprint: manifest.keyFingerprint,
-  tables: tables.length,
-  rowCounts,
-  next: `npx wrangler d1 execute <isolated-db> --remote --file=${out} -y`,
-}, null, 2));
-process.on('exit', () => { try { unlinkSync(out); } catch { /* already gone */ } });
+
+main().catch((err) => {
+  console.error(`restore drill failed: ${err.message}`);
+  process.exit(1);
+});

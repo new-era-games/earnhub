@@ -1,29 +1,34 @@
 #!/usr/bin/env node
-// Encrypted production backup.
+// Encrypted production backup into private storage.
 //
-//   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... BACKUP_ENCRYPTION_KEY=... \
-//     node scripts/backup.mjs
+//   BACKUP_STORAGE=github-private-repo BACKUP_REPO=owner/private-repo \
+//   BACKUP_GITHUB_TOKEN=... CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
+//   BACKUP_ENCRYPTION_KEY=... node scripts/backup.mjs
 //
-// Exports D1, encrypts the dump with AES-256-GCM, writes <date>.sql.enc plus a
-// manifest, verifies both, then applies the retention policy. Nothing is
-// written into the repository: BACKUP_DIR must be outside it.
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, unlinkSync, statSync } from 'node:fs';
+// Order of operations matters:
+//   1. export, encrypt, build the manifest;
+//   2. store both files;
+//   3. download them again and compare hashes (a backup that cannot be read back
+//      is not a backup);
+//   4. only then apply retention, which never touches the newest backup and
+//      never runs when step 3 failed.
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { keyFromEnv, encryptBuffer, decryptBuffer, sha256 } from '../src/backup/crypto.js';
 import { buildManifest, checkManifest, summariseDump } from '../src/backup/manifest.js';
+import { planRetention, pairBackups } from '../src/backup/retention.js';
+import { getStorage } from '../src/backup/storage/index.js';
 
 const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID;
 const TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 const DB_ID = process.env.BACKUP_D1_ID || 'b712c14f-fb80-4428-8a09-19c9f149e9ce';
-const DIR = process.env.BACKUP_DIR || '/workspace/backups';
 const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS || 14);
 const KEEP_MIN = Number(process.env.BACKUP_KEEP_MIN || 7);
 const SOURCE_FILE = process.env.BACKUP_SOURCE_FILE || '';
 
 async function exportD1() {
-  if (SOURCE_FILE) {
-    return { sql: readFileSync(SOURCE_FILE, 'utf8'), source: `file:${SOURCE_FILE}` };
-  }
+  if (SOURCE_FILE) return { sql: readFileSync(SOURCE_FILE, 'utf8'), source: `file:${SOURCE_FILE}` };
   if (!ACCOUNT || !TOKEN) throw new Error('CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required');
   const res = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/d1/database/${DB_ID}/export`,
@@ -38,57 +43,71 @@ async function exportD1() {
   return { sql: await dump.text(), source: `d1:${DB_ID}`, bookmark: body.result.at_bookmark };
 }
 
-function prune(dir, retentionDays, keepMin) {
-  const files = readdirSync(dir).filter((f) => f.endsWith('.sql.enc')).sort();
-  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-  const removed = [];
-  for (const file of files.slice(0, Math.max(0, files.length - keepMin))) {
-    const full = join(dir, file);
-    if (statSync(full).mtimeMs < cutoff) {
-      unlinkSync(full);
-      try { unlinkSync(`${full}.json`); } catch { /* manifest may be absent */ }
-      removed.push(file);
-    }
-  }
-  return removed;
-}
-
 async function main() {
   const key = keyFromEnv(process.env.BACKUP_ENCRYPTION_KEY);
-  const { sql, source, bookmark } = await exportD1();
-  const plaintext = Buffer.from(sql, 'utf8');
-  const ciphertext = encryptBuffer(key, plaintext);
-  const { tables, rowCounts } = summariseDump(sql);
+  const storage = getStorage(process.env);
+  const workDir = mkdtempSync(join(tmpdir(), 'earnhub-backup-'));
+  const cleanup = () => rmSync(workDir, { recursive: true, force: true });
 
-  mkdirSync(DIR, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
-  const base = join(DIR, `earnhub-${stamp}.sql.enc`);
-  writeFileSync(base, ciphertext, { mode: 0o600 });
-  const manifest = buildManifest({ plaintext, ciphertext, key, tables, rowCounts, source, createdAt: new Date().toISOString() });
-  manifest.bookmark = bookmark ?? null;
-  writeFileSync(`${base}.json`, JSON.stringify(manifest, null, 2), { mode: 0o600 });
+  try {
+    const { sql, source, bookmark } = await exportD1();
+    const plaintext = Buffer.from(sql, 'utf8');
+    const ciphertext = encryptBuffer(key, plaintext);
+    const { tables, rowCounts } = summariseDump(sql);
 
-  // Integrity: decrypt what we just wrote and compare hashes before reporting success.
-  const roundTrip = decryptBuffer(key, readFileSync(base));
-  const check = checkManifest(manifest, { plaintext: roundTrip, ciphertext: readFileSync(base), key });
-  if (!check.ok || sha256(roundTrip) !== sha256(plaintext)) {
-    throw new Error(`Backup verification failed: ${check.problems.join(', ')}`);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
+    // A short random suffix keeps two runs in the same second from overwriting
+    // each other, which would silently shrink the retention set.
+    const suffix = Math.random().toString(16).slice(2, 8);
+    const keyName = `earnhub-${stamp}-${suffix}.sql.enc`;
+    const manifest = buildManifest({ plaintext, ciphertext, key, tables, rowCounts, source, createdAt: new Date().toISOString() });
+    manifest.bookmark = bookmark ?? null;
+    writeFileSync(join(workDir, keyName), ciphertext, { mode: 0o600 });
+
+    await storage.put(keyName, ciphertext);
+    await storage.put(`${keyName}.json`, Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'));
+
+    // Read it back from storage and prove the round trip before anything else.
+    const remoteBlob = await storage.get(keyName);
+    const remoteManifest = JSON.parse((await storage.get(`${keyName}.json`)).toString('utf8'));
+    const decrypted = decryptBuffer(key, remoteBlob);
+    const check = checkManifest(remoteManifest, { plaintext: decrypted, ciphertext: remoteBlob, key });
+    const verified = check.ok && sha256(decrypted) === sha256(plaintext) && sha256(remoteBlob) === sha256(ciphertext);
+    if (!verified) {
+      throw new Error(`Stored backup failed verification, retention skipped: ${check.problems.join(', ')}`);
+    }
+
+    // Retention runs only after a verified store, and never removes the newest.
+    const stored = await storage.list();
+    const backups = pairBackups(stored);
+    const { keep, remove } = planRetention(backups, { retentionDays: RETENTION_DAYS, keepMin: KEEP_MIN });
+    const removed = [];
+    for (const item of remove) {
+      if (item.key === keyName) continue; // never the one we just wrote
+      if (item.manifestKey) await storage.delete(item.manifestKey);
+      await storage.delete(item.key);
+      removed.push(item.key);
+    }
+
+    console.log(JSON.stringify({
+      stored: storage.describe(),
+      file: keyName,
+      bytes: ciphertext.length,
+      plaintextBytes: plaintext.length,
+      plaintextSha256: manifest.plaintextSha256,
+      ciphertextSha256: manifest.ciphertextSha256,
+      keyFingerprint: manifest.keyFingerprint,
+      tables: tables.length,
+      rowCounts,
+      verifiedFromStorage: true,
+      retainedBackups: keep.length,
+      removed,
+      retentionDays: RETENTION_DAYS,
+      keepMin: KEEP_MIN,
+    }, null, 2));
+  } finally {
+    cleanup();
   }
-  const removed = prune(DIR, RETENTION_DAYS, KEEP_MIN);
-
-  console.log(JSON.stringify({
-    file: base,
-    bytes: ciphertext.length,
-    plaintextBytes: plaintext.length,
-    plaintextSha256: manifest.plaintextSha256,
-    ciphertextSha256: manifest.ciphertextSha256,
-    keyFingerprint: manifest.keyFingerprint,
-    tables: tables.length,
-    rowCounts,
-    verified: true,
-    pruned: removed,
-    retentionDays: RETENTION_DAYS,
-  }, null, 2));
 }
 
 main().catch((err) => {
