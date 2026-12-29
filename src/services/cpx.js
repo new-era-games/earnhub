@@ -36,6 +36,13 @@ function parseUsdToCents(value) {
 export async function handleCpxPostback(ctx, params, ip) {
   const { db, config } = ctx;
   const secret = config.cpx.secret;
+  if (!config.cpx.enabled) {
+    throw errors.unavailable(
+      'PROVIDER_DISABLED',
+      'CPX Research is disabled: the postback signature specification has not been confirmed. No credit can be posted.',
+      { provider: 'cpx' },
+    );
+  }
   if (!secret) {
     throw errors.unavailable(
       'PROVIDER_NOT_CONFIGURED',

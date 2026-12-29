@@ -6,6 +6,17 @@
  */
 const CFG = window.EARNHUB_CONFIG || { apiBase: '', preview: false };
 
+const SAME_ORIGIN = !CFG.apiBase || CFG.apiBase === location.origin;
+// Cookies only work on a first-party host: *.workers.dev and *.pages.dev are on
+// the public suffix list, so browsers refuse cookies there. The client keeps
+// cookies when the browser actually stores them and falls back to bearer tokens.
+let cookieMode = false;
+
+const csrfFromCookie = () => {
+  const match = document.cookie.match(/(?:^|;\s*)eh_csrf=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+};
+
 const state = {
   mode: CFG.preview ? 'preview' : 'live',
   apiBase: CFG.apiBase || '',
@@ -96,10 +107,11 @@ async function api(path, { method = 'GET', body } = {}) {
   }
   const headers = { 'content-type': 'application/json' };
   if (state.token) headers.authorization = `Bearer ${state.token}`;
+  if (cookieMode && method !== 'GET') headers['x-csrf-token'] = csrfFromCookie();
   let res;
   try {
     res = await fetch(`${state.apiBase}${path}`, {
-      method, headers, credentials: 'omit',
+      method, headers, credentials: SAME_ORIGIN ? 'same-origin' : 'omit',
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
@@ -641,9 +653,15 @@ async function handleAction(action, node, form) {
       const payload = Object.fromEntries(new FormData(form).entries());
       const path = action === 'login' ? '/api/auth/login' : '/api/auth/register';
       const result = await api(path, { method: 'POST', body: payload });
-      state.token = result.token;
+      cookieMode = SAME_ORIGIN && Boolean(csrfFromCookie());
+      if (!cookieMode) {
+        state.token = result.token;
+        localStorage.setItem('eh_token', result.token);
+      } else {
+        state.token = null;
+        localStorage.removeItem('eh_token');
+      }
       state.user = result.user;
-      localStorage.setItem('eh_token', result.token);
       toast(action === 'login' ? 'Signed in' : 'Account created');
       location.hash = '#/dashboard';
       render();
@@ -731,7 +749,8 @@ window.addEventListener('hashchange', render);
 
 (async function boot() {
   previewBanner();
-  if (state.mode === 'live' && state.token) {
+  cookieMode = SAME_ORIGIN && Boolean(csrfFromCookie());
+  if (state.mode === 'live' && (state.token || cookieMode)) {
     try {
       const me = await api('/api/auth/me');
       state.user = me.user;

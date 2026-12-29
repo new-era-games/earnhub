@@ -49,3 +49,20 @@
   bootstrap endpoint (secret + first-admin-only) or by direct database access.
 - **Prompt-injection style attacks:** provider callbacks are treated as data. Only signed payloads
   with valid amounts are accepted; no instruction inside a payload is ever executed.
+
+
+## Phase 1.5 additions
+
+- **Sessions**: HttpOnly `eh_session` cookie plus a double-submit `eh_csrf` cookie; cookie-authenticated
+  mutations require a matching `x-csrf-token` header (403 otherwise). Sign-in and signed webhook routes are
+  exempt so a stale cookie can never block a fresh sign-in. Bearer tokens still work for API clients.
+- **Public-suffix hosts**: browsers refuse cookies on `*.workers.dev` and `*.pages.dev`, so the web client
+  detects whether the CSRF cookie was stored and otherwise falls back to bearer tokens. Cookie sessions
+  need a custom domain to be fully effective.
+- **Email verification and password recovery**: tables and endpoints exist; without a configured provider
+  every send returns `503 EMAIL_NOT_CONFIGURED` and no token row is created. No delivery is simulated.
+- **CPX Research**: disabled by default (`CPX_ENABLED=false`) until the postback signature template is
+  confirmed — see `docs/CPX-INTEGRATION.md`.
+- **Password hashing**: PBKDF2-SHA256, 100,000 iterations. Cloudflare Workers rejects higher counts
+  (`NotSupportedError: iteration counts above 100000 are not supported`), so the limit is a platform
+  constraint, not a choice. Configurable with `PASSWORD_ITERATIONS`.

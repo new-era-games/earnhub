@@ -14,13 +14,16 @@ describe('schema and migrations', () => {
     const again = await migrate(db);
     assert.equal(again.length, 0);
     const rows = await db.all('SELECT * FROM schema_migrations');
-    assert.equal(rows.length, 1);
+    assert.equal(rows.length, 2);
+    const versions = rows.map((r) => Number(r.version)).sort();
+    assert.deepEqual(versions, [1, 2]);
   });
 
   it('has every required table', async () => {
     const names = (await db.all("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
     for (const table of ['users', 'sessions', 'tasks', 'task_completions', 'offers', 'provider_events',
-      'ledger_entries', 'withdrawal_requests', 'admin_audit_log', 'activity_log', 'rate_limits']) {
+      'ledger_entries', 'withdrawal_requests', 'admin_audit_log', 'activity_log', 'rate_limits',
+      'email_verifications', 'password_resets']) {
       assert.ok(names.includes(table), `missing table ${table}`);
     }
   });

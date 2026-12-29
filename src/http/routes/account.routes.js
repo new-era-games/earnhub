@@ -1,0 +1,118 @@
+import { errors } from '../../core/errors.js';
+import { json, readJson, clientIp } from '../responses.js';
+import { newId, newToken, sha256 } from '../../core/ids.js';
+import { hashPassword, passwordProblems } from '../../core/password.js';
+import { publicUser } from '../../services/auth.js';
+import { createEmailService } from '../../services/email.js';
+import { flagActivity } from '../../services/fraud.js';
+import {
+  getUserById, getUserByEmail, insertEmailVerification, getEmailVerificationByHash,
+  consumeEmailVerification, markEmailVerified, insertPasswordReset, getPasswordResetByHash,
+  consumePasswordReset, updateUserProfile, revokeAllSessions, nowIso,
+} from '../../db/repo.js';
+
+const requireUser = (auth) => {
+  if (!auth) throw errors.unauthorized();
+  return auth.user;
+};
+
+/**
+ * Email verification and password recovery are wired end to end, but with no
+ * email provider configured every send returns 503 EMAIL_NOT_CONFIGURED and
+ * nothing is pretended to have been delivered.
+ */
+export function registerAccountRoutes(router, ctx) {
+  const email = createEmailService(ctx.config);
+  ctx.email = email;
+
+  router.post('/api/auth/verify-email/request', async (request, { auth }) => {
+    const user = requireUser(auth);
+    if (user.email_verified) return json({ ok: true, alreadyVerified: true });
+    if (!email.configured) {
+      throw errors.unavailable(
+        'EMAIL_NOT_CONFIGURED',
+        'Email verification needs an email provider. No message was sent and no token was created.',
+        { feature: 'email_verification' },
+      );
+    }
+    const token = newToken();
+    await insertEmailVerification(ctx.db, {
+      id: newId('ev'), userId: user.id, tokenHash: sha256(token),
+      expiresAt: new Date(Date.now() + ctx.config.email.verifyTtlHours * 3600 * 1000).toISOString(),
+      createdAt: nowIso(),
+    });
+    const link = `${new URL(request.url).origin}/#/verify-email?token=${token}`;
+    await email.send({
+      to: user.email,
+      subject: 'Verify your EarnHub email',
+      text: `Confirm your email address: ${link} (valid for ${ctx.config.email.verifyTtlHours} hours)`,
+    });
+    return json({ ok: true, sent: true });
+  });
+
+  router.post('/api/auth/verify-email/confirm', async (request) => {
+    const body = await readJson(request);
+    const token = String(body.token || '').trim();
+    if (!token) throw errors.badRequest('A verification token is required');
+    const row = await getEmailVerificationByHash(ctx.db, sha256(token));
+    if (!row || row.consumed_at || new Date(row.expires_at).getTime() <= Date.now()) {
+      throw errors.badRequest('This verification link is invalid or has expired');
+    }
+    const consumed = await consumeEmailVerification(ctx.db, row.id);
+    if (consumed.changes !== 1) throw errors.conflict('ALREADY_USED', 'This verification link was already used');
+    await markEmailVerified(ctx.db, row.user_id);
+    const user = await getUserById(ctx.db, row.user_id);
+    return json({ ok: true, user: publicUser(user) });
+  });
+
+  router.post('/api/auth/password-reset/request', async (request) => {
+    const body = await readJson(request);
+    const address = String(body.email || '').trim().toLowerCase();
+    if (!address) throw errors.badRequest('An email address is required');
+    if (!email.configured) {
+      throw errors.unavailable(
+        'EMAIL_NOT_CONFIGURED',
+        'Password recovery needs an email provider. No message was sent and no reset token was created.',
+        { feature: 'password_reset' },
+      );
+    }
+    const user = await getUserByEmail(ctx.db, address);
+    if (user) {
+      const token = newToken();
+      await insertPasswordReset(ctx.db, {
+        id: newId('pr'), userId: user.id, tokenHash: sha256(token),
+        expiresAt: new Date(Date.now() + ctx.config.email.resetTtlMinutes * 60 * 1000).toISOString(),
+        createdAt: nowIso(),
+      });
+      await email.send({
+        to: user.email,
+        subject: 'Reset your EarnHub password',
+        text: `Reset link: ${new URL(request.url).origin}/#/reset-password?token=${token} (valid ${ctx.config.email.resetTtlMinutes} minutes)`,
+      });
+      await flagActivity(ctx.db, { userId: user.id, kind: 'password_reset_requested', severity: 'info', ip: clientIp(request) });
+    }
+    // Same response whether or not the account exists (no account enumeration).
+    return json({ ok: true, message: 'If that address has an account, a reset link has been sent.' });
+  });
+
+  router.post('/api/auth/password-reset/confirm', async (request) => {
+    const body = await readJson(request);
+    const token = String(body.token || '').trim();
+    const problems = passwordProblems(String(body.newPassword || ''));
+    if (!token) throw errors.badRequest('A reset token is required');
+    if (problems.length) throw errors.badRequest(problems.join('. '), { problems });
+
+    const row = await getPasswordResetByHash(ctx.db, sha256(token));
+    if (!row || row.consumed_at || new Date(row.expires_at).getTime() <= Date.now()) {
+      throw errors.badRequest('This reset link is invalid or has expired');
+    }
+    const consumed = await consumePasswordReset(ctx.db, row.id);
+    if (consumed.changes !== 1) throw errors.conflict('ALREADY_USED', 'This reset link was already used');
+
+    await updateUserProfile(ctx.db, row.user_id, {
+      password_hash: await hashPassword(String(body.newPassword), ctx.config.passwordCost),
+    });
+    await revokeAllSessions(ctx.db, row.user_id);
+    return json({ ok: true, message: 'Password updated. Please sign in again.' });
+  });
+}

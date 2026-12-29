@@ -2,8 +2,11 @@ import { SCHEMA_SQL } from './schema-sql.js';
 
 // The schema is embedded (generated from schema.sql by scripts/build-schema.mjs)
 // so migrations run identically on Node and on Cloudflare D1.
+// The embedded schema is the full, idempotent DDL (CREATE TABLE IF NOT EXISTS),
+// so a fresh database and an existing one both converge to the same shape.
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
+  { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
 ];
 
 export async function migrate(db, log = () => {}) {

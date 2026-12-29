@@ -13,7 +13,7 @@ a real provider credential is configured.
 - Pages deployment of the client: `https://earnhub-f3q.pages.dev/`
 - Static mirror: `https://new-era-games.github.io/earnhub/`
 - Runtime: Node.js 22+ (no third-party runtime dependencies), SQLite via `node:sqlite`
-- Tests: `npm test` → 100 tests
+- Tests: `npm test` → 133 tests
 
 ## Quick start
 

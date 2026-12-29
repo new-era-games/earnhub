@@ -7,6 +7,7 @@ import { registerAuthRoutes } from './routes/auth.routes.js';
 import { registerUserRoutes } from './routes/user.routes.js';
 import { registerAdminRoutes } from './routes/admin.routes.js';
 import { registerProviderRoutes } from './routes/provider.routes.js';
+import { registerAccountRoutes } from './routes/account.routes.js';
 
 function corsHeaders(config, origin) {
   const headers = new Headers();
@@ -42,6 +43,7 @@ export function createApp({ config, db }) {
   registerUserRoutes(router, ctx);
   registerAdminRoutes(router, ctx);
   registerProviderRoutes(router, ctx);
+  registerAccountRoutes(router, ctx);
 
   async function fetch(request) {
     const url = new URL(request.url);
@@ -60,6 +62,21 @@ export function createApp({ config, db }) {
       const cookies = parseCookies(request.headers.get('cookie'));
       const token = bearer || cookies[config.cookieName];
       if (token) auth = await authenticate(ctx, token);
+
+      // Cookie-authenticated mutations need the double-submit CSRF token.
+      // Sign-in and signed webhook routes are exempt: they do not act on the
+      // ambient session, and a stale cookie must never block a fresh sign-in.
+      const CSRF_EXEMPT = ['/api/auth/login', '/api/auth/register', '/api/bootstrap',
+        '/api/auth/password-reset/', '/api/auth/verify-email/confirm', '/api/providers/'];
+      const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
+      const exempt = CSRF_EXEMPT.some((prefix) => url.pathname.startsWith(prefix));
+      if (auth && !bearer && mutating && !exempt) {
+        const headerToken = request.headers.get('x-csrf-token') || '';
+        const cookieToken = cookies.eh_csrf || '';
+        if (!headerToken || !cookieToken || headerToken !== cookieToken) {
+          throw new AppError(403, 'CSRF_REQUIRED', 'Missing or invalid CSRF token');
+        }
+      }
 
       const response = await match.handler(request, { params: match.params, auth, ip: clientIp(request), ctx });
       return withCors(response, cors);

@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run the full test suite
+        run: node --test test/*.test.js
+      - name: Rebuild the client bundle
+        run: node scripts/build-client.mjs
+      - name: Verify the embedded schema matches schema.sql
+        run: node scripts/build-schema.mjs && git diff --exit-code src/db/schema-sql.js

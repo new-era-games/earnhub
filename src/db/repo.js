@@ -399,3 +399,41 @@ export async function countTasksForUser(db, userId) {
   const row = await db.get('SELECT COUNT(*) AS n FROM task_completions WHERE user_id = ?', [userId]);
   return Number(row.n);
 }
+
+/* --------------------- email verification / resets --------------------- */
+
+export async function insertEmailVerification(db, row) {
+  await db.run(
+    `INSERT INTO email_verifications (id, user_id, token_hash, expires_at, created_at)
+     VALUES (?,?,?,?,?)`,
+    [row.id, row.userId, row.tokenHash, row.expiresAt, row.createdAt],
+  );
+}
+
+export async function getEmailVerificationByHash(db, tokenHash) {
+  return db.get('SELECT * FROM email_verifications WHERE token_hash = ?', [tokenHash]);
+}
+
+export async function consumeEmailVerification(db, id, at = nowIso()) {
+  return db.run('UPDATE email_verifications SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL', [at, id]);
+}
+
+export async function markEmailVerified(db, userId, at = nowIso()) {
+  return db.run('UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?', [at, userId]);
+}
+
+export async function insertPasswordReset(db, row) {
+  await db.run(
+    `INSERT INTO password_resets (id, user_id, token_hash, expires_at, created_at)
+     VALUES (?,?,?,?,?)`,
+    [row.id, row.userId, row.tokenHash, row.expiresAt, row.createdAt],
+  );
+}
+
+export async function getPasswordResetByHash(db, tokenHash) {
+  return db.get('SELECT * FROM password_resets WHERE token_hash = ?', [tokenHash]);
+}
+
+export async function consumePasswordReset(db, id, at = nowIso()) {
+  return db.run('UPDATE password_resets SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL', [at, id]);
+}

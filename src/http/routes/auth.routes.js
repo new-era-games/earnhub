@@ -4,7 +4,7 @@ import { serializeCookie } from '../cookies.js';
 import { registerUser, loginUser, logout, publicUser } from '../../services/auth.js';
 import { getUserByEmail, insertUser, countUsersWithRole, nowIso } from '../../db/repo.js';
 import { hashPassword, passwordProblems } from '../../core/password.js';
-import { newId, randomReferralCode, sha256, safeEqualHex } from '../../core/ids.js';
+import { newId, newToken, randomReferralCode, sha256, safeEqualHex } from '../../core/ids.js';
 import { flagActivity } from '../../services/fraud.js';
 
 function sessionCookie(config, token, expiresAt) {
@@ -17,6 +17,17 @@ function sessionCookie(config, token, expiresAt) {
   });
 }
 
+// Double-submit CSRF token: readable by the app's own JavaScript, checked
+// against the x-csrf-token header on every cookie-authenticated mutation.
+function csrfCookie(config, token) {
+  return serializeCookie('eh_csrf', token, {
+    httpOnly: false,
+    secure: config.cookieSecure,
+    sameSite: config.cookieSameSite,
+    path: '/',
+  });
+}
+
 const clearedCookie = (config) => serializeCookie(config.cookieName, '', {
   httpOnly: true, secure: config.cookieSecure, sameSite: config.cookieSameSite, maxAge: 0, path: '/',
 });
@@ -25,17 +36,21 @@ export function registerAuthRoutes(router, ctx) {
   router.post('/api/auth/register', async (request) => {
     const body = await readJson(request);
     const result = await registerUser(ctx, { ...body, ip: clientIp(request), userAgent: request.headers.get('user-agent') });
-    return json({ user: result.user, token: result.token, expiresAt: result.expiresAt }, 201, {
-      'set-cookie': sessionCookie(ctx.config, result.token, result.expiresAt),
-    });
+    const csrf = newToken();
+    const response = json({ user: result.user, token: result.token, expiresAt: result.expiresAt, csrfToken: csrf }, 201);
+    response.headers.append('set-cookie', sessionCookie(ctx.config, result.token, result.expiresAt));
+    response.headers.append('set-cookie', csrfCookie(ctx.config, csrf));
+    return response;
   });
 
   router.post('/api/auth/login', async (request) => {
     const body = await readJson(request);
     const result = await loginUser(ctx, { ...body, ip: clientIp(request), userAgent: request.headers.get('user-agent') });
-    return json({ user: result.user, token: result.token, expiresAt: result.expiresAt }, 200, {
-      'set-cookie': sessionCookie(ctx.config, result.token, result.expiresAt),
-    });
+    const csrf = newToken();
+    const response = json({ user: result.user, token: result.token, expiresAt: result.expiresAt, csrfToken: csrf }, 200);
+    response.headers.append('set-cookie', sessionCookie(ctx.config, result.token, result.expiresAt));
+    response.headers.append('set-cookie', csrfCookie(ctx.config, csrf));
+    return response;
   });
 
   router.post('/api/auth/logout', async (request, { auth }) => {

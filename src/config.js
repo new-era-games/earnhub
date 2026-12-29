@@ -35,8 +35,19 @@ export function loadConfig(overrides = {}) {
       secret: env.CPX_SECRET || '',
       // CPX does not publish the postback hash template explicitly; it is
       // configurable and must be set from the app's own postback URL.
-      hashMode: env.CPX_HASH_MODE || 'trans_id', // 'trans_id' | 'user_id'
+      // CPX publishes secure_hash = md5(user_id + '-' + app_secure_hash) for the
+      // outbound request; the postback hash itself is not publicly documented,
+      // so this stays configurable and the integration stays OFF by default.
+      hashMode: env.CPX_HASH_MODE || 'user_id', // 'trans_id' | 'user_id'
+      enabled: (env.CPX_ENABLED || 'false').toLowerCase() === 'true',
       localCurrency: env.CPX_LOCAL_CURRENCY || 'USD',
+    },
+    email: {
+      // 'none' until a real provider (API key + verified sender) is configured.
+      transport: env.EMAIL_TRANSPORT || 'none',
+      from: env.EMAIL_FROM || 'no-reply@earnhub.invalid',
+      verifyTtlHours: Number(env.EMAIL_VERIFY_TTL_HOURS || 24),
+      resetTtlMinutes: Number(env.PASSWORD_RESET_TTL_MINUTES || 30),
     },
     providers: {
       ads: provider('ads', 'Rewarded Ads', 'Only networks whose terms allow incentivized traffic.'),
