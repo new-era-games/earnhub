@@ -1,0 +1,32 @@
+name: Backup restore drill
+
+# Weekly proof that the newest stored backup can be restored: pulls it from
+# private storage, verifies the manifest and hashes, decrypts, imports into a
+# throwaway D1 database, compares every table and the ledger, then deletes the
+# database. It never touches production data.
+
+on:
+  schedule:
+    - cron: '30 4 * * 1'   # Mondays 04:30 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Restore the newest backup into an isolated database
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.BACKUP_CLOUDFLARE_API_TOKEN }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_STORAGE: github-private-repo
+          BACKUP_REPO: ${{ secrets.BACKUP_REPO }}
+          BACKUP_GITHUB_TOKEN: ${{ secrets.BACKUP_GITHUB_TOKEN }}
+        run: node scripts/backup-restore.mjs

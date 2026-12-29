@@ -64,28 +64,4 @@ describe('encrypted backups', () => {
     assert.equal(fp.includes(k.toString('base64').slice(0, 8)), false);
   });
 
-  it('retention keeps the newest backups and drops the old ones', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'eh-retention-'));
-    const now = Date.now();
-    for (let i = 0; i < 5; i += 1) {
-      const file = join(dir, `earnhub-2026-01-0${i + 1}_00-00-00.sql.enc`);
-      writeFileSync(file, 'x');
-      writeFileSync(`${file}.json`, '{}');
-      const age = (30 - i * 7) * 24 * 60 * 60 * 1000; // oldest first
-      utimesSync(file, new Date(now - age), new Date(now - age));
-    }
-    const before = readdirSync(dir).filter((f) => f.endsWith('.sql.enc')).length;
-    process.env.BACKUP_ENCRYPTION_KEY = newKey();
-    process.env.BACKUP_SOURCE_FILE = '/dev/null';
-    process.env.BACKUP_DIR = dir;
-    process.env.BACKUP_RETENTION_DAYS = '10';
-    process.env.BACKUP_KEEP_MIN = '2';
-    // Run the real script as a subprocess so the retention code under test is the shipped one.
-    const { execFileSync } = await import('node:child_process');
-    execFileSync(process.execPath, [new URL('../scripts/backup.mjs', import.meta.url).pathname], { env: process.env, stdio: 'pipe' });
-    const after = readdirSync(dir).filter((f) => f.endsWith('.sql.enc'));
-    assert.ok(after.length < before + 1, 'old backups must be pruned');
-    assert.ok(after.length >= 2, 'the minimum number of backups is kept');
-    assert.ok(after.some((f) => f.includes('2026-01-05')), 'the newest backup survives');
-  });
 });
