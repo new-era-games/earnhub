@@ -33,6 +33,10 @@ Because the schema is additive, rolling back the Worker never breaks the databas
 
 A token scoped to **Account: D1: Edit** is required. The Workers-only deploy token cannot export.
 
+The backup job uses its own names, not the deploy token: `BACKUP_CLOUDFLARE_API_TOKEN`,
+`BACKUP_GITHUB_TOKEN`, `BACKUP_ENCRYPTION_KEY` (secrets) and `CLOUDFLARE_ACCOUNT_ID`, `BACKUP_REPO`
+(variables). See docs/BACKUPS.md for the exact setup path.
+
 ```bash
 export CLOUDFLARE_API_TOKEN=<token with D1:Edit>
 export CLOUDFLARE_ACCOUNT_ID=5e2bb8e2f063c5c43ba0ef7a14ea67c6

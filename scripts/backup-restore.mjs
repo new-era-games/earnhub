@@ -3,7 +3,7 @@
 // compare every table, row counts and ledger totals -> clean up.
 //
 //   BACKUP_REPO=owner/private-repo BACKUP_GITHUB_TOKEN=... \
-//   CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... BACKUP_ENCRYPTION_KEY=... \
+//   CLOUDFLARE_ACCOUNT_ID=... BACKUP_CLOUDFLARE_API_TOKEN=... BACKUP_ENCRYPTION_KEY=... \
 //   node scripts/backup-restore.mjs [--file <key>]
 //
 // It never writes to the production database and always deletes the isolated
@@ -15,10 +15,9 @@ import { keyFromEnv, decryptBuffer, sha256 } from '../src/backup/crypto.js';
 import { checkManifest, summariseDump } from '../src/backup/manifest.js';
 import { getStorage } from '../src/backup/storage/index.js';
 import { splitStatements } from '../src/db/sql-split.js';
+import { loadBackupConfig } from '../src/backup/config.js';
 
-const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID;
-const TOKEN = process.env.CLOUDFLARE_API_TOKEN;
-const PROD_DB = process.env.BACKUP_D1_ID || 'b712c14f-fb80-4428-8a09-19c9f149e9ce';
+let CONFIG; let ACCOUNT; let TOKEN; let PROD_DB;
 const API = 'https://api.cloudflare.com/client/v4';
 const TABLES = ['activity_log', 'admin_audit_log', 'email_verifications', 'ledger_entries', 'offers',
   'password_resets', 'provider_events', 'rate_limits', 'schema_migrations', 'sessions',
@@ -43,9 +42,12 @@ const query = (dbId, sql) => cf(`/accounts/${ACCOUNT}/d1/database/${dbId}/query`
 });
 
 async function main() {
-  if (!ACCOUNT || !TOKEN) throw new Error('CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required');
-  const key = keyFromEnv(process.env.BACKUP_ENCRYPTION_KEY);
-  const storage = getStorage(process.env);
+  CONFIG = loadBackupConfig(process.env);
+  ACCOUNT = CONFIG.accountId;
+  TOKEN = CONFIG.apiToken;
+  PROD_DB = CONFIG.databaseId;
+  const key = keyFromEnv(CONFIG.encryptionKey);
+  const storage = getStorage({ ...process.env, BACKUP_GITHUB_TOKEN: CONFIG.storageToken, BACKUP_REPO: CONFIG.repo });
   const workDir = mkdtempSync(join(tmpdir(), 'earnhub-restore-'));
   let testDb = null;
 
