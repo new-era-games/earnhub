@@ -12,6 +12,7 @@ import { listNotifications, unreadCount, markRead, markAllRead, notify } from '.
 import { createTicket, listTickets, getTicket, addMessage } from '../../services/support.js';
 import { getSettings, updateSettings } from '../../services/settings.js';
 import { faqFor } from '../../content/faq.js';
+import { listDocuments, getDocument, consentStatus, recordAcceptances } from '../../services/policies.js';
 
 const requireUser = (auth) => {
   if (!auth) throw errors.unauthorized();
@@ -254,6 +255,34 @@ export function registerUserRoutes(router, ctx) {
     const user = requireUser(auth);
     const body = await readJson(request);
     return json({ settings: await updateSettings(ctx.db, user.id, body) });
+  });
+
+  /* ---------------------------- policies --------------------------- */
+
+  router.get('/api/policies', async (request) => {
+    const url = new URL(request.url);
+    const lang = url.searchParams.get('lang') || 'en';
+    return json({ language: lang === 'ar' ? 'ar' : 'en', documents: await listDocuments(ctx.db, lang) });
+  });
+
+  router.get('/api/policies/status', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const url = new URL(request.url);
+    return json(await consentStatus(ctx.db, user.id, url.searchParams.get('lang') || 'en'));
+  });
+
+  router.get('/api/policies/:key', async (request, { params }) => {
+    const url = new URL(request.url);
+    return json({ document: await getDocument(ctx.db, params.key, url.searchParams.get('lang') || 'en') });
+  });
+
+  router.post('/api/policies/accept', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const body = await readJson(request);
+    const recorded = await recordAcceptances(ctx.db, user, body.keys, {
+      ip: clientIp(request), userAgent: request.headers.get('user-agent'),
+    });
+    return json({ recorded, status: await consentStatus(ctx.db, user.id) });
   });
 
   /* ------------------------------- faq ----------------------------- */

@@ -290,4 +290,44 @@ CREATE TABLE IF NOT EXISTS user_settings (
   marketing_consent   INTEGER NOT NULL DEFAULT 0,
   updated_at          TEXT NOT NULL
 );
+
+-- Terms and policies: every document has versions per language; a user's
+-- acceptance of a version is recorded once and can never be edited or deleted.
+CREATE TABLE IF NOT EXISTS policy_versions (
+  id           TEXT PRIMARY KEY,
+  doc_key      TEXT NOT NULL,
+  version      INTEGER NOT NULL,
+  lang         TEXT NOT NULL CHECK (lang IN ('en','ar')),
+  title        TEXT NOT NULL,
+  body         TEXT NOT NULL,
+  summary      TEXT,
+  effective_at TEXT NOT NULL,
+  published    INTEGER NOT NULL DEFAULT 0,
+  created_by   TEXT,
+  created_at   TEXT NOT NULL,
+  UNIQUE (doc_key, version, lang)
+);
+CREATE INDEX IF NOT EXISTS idx_policy_versions_doc ON policy_versions(doc_key, version DESC);
+
+CREATE TABLE IF NOT EXISTS policy_acceptances (
+  id           TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  doc_key      TEXT NOT NULL,
+  version      INTEGER NOT NULL,
+  accepted_at  TEXT NOT NULL,
+  ip           TEXT,
+  user_agent   TEXT,
+  UNIQUE (user_id, doc_key, version)
+);
+CREATE INDEX IF NOT EXISTS idx_policy_acceptances_user ON policy_acceptances(user_id, doc_key);
+
+-- Documents that still need a lawyer or an owner decision before launch.
+CREATE TABLE IF NOT EXISTS policy_review_items (
+  id         TEXT PRIMARY KEY,
+  doc_key    TEXT NOT NULL,
+  version    INTEGER,
+  note       TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  created_at TEXT NOT NULL
+);
 `;

@@ -18,6 +18,9 @@ export const MIGRATIONS = [
   // The embedded schema is idempotent DDL, so running it again only creates
   // what is missing and never touches existing rows.
   { version: 7, name: 'user_platform_tables', sql: SCHEMA_SQL },
+  // Version 8 adds the terms and policies tables (versions, acceptances,
+  // review items). Idempotent DDL: only what is missing gets created.
+  { version: 8, name: 'policy_versions_and_acceptances', up: migratePolicies },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid
@@ -171,6 +174,29 @@ async function migrateProviderReversalKind(db) {
   await db.exec(`CREATE TABLE IF NOT EXISTS provider_callback_replays (
     provider TEXT NOT NULL, hash TEXT NOT NULL, event_key TEXT NOT NULL,
     first_seen_at TEXT NOT NULL, PRIMARY KEY (provider, hash))`);
+}
+
+// Version 8 creates the policy tables and then makes acceptance records
+// append-only at the database level, so no code path can rewrite history.
+async function migratePolicies(db) {
+  await db.exec(`CREATE TABLE IF NOT EXISTS policy_versions (
+    id TEXT PRIMARY KEY, doc_key TEXT NOT NULL, version INTEGER NOT NULL,
+    lang TEXT NOT NULL CHECK (lang IN ('en','ar')), title TEXT NOT NULL, body TEXT NOT NULL,
+    summary TEXT, effective_at TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT, created_at TEXT NOT NULL, UNIQUE (doc_key, version, lang))`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS policy_acceptances (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    doc_key TEXT NOT NULL, version INTEGER NOT NULL, accepted_at TEXT NOT NULL,
+    ip TEXT, user_agent TEXT, UNIQUE (user_id, doc_key, version))`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS policy_review_items (
+    id TEXT PRIMARY KEY, doc_key TEXT NOT NULL, version INTEGER, note TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')), created_at TEXT NOT NULL)`);
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_policy_versions_doc ON policy_versions(doc_key, version DESC)');
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_policy_acceptances_user ON policy_acceptances(user_id, doc_key)');
+  await db.exec(`CREATE TRIGGER IF NOT EXISTS policy_acceptances_no_update BEFORE UPDATE ON policy_acceptances
+    BEGIN SELECT RAISE(ABORT, 'policy_acceptances is append-only: updates are not allowed'); END`);
+  await db.exec(`CREATE TRIGGER IF NOT EXISTS policy_acceptances_no_delete BEFORE DELETE ON policy_acceptances
+    BEGIN SELECT RAISE(ABORT, 'policy_acceptances is append-only: deletes are not allowed'); END`);
 }
 
 export async function migrate(db, log = () => {}) {

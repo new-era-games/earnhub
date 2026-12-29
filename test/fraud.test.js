@@ -26,7 +26,10 @@ describe('fraud prevention and activity monitoring', () => {
       last = await ctx.register(`farm${i}@test.local`, { ip: undefined });
       last = await ctx.request('/api/auth/register', {
         method: 'POST', headers: ip('10.0.0.66'),
-        body: { email: `farm${i}@test.local`, password: 'TestPassword123', displayName: `Farm ${i}` },
+        body: {
+          email: `farm${i}@test.local`, password: 'TestPassword123', displayName: `Farm ${i}`,
+          acceptedPolicies: ['terms', 'privacy'],
+        },
       });
     }
     assert.equal(last.status, 429);
@@ -36,11 +39,17 @@ describe('fraud prevention and activity monitoring', () => {
     const ctx = await makeApp({ DUPLICATE_SIGNUP_THRESHOLD: '2' });
     await ctx.request('/api/auth/register', {
       method: 'POST', headers: ip('10.0.0.42'),
-      body: { email: 'dup1@test.local', password: 'TestPassword123', displayName: 'Dup One' },
+      body: {
+        email: 'dup1@test.local', password: 'TestPassword123', displayName: 'Dup One',
+        acceptedPolicies: ['terms', 'privacy'],
+      },
     });
     await ctx.request('/api/auth/register', {
       method: 'POST', headers: ip('10.0.0.42'),
-      body: { email: 'dup2@test.local', password: 'TestPassword123', displayName: 'Dup Two' },
+      body: {
+        email: 'dup2@test.local', password: 'TestPassword123', displayName: 'Dup Two',
+        acceptedPolicies: ['terms', 'privacy'],
+      },
     });
     const flags = await ctx.db.all("SELECT * FROM activity_log WHERE kind = 'duplicate_signup_ip'");
     assert.ok(flags.length >= 1);

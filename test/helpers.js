@@ -33,9 +33,14 @@ export async function makeApp(overrides = {}) {
     return { status: res.status, body: json, headers: res.headers, text };
   };
 
+  // Registration now requires accepting the current Terms and Privacy Policy,
+  // so every test sign-up sends the consent the real client sends.
   const register = (email, extra = {}) => request('/api/auth/register', {
     method: 'POST',
-    body: { email, password: 'TestPassword123', displayName: extra.displayName || 'Tester', ...extra },
+    body: {
+      email, password: 'TestPassword123', displayName: extra.displayName || 'Tester',
+      acceptedPolicies: ['terms', 'privacy'], ...extra,
+    },
   });
 
   const makeAdmin = async (email = 'admin@test.local', password = 'AdminPassword123') => {

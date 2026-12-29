@@ -74,7 +74,12 @@ export const SEED_OFFERS = [
   },
 ];
 
+import { publishCurrentVersions } from './services/policies.js';
+
 export async function seed({ db, config, quiet = false }) {
+  // Publish the current terms and policies once; re-running changes nothing.
+  await publishCurrentVersions(db);
+
   const log = quiet ? () => {} : (...args) => console.log(...args);
 
   const existingTasks = new Set((await db.all('SELECT slug FROM tasks')).map((r) => r.slug));
