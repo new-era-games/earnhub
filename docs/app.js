@@ -458,7 +458,7 @@ function txRow(entry) {
   return `
     <div class="item">
       <div><div class="title">${esc(kindLabel(entry.kind))}</div>
-        <div class="sub">${esc(entry.memo || entry.refType || '')} · ${shortDate(entry.createdAt)}</div></div>
+        <div class="sub" dir="auto">${esc(entry.memo || entry.refType || '')} · ${shortDate(entry.createdAt)}</div></div>
       <div class="${positive ? 'amount-pos' : 'amount-neg'} nowrap">${positive ? '+' : ''}${moneyHtml(entry.amountCents)}</div>
     </div>`;
 }
@@ -479,10 +479,10 @@ async function renderTasks() {
           <div class="row between">
             <div>
               <div class="row wrap" style="gap:8px">
-                <span class="title" style="font-weight:650">${esc(task.title)}</span>
+                <span class="title" style="font-weight:650" dir="auto">${esc(task.title)}</span>
                 ${task.verification === 'provider' ? `<span class="chip off">${t('chip.provider')}</span>` : `<span class="chip ok">${t('chip.serverVerified')}</span>`}
               </div>
-              <p class="small mt-sm" style="margin-bottom:6px">${esc(task.description)}</p>
+              <p class="small mt-sm" style="margin-bottom:6px" dir="auto">${esc(task.description)}</p>
               <div class="tiny muted">${esc(task.category)} · ${t('tasks.reward', { amount: money(task.rewardCents) })}</div>
             </div>
             <div class="nowrap">
@@ -507,8 +507,8 @@ async function renderOffers() {
       ${data.offers.map((o) => `
         <div class="card tight">
           <div class="row between">
-            <div><div class="title">${esc(o.title)}</div>
-              <div class="sub">${esc(o.description)}</div>
+            <div><div class="title" dir="auto">${esc(o.title)}</div>
+              <div class="sub" dir="auto">${esc(o.description)}</div>
               <div class="tiny muted mt-sm">${t('offers.payout', { amount: money(o.payoutCents) })} · ${esc(o.provider)}</div></div>
             <span class="chip off">${o.enabled ? t('chip.ready') : t('chip.notEnabled')}</span>
           </div>
@@ -718,7 +718,7 @@ async function adminRewards(draw) {
       <tbody>${data.entries.map((e) => `
         <tr><td class="tiny">${shortDate(e.createdAt)}</td>
           <td class="tiny">${esc(e.email || e.userId)}</td>
-          <td>${esc(kindLabel(e.kind))}<div class="tiny muted">${esc(e.memo || '')}</div></td>
+          <td>${esc(kindLabel(e.kind))}<div class="tiny muted" dir="auto">${esc(e.memo || '')}</div></td>
           <td class="${e.amountCents > 0 ? 'amount-pos' : 'amount-neg'} nowrap">${e.amountCents > 0 ? '+' : ''}${moneyHtml(e.amountCents)}</td>
           <td>${['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'].includes(e.kind)
             ? `<button class="btn btn-sm" data-action="reverse-entry" data-id="${esc(e.id)}">${t('admin.rewards.reverse')}</button>` : ''}</td></tr>`).join('')}
@@ -750,7 +750,7 @@ async function adminSupport(draw) {
     ${tickets.length ? `<div class="list">${tickets.map((tk) => `
       <div class="card tight">
         <div class="row between">
-          <div><div class="title">${esc(tk.subject)}</div>
+          <div><div class="title" dir="auto">${esc(tk.subject)}</div>
             <div class="sub">${esc(tk.reference)} · ${esc(tk.email)} · ${shortDate(tk.createdAt)}</div></div>
           <span class="chip ${tk.status === 'resolved' || tk.status === 'closed' ? 'off' : 'ok'}">${t(`support.status.${tk.status}`)}</span>
         </div>
@@ -929,8 +929,8 @@ async function renderNotifications() {
     ${items.length ? `<div class="list">${items.map((n) => `
       <div class="card tight${n.readAt ? '' : ' unread'}">
         <div class="row between">
-          <div><div class="title">${esc(n.title)}</div>
-            ${n.body ? `<div class="sub">${esc(n.body)}</div>` : ''}
+          <div><div class="title" dir="auto">${esc(n.title)}</div>
+            ${n.body ? `<div class="sub" dir="auto">${esc(n.body)}</div>` : ''}
             <div class="tiny muted mt-sm">${shortDate(n.createdAt)}</div></div>
           ${n.readAt ? '' : `<button class="btn btn-sm" data-action="notif-read" data-id="${esc(n.id)}">✓</button>`}
         </div>
@@ -987,7 +987,7 @@ async function renderSupport() {
     ${tickets.length ? `<div class="list mt">${tickets.map((tk) => `
       <a class="card tight" href="#/support/${esc(tk.id)}">
         <div class="row between">
-          <div><div class="title">${esc(tk.subject)}</div>
+          <div><div class="title" dir="auto">${esc(tk.subject)}</div>
             <div class="sub">${t('support.reference', { ref: esc(tk.reference) })} · ${shortDate(tk.createdAt)}</div></div>
           <span class="chip ${tk.status === 'resolved' || tk.status === 'closed' ? 'off' : 'ok'}">${t(`support.status.${tk.status}`)}</span>
         </div>
@@ -999,14 +999,14 @@ async function renderTicket(ticketId) {
   const data = await api(`/api/support/tickets/${encodeURIComponent(ticketId)}`);
   const tk = data.ticket;
   view.innerHTML = `
-    <div class="section-title"><h2>${esc(tk.subject)}</h2>
+    <div class="section-title"><h2 dir="auto">${esc(tk.subject)}</h2>
       <span class="chip ${tk.status === 'resolved' || tk.status === 'closed' ? 'off' : 'ok'}">${t(`support.status.${tk.status}`)}</span></div>
     <p class="small">${t('support.reference', { ref: esc(tk.reference) })} · ${t(`support.cat.${tk.category}`)}</p>
     <div class="list mt">
       ${data.messages.map((m) => `
         <div class="card tight${m.role === 'admin' ? ' gold' : ''}">
           <div class="tiny muted">${m.role === 'admin' ? 'EarnHub' : esc(state.user?.displayName || '')} · ${shortDate(m.createdAt)}</div>
-          <p class="small mt-sm">${esc(m.body)}</p>
+          <p class="small mt-sm" dir="auto">${esc(m.body)}</p>
         </div>`).join('')}
     </div>
     <div class="card mt">
