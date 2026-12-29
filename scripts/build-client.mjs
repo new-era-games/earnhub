@@ -1,5 +1,8 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+
+export function build() {
 
 const docs = new URL('../docs/', import.meta.url);
 const html = readFileSync(new URL('index.html', docs), 'utf8');
@@ -61,6 +64,10 @@ writeFileSync(new URL('_headers', dist), [
   '',
 ].join('\n'));
 
-console.log('wrote src/client-html.js', out.length, 'bytes');
-console.log('wrote src/csp.js with', scriptHashes.length, 'script hashes');
-console.log('wrote dist/index.html and dist/_headers');
+  console.log('wrote src/client-html.js', out.length, 'bytes');
+  console.log('wrote src/csp.js with', scriptHashes.length, 'script hashes');
+  console.log('wrote dist/index.html and dist/_headers');
+  return { html: out, csp: CSP, scriptHashes };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) build();
