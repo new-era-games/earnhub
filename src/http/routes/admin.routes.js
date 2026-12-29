@@ -7,11 +7,13 @@ import { platformPosition } from '../../services/balances.js';
 import { bitlabsReconciliation } from '../../services/bitlabs.js';
 import { listAllTickets, getTicket, addMessage, setTicketStatus } from '../../services/support.js';
 import { notify } from '../../services/notifications.js';
+import { providerStatus } from '../../services/providers.js';
 import { postLedgerEntry } from '../../services/ledger.js';
 import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
   listActivity, adminStats, listProviderEvents, listWithdrawalPayments, nowIso,
+  listAllLedgerEntries, listActivityFiltered, getLedgerEntryById, getLedgerEntryByKey,
 } from '../../db/repo.js';
 
 function requireAdmin(auth) {
@@ -214,6 +216,108 @@ export function registerAdminRoutes(router, ctx) {
       ip: clientIp(request), createdAt: nowIso(),
     });
     return json(result);
+  });
+
+  /* ------------------------ reward management --------------------- */
+
+  router.get('/api/admin/ledger', async (request, { auth }) => {
+    requireAdmin(auth);
+    const url = new URL(request.url);
+    const kind = url.searchParams.get('kind');
+    const limit = Math.min(500, Number(url.searchParams.get('limit') || 100));
+    const entries = await listAllLedgerEntries(ctx.db, { limit, kind: kind || null });
+    return json({
+      entries: entries.map((e) => ({
+        id: e.id, userId: e.user_id, email: e.email, kind: e.kind,
+        amountCents: Number(e.amount_cents), refType: e.ref_type, refId: e.ref_id,
+        memo: e.memo, createdBy: e.created_by, createdAt: e.created_at,
+      })),
+    });
+  });
+
+  // Reverse a credit with a written reason. The reversal is its own ledger
+  // entry: history is never edited. The user is notified with the reason.
+  router.post('/api/admin/ledger/:id/reverse', async (request, { auth, params }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const reason = String(body.reason || '').trim();
+    if (reason.length < 8) throw errors.badRequest('A written reason of at least 8 characters is required');
+
+    const entry = await getLedgerEntryById(ctx.db, params.id);
+    if (!entry) throw errors.notFound('Ledger entry not found');
+    const reversible = ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'];
+    if (!reversible.includes(entry.kind)) throw errors.badRequest('Only a reward credit can be reversed here');
+    if (Number(entry.amount_cents) <= 0) throw errors.badRequest('This entry is not a credit');
+
+    const existing = await getLedgerEntryByKey(ctx.db, `admin:reverse:${entry.id}`);
+    if (existing) {
+      return json({ reversed: false, duplicate: true, entryId: entry.id, amountCents: Number(entry.amount_cents) });
+    }
+
+    let posted;
+    try {
+      posted = await postLedgerEntry(ctx.db, {
+        userId: entry.user_id,
+        kind: 'reward_reversal',
+        amountCents: -Number(entry.amount_cents),
+        refType: 'admin_reversal',
+        refId: entry.id,
+        idempotencyKey: `admin:reverse:${entry.id}`,
+        memo: `Reversed by admin: ${reason}`,
+        createdBy: `admin:${admin.id}`,
+      });
+    } catch (err) {
+      if (err.code === 'INSUFFICIENT_FUNDS') {
+        throw errors.conflict(
+          'INSUFFICIENT_FUNDS',
+          'The user has already spent or withdrawn this reward, so it cannot be reversed from the balance.',
+        );
+      }
+      throw err;
+    }
+
+    await notify(ctx.db, {
+      userId: entry.user_id,
+      kind: 'account',
+      title: 'A reward was reversed',
+      body: reason,
+      link: '#/wallet',
+    });
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'ledger.reverse',
+      targetType: 'ledger_entry', targetId: entry.id,
+      details: { reason, amountCents: Number(entry.amount_cents) },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ reversed: !posted.duplicate, entryId: entry.id, amountCents: Number(entry.amount_cents) });
+  });
+
+  /* --------------------------- fraud alerts ----------------------- */
+
+  router.get('/api/admin/fraud', async (request, { auth }) => {
+    requireAdmin(auth);
+    const url = new URL(request.url);
+    const severity = url.searchParams.get('severity');
+    const kind = url.searchParams.get('kind');
+    const rows = await listActivityFiltered(ctx.db, { severity: severity || null, kind: kind || null, limit: 200 });
+    return json({
+      alerts: rows.map((r) => ({
+        id: r.id, kind: r.kind, severity: r.severity, userId: r.user_id,
+        ip: r.ip, details: r.details, createdAt: r.created_at,
+      })),
+    });
+  });
+
+  /* ------------------------ provider monitoring ------------------- */
+
+  router.get('/api/admin/providers', async (request, { auth }) => {
+    requireAdmin(auth);
+    const bitlabs = await bitlabsReconciliation(ctx.db, ctx.config);
+    return json({
+      providers: providerStatus(ctx.config),
+      bitlabs,
+      events: await listProviderEvents(ctx.db, 20),
+    });
   });
 
   router.get('/api/admin/audit-log', async (request, { auth }) => {

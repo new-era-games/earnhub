@@ -610,13 +610,36 @@ async function renderProfile() {
     </div>`;
 }
 
+const ADMIN_PANELS = ['overview', 'users', 'rewards', 'withdrawals', 'support', 'finance', 'fraud', 'providers', 'audit'];
+
+function adminNav(active) {
+  return `<div class="admin-nav scroll-x">${ADMIN_PANELS.map((key) => `
+    <a class="chip ${active === key ? 'gold' : 'off'}" href="#/admin${key === 'overview' ? '' : `/${key}`}">${t(`admin.nav.${key}`)}</a>`).join('')}</div>`;
+}
+
 async function renderAdmin() {
-  const [stats, users, withdrawals, audit, activity] = await Promise.all([
-    api('/api/admin/stats'), api('/api/admin/users'), api('/api/admin/withdrawals'),
-    api('/api/admin/audit-log'), api('/api/admin/activity'),
+  const panel = location.hash.split('/')[2] || 'overview';
+  const which = ADMIN_PANELS.includes(panel) ? panel : 'overview';
+  view.innerHTML = `<div class="section-title"><h2>${t('admin.title')}</h2>
+      <span class="chip gold">${t('admin.role')}</span></div>${adminNav(which)}<div id="admin-panel"></div>`;
+  const target = el('admin-panel');
+  const draw = (html) => { target.innerHTML = html; };
+  if (which === 'overview') return adminOverview(draw);
+  if (which === 'users') return adminUsers(draw);
+  if (which === 'rewards') return adminRewards(draw);
+  if (which === 'withdrawals') return adminWithdrawals(draw);
+  if (which === 'support') return adminSupport(draw);
+  if (which === 'finance') return adminFinance(draw);
+  if (which === 'fraud') return adminFraud(draw);
+  if (which === 'providers') return adminProviders(draw);
+  return adminAudit(draw);
+}
+
+async function adminOverview(draw) {
+  const [stats, finance, tickets] = await Promise.all([
+    api('/api/admin/stats'), api('/api/admin/finance'), api('/api/admin/support/tickets?status=open'),
   ]);
-  view.innerHTML = `
-    <div class="section-title"><h2>${t('admin.title')}</h2><span class="chip gold">${t('admin.role')}</span></div>
+  draw(`
     <div class="grid three">
       <div class="card"><div class="stat"><span class="k">${t('admin.users')}</span><span class="v">${stats.stats.users}</span></div>
         <div class="tiny muted">${t('admin.suspended', { n: stats.stats.suspendedUsers })}</div></div>
@@ -625,6 +648,31 @@ async function renderAdmin() {
       <div class="card"><div class="stat"><span class="k">${t('admin.fraud')}</span><span class="v">${stats.stats.fraudFlags}</span></div>
         <div class="tiny muted">${t('admin.completions', { n: stats.stats.completions })}</div></div>
     </div>
+    <div class="card mt">
+      <h3>${t('admin.finance.liabilities')}</h3>
+      <div class="row between mt-sm">
+        <div class="stat"><span class="k">${t('admin.finance.available')}</span><span class="v">${moneyHtml(finance.liabilities.availableCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.finance.reserved')}</span><span class="v">${moneyHtml(finance.liabilities.reservedCents)}</span></div>
+      </div>
+    </div>
+    <div class="card mt">
+      <h3>${t('admin.support.title')}</h3>
+      <div class="tiny muted">${tickets.tickets.length}</div>
+      <a class="btn btn-sm mt-sm" href="#/admin/support">${t('admin.nav.support')}</a>
+    </div>`);
+}
+
+async function adminUsers(draw) {
+  const users = await api('/api/admin/users');
+  draw(`<div class="card"><div class="scroll-x"><table class="table">
+      <thead><tr><th>${t('th.user')}</th><th>${t('th.role')}</th><th>${t('th.status')}</th><th>${t('th.balance')}</th><th>${t('th.risk')}</th><th></th></tr></thead>
+      <tbody>${users.users.map((u) => `
+        <tr><td><div class="title">${esc(u.displayName)}</div><div class="tiny muted">${esc(u.email)}</div></td>
+          <td>${esc(u.role)}</td><td>${esc(u.status)}</td><td>${moneyHtml(u.balanceCents)}</td><td>${u.riskScore}</td>
+          <td>${u.status === 'active'
+            ? `<button class="btn btn-sm" data-action="suspend" data-id="${esc(u.id)}">${t('admin.suspend')}</button>`
+            : `<button class="btn btn-sm" data-action="activate" data-id="${esc(u.id)}">${t('admin.activate')}</button>`}</td></tr>`).join('')}
+      </tbody></table></div></div>
 
     <div class="card mt">
       <h3>${t('admin.adjust')}</h3>
@@ -636,45 +684,136 @@ async function renderAdmin() {
         <div class="field"><label for="reason">${t('field.reason')}</label><input id="reason" name="reason" placeholder="${esc(t('field.reasonPlaceholder'))}" /></div>
         <button class="btn btn-primary btn-block" type="submit">${t('admin.postAdjustment')}</button>
       </form>
-    </div>
+    </div>`);
+}
 
-    <div class="section-title"><h2>${t('admin.users')}</h2><span class="chip">${users.users.length}</span></div>
+async function adminRewards(draw) {
+  const data = await api('/api/admin/ledger?limit=100');
+  draw(`<div class="section-title"><h2>${t('admin.rewards.title')}</h2><span class="chip">${data.entries.length}</span></div>
     <div class="card"><div class="scroll-x"><table class="table">
-      <thead><tr><th>${t('th.user')}</th><th>${t('th.role')}</th><th>${t('th.status')}</th><th>${t('th.balance')}</th><th>${t('th.risk')}</th><th></th></tr></thead>
-      <tbody>${users.users.map((u) => `
-        <tr><td><div class="title">${esc(u.displayName)}</div><div class="tiny muted">${esc(u.email)}</div></td>
-          <td>${esc(u.role)}</td><td>${esc(u.status)}</td><td>${moneyHtml(u.balanceCents)}</td><td>${u.riskScore}</td>
-          <td>${u.status === 'active'
-            ? `<button class="btn btn-sm" data-action="suspend" data-id="${esc(u.id)}">${t('admin.suspend')}</button>`
-            : `<button class="btn btn-sm" data-action="activate" data-id="${esc(u.id)}">${t('admin.activate')}</button>`}</td></tr>`).join('')}
-      </tbody></table></div></div>
+      <thead><tr><th>${t('th.when')}</th><th>${t('th.user')}</th><th>${t('th.action')}</th><th>${t('th.balance')}</th><th></th></tr></thead>
+      <tbody>${data.entries.map((e) => `
+        <tr><td class="tiny">${shortDate(e.createdAt)}</td>
+          <td class="tiny">${esc(e.email || e.userId)}</td>
+          <td>${esc(kindLabel(e.kind))}<div class="tiny muted">${esc(e.memo || '')}</div></td>
+          <td class="${e.amountCents > 0 ? 'amount-pos' : 'amount-neg'} nowrap">${e.amountCents > 0 ? '+' : ''}${moneyHtml(e.amountCents)}</td>
+          <td>${['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'].includes(e.kind)
+            ? `<button class="btn btn-sm" data-action="reverse-entry" data-id="${esc(e.id)}">${t('admin.rewards.reverse')}</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div></div>`);
+}
 
-    <div class="section-title"><h2>${t('admin.withdrawals')}</h2><span class="chip ${withdrawals.enabled ? 'ok' : 'off'}">${withdrawals.enabled ? t('admin.enabled') : t('chip.notEnabled')}</span></div>
-    <div class="card">${withdrawals.withdrawals.length ? `<div class="list">${withdrawals.withdrawals.map((w) => `
+async function adminWithdrawals(draw) {
+  const [withdrawals, payments] = await Promise.all([
+    api('/api/admin/withdrawals'), api('/api/admin/withdrawals').catch(() => ({ withdrawals: [] })),
+  ]);
+  const list = withdrawals.withdrawals || [];
+  draw(`
+    <div class="section-title"><h2>${t('admin.withdrawals')}</h2>
+      <span class="chip ${withdrawals.enabled ? 'ok' : 'off'}">${withdrawals.enabled ? t('admin.enabled') : t('chip.notEnabled')}</span></div>
+    <div class="card">${list.length ? `<div class="list">${list.map((w) => `
       <div class="item"><div><div class="title">${moneyHtml(w.amount_cents)} · ${esc(w.user_name || w.user_id)}</div>
         <div class="sub">${esc(w.status)} · ${shortDate(w.created_at)}</div></div>
-        ${w.status === 'pending_review' ? `<div class="row" style="gap:6px">
+        ${w.status === 'requested' || w.status === 'pending_review' ? `<div class="row" style="gap:6px">
           <button class="btn btn-sm btn-primary" data-action="wd-approve" data-id="${esc(w.id)}">${t('admin.approve')}</button>
           <button class="btn btn-sm" data-action="wd-reject" data-id="${esc(w.id)}">${t('admin.reject')}</button></div>` : ''}</div>`).join('')}</div>`
       : `<div class="empty">${t('admin.noWithdrawals')}</div>`}</div>
+    <div class="notice mt">${t('wallet.noPayoutNote')}</div>`);
+}
 
-    <div class="section-title"><h2>${t('admin.audit')}</h2><span class="chip">${audit.entries.length}</span></div>
+async function adminSupport(draw) {
+  const data = await api('/api/admin/support/tickets');
+  const tickets = data.tickets || [];
+  draw(`<div class="section-title"><h2>${t('admin.support.title')}</h2><span class="chip">${tickets.length}</span></div>
+    ${tickets.length ? `<div class="list">${tickets.map((tk) => `
+      <div class="card tight">
+        <div class="row between">
+          <div><div class="title">${esc(tk.subject)}</div>
+            <div class="sub">${esc(tk.reference)} · ${esc(tk.email)} · ${shortDate(tk.createdAt)}</div></div>
+          <span class="chip ${tk.status === 'resolved' || tk.status === 'closed' ? 'off' : 'ok'}">${t(`support.status.${tk.status}`)}</span>
+        </div>
+        <form data-action="admin-reply" data-id="${esc(tk.id)}" class="mt-sm">
+          <div class="field"><label for="reply-${esc(tk.id)}">${t('admin.support.reply')}</label>
+            <textarea id="reply-${esc(tk.id)}" name="message" rows="2" required maxlength="4000"></textarea></div>
+          <div class="row" style="gap:8px">
+            <button class="btn btn-sm btn-primary" type="submit">${t('support.sendReply')}</button>
+            <button class="btn btn-sm" type="button" data-action="admin-resolve" data-id="${esc(tk.id)}">${t('admin.support.resolve')}</button>
+          </div>
+        </form>
+      </div>`).join('')}</div>` : `<div class="card"><div class="empty">${t('admin.support.empty')}</div></div>`}`);
+}
+
+async function adminFinance(draw) {
+  const f = await api('/api/admin/finance');
+  draw(`
+    <div class="grid two">
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.available')}</span><span class="v">${moneyHtml(f.liabilities.availableCents)}</span></div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.pending')}</span><span class="v">${moneyHtml(f.liabilities.pendingCents)}</span></div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.reserved')}</span><span class="v">${moneyHtml(f.liabilities.reservedCents)}</span></div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.paid')}</span><span class="v">${moneyHtml(f.liabilities.paidCents)}</span></div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.revenue')}</span><span class="v">${moneyHtml(f.revenue.confirmedCents)}</span></div>
+        <div class="tiny muted">${t('admin.finance.revenuePending')} ${moneyHtml(f.revenue.pendingCents)}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.rewards')}</span><span class="v">${moneyHtml(f.rewardsIssuedCents)}</span></div></div>
+    </div>
+    <div class="card mt">
+      <h3>${t('admin.finance.margin')}</h3>
+      ${f.margin.available
+        ? `<div class="stat mt-sm"><span class="v">${moneyHtml(f.margin.grossMarginCents)}</span></div>`
+        : `<p class="small mt-sm">${t('admin.finance.noMargin')} — ${esc(f.margin.reason)}</p>`}
+      <p class="tiny muted mt-sm">${t('admin.finance.basis', { basis: f.revenue.basis })}</p>
+    </div>`);
+}
+
+async function adminFraud(draw) {
+  const data = await api('/api/admin/fraud');
+  const alerts = data.alerts || [];
+  draw(`<div class="section-title"><h2>${t('admin.nav.fraud')}</h2><span class="chip">${alerts.length}</span></div>
+    ${alerts.length ? `<div class="list">${alerts.map((a) => `
+      <div class="item"><div><div class="title">${esc(a.kind)}</div>
+        <div class="sub">${shortDate(a.createdAt)}${a.ip ? ` · ${esc(a.ip)}` : ''}</div></div>
+        <span class="chip ${a.severity === 'high' ? 'gold' : a.severity === 'warn' ? 'off' : ''}">${esc(a.severity)}</span></div>`).join('')}</div>`
+      : `<div class="card"><div class="empty">${t('admin.fraud.empty')}</div></div>`}`);
+}
+
+async function adminProviders(draw) {
+  const data = await api('/api/admin/providers');
+  const b = data.bitlabs;
+  draw(`
+    <div class="card">
+      <h3>${t('admin.providers.title')}</h3>
+      <div class="list mt-sm">
+        ${data.providers.map((p) => `<div class="item"><div><div class="title">${esc(p.label)}</div>
+          <div class="sub">${esc(p.note)}</div></div>
+          <span class="chip ${p.enabled ? 'ok' : 'off'}">${p.enabled ? t('chip.ready') : t('chip.notActive')}</span></div>`).join('')}
+      </div>
+    </div>
+    <div class="card mt">
+      <h3>BitLabs</h3>
+      <div class="row between mt-sm">
+        <div class="stat"><span class="k">${t('admin.providers.confirmed')}</span><span class="v">${moneyHtml(b.revenue.confirmedCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.providers.credited')}</span><span class="v">${moneyHtml(b.userRewards.creditedCents)}</span></div>
+      </div>
+      <p class="tiny muted mt-sm">${b.margin.available
+        ? `${t('admin.providers.margin')}: ${money(b.margin.grossMarginCents)}`
+        : esc(b.margin.reason)}</p>
+      <p class="small mt-sm">${t('admin.providers.discrepancies')}:</p>
+      <div class="tiny muted">${t('admin.providers.creditedNoRevenue')}: ${
+        b.discrepancies.creditedWithoutRevenue.length ? b.discrepancies.creditedWithoutRevenue.map((d) => esc(d.tx)).join(', ') : t('admin.providers.none')}</div>
+      <div class="tiny muted">${t('admin.providers.revenueNoCredit')}: ${
+        b.discrepancies.revenueWithoutCredit.length ? b.discrepancies.revenueWithoutCredit.map((d) => esc(d.tx)).join(', ') : t('admin.providers.none')}</div>
+    </div>`);
+}
+
+async function adminAudit(draw) {
+  const audit = await api('/api/admin/audit-log');
+  draw(`<div class="section-title"><h2>${t('admin.audit')}</h2><span class="chip">${audit.entries.length}</span></div>
     <div class="card"><div class="scroll-x"><table class="table">
       <thead><tr><th>${t('th.when')}</th><th>${t('th.admin')}</th><th>${t('th.action')}</th><th>${t('th.target')}</th></tr></thead>
       <tbody>${audit.entries.map((a) => `
         <tr><td class="tiny">${shortDate(a.created_at)}</td><td class="tiny">${esc(a.admin_email || '')}</td>
-          <td>${esc(a.action)}</td><td class="tiny">${esc(a.target_id || '')}</td></tr>`).join('') || `<tr><td colspan="4" class="muted">${t('admin.noAudit')}</td></tr>`}
-      </tbody></table></div></div>
-
-    <div class="section-title"><h2>${t('admin.activity')}</h2></div>
-    <div class="card"><div class="list">
-      ${activity.activity.map((a) => `<div class="item"><div><div class="title">${esc(a.kind)}</div>
-        <div class="sub">${esc(a.severity)} · ${shortDate(a.created_at)}</div></div>
-        <span class="chip ${a.severity === 'info' ? 'off' : 'gold'}">${esc(a.severity)}</span></div>`).join('')
-        || `<div class="empty">${t('admin.noActivity')}</div>`}
-    </div></div>`;
+          <td>${esc(a.action)}</td><td class="tiny">${esc(a.target_id || '')}</td></tr>`).join('')
+          || `<tr><td colspan="4" class="muted">${t('admin.noAudit')}</td></tr>`}
+      </tbody></table></div></div>`);
 }
-
 
 /* -------------------- notifications / faq / support --------------------- */
 
@@ -928,6 +1067,32 @@ async function handleAction(action, node, form) {
         method: 'POST', body: { status: action === 'suspend' ? 'suspended' : 'active' },
       });
       toast(action === 'suspend' ? t('toast.suspended') : t('toast.activated'));
+      render();
+      return;
+    }
+    if (action === 'reverse-entry') {
+      const reason = window.prompt(t('admin.rewards.reason'));
+      if (!reason) return;
+      await api(`/api/admin/ledger/${encodeURIComponent(node.dataset.id)}/reverse`, {
+        method: 'POST', body: { reason },
+      });
+      toast(t('admin.rewards.reversed'));
+      render();
+      return;
+    }
+    if (action === 'admin-reply') {
+      const payload = Object.fromEntries(new FormData(form).entries());
+      await api(`/api/admin/support/tickets/${encodeURIComponent(node.dataset.id)}/messages`, {
+        method: 'POST', body: payload,
+      });
+      toast(t('support.sent'));
+      render();
+      return;
+    }
+    if (action === 'admin-resolve') {
+      await api(`/api/admin/support/tickets/${encodeURIComponent(node.dataset.id)}/status`, {
+        method: 'POST', body: { status: 'resolved' },
+      });
       render();
       return;
     }

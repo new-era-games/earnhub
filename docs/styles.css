@@ -279,3 +279,7 @@ footer.foot { text-align: center; color: var(--muted); font-size: 12px; padding:
   border-radius: 12px; padding: 12px 14px; outline: none; width: 100%; resize: vertical;
 }
 .field textarea:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(124,92,255,.18); }
+
+/* Admin panel navigation */
+.admin-nav { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; -webkit-overflow-scrolling: touch; }
+.admin-nav .chip { white-space: nowrap; text-decoration: none; }
