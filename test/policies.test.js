@@ -1,6 +1,8 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from './helpers.js';
+import { POLICY_DOCS } from '../src/content/policies.js';
+import { readFileSync } from 'node:fs';
 
 describe('terms and policies: versions, consent, publication', () => {
   let ctx; let user; let admin;
@@ -127,5 +129,14 @@ describe('terms and policies: versions, consent, publication', () => {
   it('rejects an unknown document key', async () => {
     const res = await ctx.request('/api/policies/nonsense');
     assert.equal(res.status, 404);
+  });
+
+  it('uses calendar dates for effective dates, never a time', () => {
+    for (const doc of POLICY_DOCS) {
+      assert.match(doc.effectiveAt, /^\d{4}-\d{2}-\d{2}$/, `${doc.key} effectiveAt must be a date`);
+    }
+    const app = readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8');
+    assert.match(app, /function dateOnly\(/);
+    assert.match(app, /policies\.effective', \{ date: dateOnly\(doc\.effectiveAt\) \}/);
   });
 });

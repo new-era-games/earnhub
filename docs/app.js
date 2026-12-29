@@ -64,6 +64,15 @@ function moneyHtml(cents, currency = 'USD') {
   return `<bdi class="money">${money(cents, currency)}</bdi>`;
 }
 
+// A policy date is a calendar date, not an instant: it must never shift by a
+// timezone. Only the date part is read, and it is formatted in UTC.
+function dateOnly(iso) {
+  const day = String(iso || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+  const d = new Date(`${day}T00:00:00Z`);
+  return d.toLocaleDateString(localeOf(LANG), { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+}
+
 function shortDate(iso) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -874,7 +883,7 @@ async function renderPolicies() {
       <a class="small link" href="#/policies">← ${t('policies.back')}</a>
       <div class="section-title"><h2>${esc(doc.title)}</h2>
         <span class="chip">${t('policies.version', { v: doc.version })}</span></div>
-      <p class="tiny muted">${t('policies.effective', { date: shortDate(doc.effectiveAt) })}</p>
+      <p class="tiny muted">${t('policies.effective', { date: dateOnly(doc.effectiveAt) })}</p>
       <div class="card mt">
         ${doc.sections.map((sec) => `
           <h3 class="mt-sm">${esc(sec.heading)}</h3>
