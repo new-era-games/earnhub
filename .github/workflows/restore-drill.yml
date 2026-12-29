@@ -24,17 +24,15 @@ jobs:
       - name: Check configuration
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          BACKUP_REPO: ${{ vars.BACKUP_REPO }}
+          BACKUP_KV_NAMESPACE_ID: ${{ vars.BACKUP_KV_NAMESPACE_ID }}
           BACKUP_CLOUDFLARE_API_TOKEN: ${{ secrets.BACKUP_CLOUDFLARE_API_TOKEN }}
-          BACKUP_GITHUB_TOKEN: ${{ secrets.BACKUP_GITHUB_TOKEN }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: node scripts/backup-preflight.mjs
       - name: Restore the newest backup into an isolated database
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          BACKUP_REPO: ${{ vars.BACKUP_REPO }}
+          BACKUP_KV_NAMESPACE_ID: ${{ vars.BACKUP_KV_NAMESPACE_ID }}
           BACKUP_CLOUDFLARE_API_TOKEN: ${{ secrets.BACKUP_CLOUDFLARE_API_TOKEN }}
-          BACKUP_GITHUB_TOKEN: ${{ secrets.BACKUP_GITHUB_TOKEN }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
-          BACKUP_STORAGE: github-private-repo
+          BACKUP_STORAGE: cloudflare-kv
         run: node scripts/backup-restore.mjs

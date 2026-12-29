@@ -47,7 +47,7 @@ async function main() {
   TOKEN = CONFIG.apiToken;
   PROD_DB = CONFIG.databaseId;
   const key = keyFromEnv(CONFIG.encryptionKey);
-  const storage = getStorage({ ...process.env, BACKUP_GITHUB_TOKEN: CONFIG.storageToken, BACKUP_REPO: CONFIG.repo });
+  const storage = getStorage({ ...process.env, BACKUP_CLOUDFLARE_API_TOKEN: CONFIG.apiToken, BACKUP_KV_NAMESPACE_ID: CONFIG.kvNamespaceId, BACKUP_GITHUB_TOKEN: CONFIG.storageToken, BACKUP_REPO: CONFIG.repo });
   const workDir = mkdtempSync(join(tmpdir(), 'earnhub-restore-'));
   let testDb = null;
 

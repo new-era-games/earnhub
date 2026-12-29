@@ -1,14 +1,22 @@
 import { localStorageAdapter } from './local.js';
 import { githubRepoStorage } from './github-repo.js';
+import { cloudflareKvStorage } from './cloudflare-kv.js';
 
-// Storage selection. Order of preference for this project:
-//   1. a private GitHub repository (free, no payment method, encrypted at rest)
-//   2. a local private directory on a mounted volume
-// R2 is deliberately not implemented as a fallback: enabling it needs an R2
-// subscription checkout, which needs a payment method, and this project has a
-// zero-budget rule. See docs/BACKUPS.md.
+// Storage selection. The default is Cloudflare Workers KV: it is on the free
+// plan, needs no payment method, no extra credential (the same Cloudflare token
+// covers it) and keeps the backup inside the account that owns the data.
+// A private GitHub repository stays available as a secondary option, and a
+// local directory for tests. R2 is deliberately not implemented: enabling it
+// needs a subscription checkout with a payment method.
 export function getStorage(env = process.env) {
-  const kind = env.BACKUP_STORAGE || 'github-private-repo';
+  const kind = env.BACKUP_STORAGE || 'cloudflare-kv';
+  if (kind === 'cloudflare-kv') {
+    return cloudflareKvStorage({
+      accountId: env.CLOUDFLARE_ACCOUNT_ID,
+      namespaceId: env.BACKUP_KV_NAMESPACE_ID,
+      token: env.BACKUP_CLOUDFLARE_API_TOKEN,
+    });
+  }
   if (kind === 'local') {
     if (!env.BACKUP_DIR) throw new Error('BACKUP_DIR is required for local storage');
     return localStorageAdapter(env.BACKUP_DIR);

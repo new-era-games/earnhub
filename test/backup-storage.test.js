@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { planRetention, pairBackups } from '../src/backup/retention.js';
 import { localStorageAdapter } from '../src/backup/storage/local.js';
-import { githubRepoStorage } from '../src/backup/storage/github-repo.js';
+import { cloudflareKvStorage } from '../src/backup/storage/cloudflare-kv.js';
 import { getStorage } from '../src/backup/storage/index.js';
 import { newKey, keyFromEnv, encryptBuffer, decryptBuffer } from '../src/backup/crypto.js';
 import { SqliteDriver } from '../src/db/sqlite-driver.js';
@@ -118,27 +118,35 @@ describe('backup against private storage', () => {
 });
 
 describe('private storage adapters', () => {
-  it('a private GitHub repo adapter lists, uploads and deletes through the API', async () => {
+  it('the KV adapter lists, uploads and deletes through the Cloudflare API', async () => {
     const calls = [];
     const original = globalThis.fetch;
     globalThis.fetch = async (url, init = {}) => {
-      calls.push({ url: String(url), method: init.method || 'GET' });
-      if ((init.method || 'GET') === 'GET' && /\/contents\/backups(\?|$)/.test(String(url))) {
-        return new Response(JSON.stringify([{ name: 'b1.sql.enc', type: 'file', size: 10, sha: 's1' }]), { status: 200 });
+      const method = init.method || 'GET';
+      calls.push({ url: String(url), method });
+      if (method === 'GET' && String(url).includes('/keys')) {
+        return new Response(JSON.stringify({
+          success: true,
+          result: [{ name: 'b1.sql.enc', metadata: { createdAt: '2026-01-01T00:00:00Z', size: 10 } },
+            { name: 'b1.sql.enc.json', metadata: { createdAt: '2026-01-01T00:00:00Z', size: 5 } }],
+        }), { status: 200 });
       }
-      if ((init.method || 'GET') === 'GET') return new Response(JSON.stringify({ content: Buffer.from('x').toString('base64'), sha: 's1' }), { status: 200 });
-      return new Response(JSON.stringify({ content: {} }), { status: 200 });
+      if (method === 'GET') return new Response(Buffer.from('cipher'), { status: 200 });
+      return new Response(JSON.stringify({ success: true, result: null }), { status: 200 });
     };
     try {
-      const storage = githubRepoStorage({ repo: 'owner/private', token: 't' });
-      assert.equal(storage.describe().adapter, 'github-private-repo');
+      const storage = cloudflareKvStorage({ accountId: 'acc', namespaceId: 'ns', token: 't' });
+      assert.equal(storage.describe().adapter, 'cloudflare-kv');
       const list = await storage.list();
-      assert.equal(list[0].key, 'b1.sql.enc');
+      assert.equal(list.length, 2);
+      assert.equal(list[0].createdAt, '2026-01-01T00:00:00Z');
+      assert.equal((await storage.get('b1.sql.enc')).toString(), 'cipher');
       await storage.put('b2.sql.enc', Buffer.from('abc'));
       await storage.delete('b1.sql.enc');
       assert.ok(calls.some((c) => c.method === 'PUT'));
       assert.ok(calls.some((c) => c.method === 'DELETE'));
       assert.ok(calls.every((c) => !c.url.includes('artifacts')), 'never touches Actions artifacts');
+      assert.ok(calls.every((c) => c.url.includes('/storage/kv/namespaces/ns')), 'only the configured namespace');
     } finally {
       globalThis.fetch = original;
     }
@@ -148,20 +156,25 @@ describe('private storage adapters', () => {
     const original = globalThis.fetch;
     globalThis.fetch = async () => new Response('boom', { status: 500 });
     try {
-      const storage = githubRepoStorage({ repo: 'owner/private', token: 't' });
-      await assert.rejects(() => storage.list(), /GitHub list failed: 500/);
-      await assert.rejects(() => storage.put('x.sql.enc', Buffer.from('a')), /GitHub (read|upload) failed/);
+      const storage = cloudflareKvStorage({ accountId: 'acc', namespaceId: 'ns', token: 't' });
+      await assert.rejects(() => storage.list(), /KV list failed: 500/);
+      await assert.rejects(() => storage.put('x.sql.enc', Buffer.from('a')), /KV put x.sql.enc failed: 500/);
     } finally {
       globalThis.fetch = original;
     }
   });
 
-  it('refuses to build a GitHub adapter without a repo or token', () => {
-    assert.throws(() => githubRepoStorage({}), /BACKUP_REPO and BACKUP_GITHUB_TOKEN are required/);
+  it('refuses to build a KV adapter without account, namespace or token', () => {
+    assert.throws(() => cloudflareKvStorage({}), /BACKUP_KV_NAMESPACE_ID and BACKUP_CLOUDFLARE_API_TOKEN are required/);
   });
 
   it('has no R2 path, because enabling R2 needs a paid subscription', () => {
     assert.throws(() => getStorage({ BACKUP_STORAGE: 'r2' }), /Unsupported BACKUP_STORAGE: r2/);
+  });
+
+  it('defaults to Cloudflare KV storage', () => {
+    const storage = getStorage({ CLOUDFLARE_ACCOUNT_ID: 'acc', BACKUP_KV_NAMESPACE_ID: 'ns', BACKUP_CLOUDFLARE_API_TOKEN: 't' });
+    assert.equal(storage.name, 'cloudflare-kv');
   });
 });
 
@@ -199,7 +212,7 @@ describe('workflows never publish backups', () => {
   it('the backup workflow has no artifact upload', () => {
     const yml = readFileSync(new URL('../.github/workflows/backup.yml', import.meta.url), 'utf8');
     assert.equal(/upload-artifact/.test(yml), false, 'backups must not be published as artifacts');
-    assert.match(yml, /BACKUP_STORAGE: github-private-repo/);
+    assert.match(yml, /BACKUP_STORAGE: cloudflare-kv/);
   });
 
   it('the restore drill workflow exists and runs the drill script', () => {

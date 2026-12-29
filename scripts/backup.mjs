@@ -44,7 +44,7 @@ async function exportD1() {
 async function main() {
   CONFIG = loadBackupConfig(process.env);
   const key = keyFromEnv(CONFIG.encryptionKey);
-  const storage = getStorage({ ...process.env, BACKUP_GITHUB_TOKEN: CONFIG.storageToken, BACKUP_REPO: CONFIG.repo });
+  const storage = getStorage({ ...process.env, BACKUP_CLOUDFLARE_API_TOKEN: CONFIG.apiToken, BACKUP_KV_NAMESPACE_ID: CONFIG.kvNamespaceId, BACKUP_GITHUB_TOKEN: CONFIG.storageToken, BACKUP_REPO: CONFIG.repo });
   const workDir = mkdtempSync(join(tmpdir(), 'earnhub-backup-'));
   const cleanup = () => rmSync(workDir, { recursive: true, force: true });
 
