@@ -13,7 +13,10 @@ const css = readFileSync(new URL('styles.css', docs), 'utf8');
 const i18n = readFileSync(new URL('i18n.js', docs), 'utf8').replace(/^export\s+/gm, '');
 const app = readFileSync(new URL('app.js', docs), 'utf8')
   .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/i18n\.js';\n/m, '');
-const cfg = "window.EARNHUB_CONFIG = { apiBase: '', preview: false };";
+// `staging` is the only build flag that reaches the browser. It shows
+// build-stage labels (phase badges) that must never appear in production.
+const staging = process.env.STAGING === 'true';
+const cfg = `window.EARNHUB_CONFIG = { apiBase: '', preview: false, staging: ${staging} };`;
 
 // One self-contained page: same-origin API only. The Worker serves it at "/"
 // and Pages serves the same build, with /api/* proxied back to the Worker.

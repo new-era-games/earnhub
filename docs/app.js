@@ -256,7 +256,7 @@ function renderTabbar(route) {
 function renderLanding() {
   view.innerHTML = `
     <section class="hero">
-      <span class="chip gold">${t('landing.badge')}</span>
+      ${CFG.staging ? `<span class="chip gold">${t('landing.badge')}</span>` : ''}
       <h1 class="mt-sm">${t('landing.h1a')}<br />${t('landing.h1b')}<span>${t('landing.h1span')}</span></h1>
       <p>${t('landing.lede')}</p>
       <div class="hero-actions">
@@ -305,7 +305,7 @@ function renderLanding() {
       </div>
       <p class="tiny muted mt">${t('landing.noFake')}</p>
     </div>
-    <footer class="foot">${t('landing.footer')}</footer>`;
+    <footer class="foot">${CFG.staging ? t('landing.footer') : 'EarnHub'}</footer>`;
 }
 
 function authCard(title, subtitle, fieldsHtml, submitLabel, action, footerHtml) {
