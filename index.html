@@ -248,10 +248,7 @@ footer.foot { text-align: center; color: var(--muted); font-size: 12px; padding:
   <div id="toast" class="toast" hidden></div>
 
   <script>
-window.EARNHUB_CONFIG = {
-  apiBase: 'https://earnhub-api.printixsuport0.workers.dev',
-  preview: false,
-};
+window.EARNHUB_CONFIG = { apiBase: 'https://earnhub-api.printixsuport0.workers.dev', preview: false };
 </script>
   <script type="module">
 /* EarnHub web client.
@@ -355,7 +352,7 @@ async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
     res = await fetch(`${state.apiBase}${path}`, {
-      method, headers, credentials: 'include',
+      method, headers, credentials: 'omit',
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {

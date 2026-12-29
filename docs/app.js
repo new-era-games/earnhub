@@ -99,7 +99,7 @@ async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
     res = await fetch(`${state.apiBase}${path}`, {
-      method, headers, credentials: 'include',
+      method, headers, credentials: 'omit',
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
