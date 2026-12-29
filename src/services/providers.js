@@ -11,7 +11,7 @@ import { adapterFor } from '../providers/registry.js';
 export const MAX_PROVIDER_EVENT_CENTS = 2000;
 
 export function providerStatus(config) {
-  return Object.values(config.providers).map((p) => ({
+  const legacy = Object.values(config.providers).map((p) => ({
     key: p.key,
     label: p.label,
     configured: Boolean(p.secret),
@@ -19,6 +19,28 @@ export function providerStatus(config) {
     note: p.note,
     status: p.secret ? 'ready' : 'not_configured',
   }));
+  // Real reward sources are listed for users even while they are off, and the
+  // interface must label them as not active. Nothing here can credit money.
+  const bitlabsOn = Boolean(config.bitlabs?.enabled && config.bitlabs?.secret);
+  const real = [
+    {
+      key: 'bitlabs',
+      label: 'BitLabs',
+      configured: Boolean(config.bitlabs?.secret),
+      enabled: bitlabsOn,
+      note: 'Offer wall and surveys. Not active until the publisher app is approved.',
+      status: bitlabsOn ? 'ready' : 'not_active',
+    },
+    {
+      key: 'cpx',
+      label: 'CPX Research',
+      configured: Boolean(config.cpx?.secret),
+      enabled: Boolean(config.cpx?.enabled && config.cpx?.secret),
+      note: 'Survey wall. Not active until the postback template is confirmed.',
+      status: config.cpx?.enabled && config.cpx?.secret ? 'ready' : 'not_active',
+    },
+  ];
+  return [...real, ...legacy];
 }
 
 /**

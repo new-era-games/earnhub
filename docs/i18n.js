@@ -1,0 +1,361 @@
+/* EarnHub interface strings: Arabic and English.
+ *
+ * Every string the user can see lives here, once per language. The interface
+ * picks a language at boot (stored choice, then the browser's preference),
+ * sets <html lang dir>, and re-renders on change. Arabic switches the whole
+ * layout to RTL: styles.css uses logical properties so nothing is mirrored by
+ * hand.
+ */
+
+export const LANGS = ['en', 'ar'];
+
+export const DICT = {
+  /* ------------------------------ shell ------------------------------- */
+  'app.title': { en: 'EarnHub — Global Rewards Platform', ar: 'EarnHub — منصة مكافآت عالمية' },
+  'loading': { en: 'Loading…', ar: 'جارٍ التحميل…' },
+  'error.title': { en: 'Something went wrong', ar: 'حصلت مشكلة' },
+  'error.retry': { en: 'Try again', ar: 'جرّب تاني' },
+  'preview.banner': {
+    en: 'PREVIEW MODE · sample data from a tested build · no live backend, no real accounts or money',
+    ar: 'وضع المعاينة · بيانات تجريبية من نسخة متختبرة · مفيش سيرفر حقيقى ولا حسابات ولا فلوس',
+  },
+  'admin.only.title': { en: 'Admins only', ar: 'للأدمن بس' },
+  'admin.only.body': {
+    en: 'The server rejects this page for non-admin accounts (403).',
+    ar: 'السيرفر بيرفض الصفحة دى لأى حساب مش أدمن (403).',
+  },
+  'lang.switch': { en: 'العربية', ar: 'English' },
+  'lang.switchLabel': { en: 'Switch to Arabic', ar: 'التحويل للإنجليزية' },
+
+  /* ------------------------------- nav -------------------------------- */
+  'nav.home': { en: 'Home', ar: 'الرئيسية' },
+  'nav.earn': { en: 'Earn', ar: 'اكسب' },
+  'nav.wallet': { en: 'Wallet', ar: 'المحفظة' },
+  'nav.invite': { en: 'Invite', ar: 'ادعُ صاحبك' },
+  'nav.profile': { en: 'Profile', ar: 'حسابى' },
+  'topbar.signIn': { en: 'Sign in', ar: 'دخول' },
+  'topbar.getStarted': { en: 'Get started', ar: 'ابدأ' },
+  'topbar.signOut': { en: 'Sign out', ar: 'خروج' },
+
+  /* ----------------------------- landing ------------------------------ */
+  'landing.badge': { en: 'Phase 3 · financial foundation', ar: 'المرحلة 3 · الأساس المالى' },
+  'landing.h1a': { en: 'Earn honestly.', ar: 'اكسب بجد.' },
+  'landing.h1b': { en: 'Every cent ', ar: 'كل قرش ' },
+  'landing.h1span': { en: 'ledger-verified.', ar: 'متسجل فى الـledger.' },
+  'landing.lede': {
+    en: 'EarnHub pays for rewarded ads, paid surveys, micro-tasks, sponsored offers and referrals. Every balance is computed on the server from an append-only transaction ledger — never from what the browser claims.',
+    ar: 'EarnHub بيدفع مقابل إعلانات مكافأة، استبيانات مدفوعة، مهام صغيرة، عروض مموّلة، ودعوات. كل رصيد بيتحسب على السيرفر من ledger للمعاملات مش بيتمسح ولا يتعدّل — مش من كلام المتصفح.',
+  },
+  'landing.cta.dashboard': { en: 'Open dashboard', ar: 'افتح لوحة الحساب' },
+  'landing.cta.register': { en: 'Create free account', ar: 'اعمل حساب مجانى' },
+  'landing.cta.tasks': { en: 'Browse tasks', ar: 'اتفرج على المهام' },
+  'landing.cta.login': { en: 'I already have an account', ar: 'عندى حساب بالفعل' },
+  'landing.f1.title': { en: 'Server-side money', ar: 'الفلوس على السيرفر' },
+  'landing.f1.body': {
+    en: 'Balances come from the ledger, not a browser field. Duplicate claims are rejected by a unique constraint, so a retry can never double-pay.',
+    ar: 'الرصيد جايى من الـledger مش من خانة فى المتصفح. أى claim مكرر بيترفض بقيد unique، فإعادة المحاولة مستحيل تدفع مرتين.',
+  },
+  'landing.f2.title': { en: 'Real earning paths', ar: 'طرق كسب حقيقية' },
+  'landing.f2.body': {
+    en: 'Rewarded ads, surveys and offers are wired as provider integrations with signed callbacks — enabled only once a provider is connected.',
+    ar: 'الإعلانات والاستبيانات والعروض متوصّلة كتكاملات مزوّدين بـcallbacks موقّعة — ومبتتفعّلش غير لما المزوّد يتوصل فعلاً.',
+  },
+  'landing.f3.title': { en: 'Referrals that pay out once', ar: 'دعوات بتدفع مرة واحدة' },
+  'landing.f3.body': {
+    en: 'A referral bonus posts only after the invited account completes a server-verified task, and only once per account.',
+    ar: 'مكافأة الدعوة بتتسجل بس بعد ما الحساب المدعو يخلّص مهمة متحقق منها على السيرفر، ومرة واحدة لكل حساب.',
+  },
+  'landing.live.title': { en: 'What is live in this build', ar: 'إيه الشغال فعلاً فى النسخة دى' },
+  'landing.row.accounts.title': { en: 'Accounts & sessions', ar: 'الحسابات والجلسات' },
+  'landing.row.accounts.body': {
+    en: 'scrypt password hashing, revocable server sessions, role-based access',
+    ar: 'تشفير كلمات السر بـscrypt، جلسات على السيرفر ممكن تتلغى، وصلاحيات حسب الدور',
+  },
+  'landing.row.ledger.title': { en: 'Ledger & wallet', ar: 'الـledger والمحفظة' },
+  'landing.row.ledger.body': {
+    en: 'append-only entries, database-level overdraft protection',
+    ar: 'قيود بتتضاف بس ومبتتعدلش، وحماية من الرصيد السالب على مستوى الداتابيز',
+  },
+  'landing.row.providers.title': { en: 'Rewarded ads · surveys · offers', ar: 'إعلانات مكافأة · استبيانات · عروض' },
+  'landing.row.providers.body': {
+    en: 'integration structure + signed callback; needs provider credentials',
+    ar: 'هيكل التكامل + callback موقّع؛ محتاج بيانات اعتماد المزوّد',
+  },
+  'landing.row.withdrawals.title': { en: 'Withdrawals', ar: 'السحب' },
+  'landing.row.withdrawals.body': {
+    en: 'no payout provider connected — the endpoint refuses and moves no money',
+    ar: 'مفيش مزوّد تحويل متوصل — الـendpoint بيرفض ومفيش فلوس بتتحرك',
+  },
+  'landing.noFake': {
+    en: 'No fake earnings and no simulated payment confirmations exist in this build.',
+    ar: 'مفيش أرباح وهمية ولا تأكيدات دفع صورية فى النسخة دى.',
+  },
+  'landing.footer': { en: 'EarnHub · Phase 3', ar: 'EarnHub · المرحلة 3' },
+
+  /* ------------------------------ chips ------------------------------- */
+  'chip.live': { en: 'live', ar: 'شغال' },
+  'chip.notEnabled': { en: 'not enabled', ar: 'غير مفعّل' },
+  'chip.notActive': { en: 'not active', ar: 'مش مفعّل' },
+  'chip.ready': { en: 'ready', ar: 'جاهز' },
+  'chip.completed': { en: 'completed', ar: 'خلصت' },
+  'chip.provider': { en: 'provider', ar: 'مزوّد' },
+  'chip.serverVerified': { en: 'server-verified', ar: 'متحقق منه على السيرفر' },
+  'chip.bonusPaid': { en: 'bonus paid', ar: 'المكافأة اتدفعت' },
+  'chip.pendingFirstTask': { en: 'pending first task', ar: 'مستنى أول مهمة' },
+
+  /* ------------------------------- auth ------------------------------- */
+  'login.title': { en: 'Welcome back', ar: 'أهلاً برجوعك' },
+  'login.sub': { en: 'Sign in to your EarnHub account.', ar: 'ادخل على حسابك فى EarnHub.' },
+  'login.submit': { en: 'Sign in', ar: 'دخول' },
+  'login.newHere': { en: 'New here?', ar: 'أول مرة معانا؟' },
+  'login.createLink': { en: 'Create an account', ar: 'اعمل حساب' },
+  'login.preview': { en: 'Enter preview (sample account)', ar: 'دخول المعاينة (حساب تجريبى)' },
+  'register.title': { en: 'Create your account', ar: 'اعمل حسابك' },
+  'register.sub': {
+    en: 'Free. No card needed. Earnings are ledger-backed.',
+    ar: 'مجانى. من غير كارت. الأرباح مسجّلة فى الـledger.',
+  },
+  'register.submit': { en: 'Create account', ar: 'إنشاء الحساب' },
+  'register.haveAccount': { en: 'Already registered?', ar: 'عندك حساب؟' },
+  'register.signInLink': { en: 'Sign in', ar: 'دخول' },
+  'register.note': {
+    en: 'No money is credited at sign-up. Referral bonuses post only after the invited account completes a server-verified task.',
+    ar: 'مفيش فلوس بتتضاف وقت التسجيل. مكافأة الدعوة بتتسجل بس بعد ما الحساب المدعو يخلّص مهمة متحقق منها على السيرفر.',
+  },
+  'field.name': { en: 'Name', ar: 'الاسم' },
+  'field.email': { en: 'Email', ar: 'البريد الإلكترونى' },
+  'field.password': { en: 'Password', ar: 'كلمة السر' },
+  'field.passwordHint': { en: 'At least 10 characters, with a letter and a number.', ar: '10 حروف على الأقل، فيهم حرف ورقم.' },
+  'field.referral': { en: 'Referral code (optional)', ar: 'كود الدعوة (اختيارى)' },
+
+  /* ----------------------------- dashboard ---------------------------- */
+  'dash.available': { en: 'Available balance', ar: 'الرصيد المتاح' },
+  'dash.fromLedger': { en: 'from the ledger', ar: 'من الـledger' },
+  'dash.earnedToday': { en: 'Earned today', ar: 'مكسب النهاردة' },
+  'dash.dailyCap': { en: 'Daily cap', ar: 'حد اليوم' },
+  'dash.capLeft': { en: '{amount} of today\'s cap left.', ar: 'فاضل {amount} من حد النهاردة.' },
+  'dash.capReached': { en: 'Daily cap reached — it resets at midnight UTC.', ar: 'وصلت لحد النهاردة — بيتصفّر الساعة 12 بالليل UTC.' },
+  'dash.tasks': { en: 'Tasks', ar: 'المهام' },
+  'dash.availableTasks': { en: 'Available', ar: 'متاحة' },
+  'dash.completed': { en: 'Completed', ar: 'خلصت' },
+  'dash.referrals': { en: 'Referrals', ar: 'الدعوات' },
+  'dash.invited': { en: 'Invited', ar: 'مدعوين' },
+  'dash.rewarded': { en: 'Rewarded', ar: 'اتكافئوا' },
+  'dash.providers': { en: 'Provider integrations', ar: 'تكاملات المزوّدين' },
+  'dash.providersNote': {
+    en: 'Reward sources stay switched off until a real provider is connected.',
+    ar: 'مصادر المكافآت بتفضل مقفولة لحد ما مزوّد حقيقى يتوصل.',
+  },
+  'dash.secretConfigured': { en: 'Provider secret configured', ar: 'مفتاح المزوّد متسجّل' },
+  'dash.noCredentials': { en: 'No provider credentials yet', ar: 'مفيش بيانات اعتماد للمزوّد لسه' },
+  'dash.withdrawals': { en: 'Withdrawals', ar: 'السحب' },
+  'dash.payoutConnected': { en: 'Payout provider connected', ar: 'مزوّد التحويل متوصل' },
+  'dash.noPayout': { en: 'No payout provider connected', ar: 'مفيش مزوّد تحويل متوصل' },
+  'dash.recent': { en: 'Recent activity', ar: 'آخر الحركة' },
+  'dash.noTx': {
+    en: 'No transactions yet. Complete a task to post the first ledger entry.',
+    ar: 'مفيش معاملات لسه. خلّص مهمة عشان يتسجل أول قيد فى الـledger.',
+  },
+
+  /* ------------------------------- kinds ------------------------------ */
+  'kind.task_reward': { en: 'Task reward', ar: 'مكافأة مهمة' },
+  'kind.offer_reward': { en: 'Offer reward', ar: 'مكافأة عرض' },
+  'kind.survey_reward': { en: 'Survey reward', ar: 'مكافأة استبيان' },
+  'kind.ad_reward': { en: 'Rewarded ad', ar: 'إعلان مكافأة' },
+  'kind.referral_reward': { en: 'Referral bonus', ar: 'مكافأة دعوة' },
+  'kind.admin_adjustment': { en: 'Admin adjustment', ar: 'تعديل من الأدمن' },
+  'kind.withdrawal_hold': { en: 'Withdrawal hold', ar: 'حجز سحب' },
+  'kind.withdrawal_reversal': { en: 'Withdrawal released', ar: 'تحرير السحب' },
+  'kind.withdrawal_reserved': { en: 'Moved to reserved', ar: 'اتحوّل للمحجوز' },
+  'kind.withdrawal_reserved_release': { en: 'Reserved released', ar: 'اتحرر المحجوز' },
+  'kind.payout_paid': { en: 'Payout taken from reserved', ar: 'الدفع اتخصم من المحجوز' },
+  'kind.payout_settled': { en: 'Payout settled', ar: 'الدفع اتسوّى' },
+  'kind.reward_pending': { en: 'Reward pending verification', ar: 'مكافأة مستنية تأكيد' },
+  'kind.reward_release': { en: 'Pending reward released', ar: 'المكافأة المعلّقة اتحررت' },
+  'kind.reward_released': { en: 'Reward available', ar: 'المكافأة بقت متاحة' },
+  'kind.reward_reversal': { en: 'Provider reward reversed', ar: 'مكافأة اتلغت من المزوّد' },
+
+  /* ------------------------------- tasks ------------------------------ */
+  'tasks.title': { en: 'Earn', ar: 'اكسب' },
+  'tasks.openCount': { en: '{n} open', ar: '{n} متاحة' },
+  'tasks.lede': {
+    en: 'Every claim is verified on the server and posted to the ledger once. Retrying the same claim never pays twice.',
+    ar: 'كل claim بيتحقق منه على السيرفر وبيتسجل فى الـledger مرة واحدة. إعادة نفس الـclaim مبتدفعش مرتين.',
+  },
+  'tasks.reward': { en: 'reward {amount}', ar: 'المكافأة {amount}' },
+  'tasks.claim': { en: 'Claim', ar: 'استلم' },
+  'tasks.notEnabled': { en: 'Not enabled', ar: 'غير مفعّل' },
+  'tasks.providerTitle': { en: 'Provider not connected', ar: 'المزوّد مش متوصل' },
+  'tasks.notice': {
+    en: 'Provider tasks (ads, surveys, offers) are structure only in this build. They cannot be claimed until the matching provider credentials are configured on the server.',
+    ar: 'مهام المزوّدين (إعلانات، استبيانات، عروض) هيكل بس فى النسخة دى. مش ممكن تتستلم غير لما بيانات اعتماد المزوّد تتسجّل على السيرفر.',
+  },
+
+  /* ------------------------------ offers ------------------------------ */
+  'offers.title': { en: 'Offers', ar: 'العروض' },
+  'offers.notConnected': { en: 'provider not connected', ar: 'المزوّد مش متوصل' },
+  'offers.payout': { en: 'payout {amount}', ar: 'العائد {amount}' },
+  'offers.empty': { en: 'No offers published yet.', ar: 'مفيش عروض منشورة لسه.' },
+
+  /* ------------------------------ wallet ------------------------------ */
+  'wallet.availableToWithdraw': { en: 'Available to withdraw', ar: 'متاح للسحب' },
+  'wallet.ledgerNote': {
+    en: 'Every balance here is the sum of ledger entries. There is no stored balance column that can drift from the transaction history.',
+    ar: 'كل رصيد هنا مجموع قيود الـledger. مفيش عمود رصيد مخزّن يقدر يختلف عن سجل المعاملات.',
+  },
+  'wallet.pending': { en: 'Pending', ar: 'معلّق' },
+  'wallet.pendingNote': { en: 'Rewards waiting for provider confirmation', ar: 'مكافآت مستنية تأكيد المزوّد' },
+  'wallet.reserved': { en: 'Reserved', ar: 'محجوز' },
+  'wallet.reservedNote': { en: 'Held for a withdrawal that is being reviewed', ar: 'محجوز لطلب سحب تحت المراجعة' },
+  'wallet.paid': { en: 'Paid out', ar: 'مدفوع' },
+  'wallet.paidNote': { en: 'Recorded payouts, with their payment reference', ar: 'مدفوعات مسجّلة بمرجع الدفع بتاعها' },
+  'wallet.earnedToday': { en: 'Earned today', ar: 'مكسب النهاردة' },
+  'wallet.dailyCap': { en: 'Daily cap {amount}', ar: 'حد اليوم {amount}' },
+  'wallet.withdrawals': { en: 'Withdrawals', ar: 'السحب' },
+  'wallet.available': { en: 'Available', ar: 'متاح' },
+  'wallet.notEnabled': { en: 'Not enabled', ar: 'غير مفعّل' },
+  'wallet.minimum': { en: 'Minimum {amount}', ar: 'الحد الأدنى {amount}' },
+  'wallet.noPayoutNote': {
+    en: 'No payout provider connected — the endpoint refuses and no money moves.',
+    ar: 'مفيش مزوّد تحويل متوصل — الـendpoint بيرفض ومفيش فلوس بتتحرك.',
+  },
+  'wallet.requestBtn': { en: 'Request withdrawal (not enabled)', ar: 'طلب سحب (غير مفعّل)' },
+  'wallet.history': { en: 'Transaction history', ar: 'سجل المعاملات' },
+  'wallet.noEntries': { en: 'No ledger entries yet.', ar: 'مفيش قيود فى الـledger لسه.' },
+
+  /* ----------------------------- referrals ---------------------------- */
+  'ref.title': { en: 'Invite friends', ar: 'ادعُ أصحابك' },
+  'ref.lede': {
+    en: 'Share your code. The bonus posts to your ledger after your friend completes their first server-verified task.',
+    ar: 'شارك الكود بتاعك. المكافأة بتتسجل فى الـledger بعد ما صاحبك يخلّص أول مهمة متحقق منها على السيرفر.',
+  },
+  'ref.copy': { en: 'Copy', ar: 'نسخ' },
+  'ref.invited': { en: 'Invited', ar: 'مدعوين' },
+  'ref.rewarded': { en: 'Rewarded', ar: 'اتكافئوا' },
+  'ref.yourInvites': { en: 'Your invites', ar: 'دعواتك' },
+  'ref.joined': { en: 'joined {date}', ar: 'انضم {date}' },
+  'ref.empty': { en: 'No invites yet. Share your code to get started.', ar: 'مفيش دعوات لسه. شارك الكود عشان تبدأ.' },
+
+  /* ------------------------------ profile ----------------------------- */
+  'profile.title': { en: 'Profile', ar: 'حسابى' },
+  'field.displayName': { en: 'Display name', ar: 'الاسم الظاهر' },
+  'field.country': { en: 'Country', ar: 'البلد' },
+  'field.countryHint': {
+    en: 'Required before the "add your country" task can be claimed.',
+    ar: 'مطلوب قبل ما تقدر تستلم مهمة «ضيف بلدك».',
+  },
+  'field.countryPlaceholder': { en: 'e.g. Egypt', ar: 'مثال: مصر' },
+  'profile.save': { en: 'Save profile', ar: 'احفظ البيانات' },
+  'profile.changePassword': { en: 'Change password', ar: 'تغيير كلمة السر' },
+  'field.currentPassword': { en: 'Current password', ar: 'كلمة السر الحالية' },
+  'field.newPassword': { en: 'New password', ar: 'كلمة السر الجديدة' },
+  'profile.updatePassword': { en: 'Update password', ar: 'حدّث كلمة السر' },
+  'profile.passwordNote': { en: 'Changing the password revokes every existing session.', ar: 'تغيير كلمة السر بيلغى كل الجلسات المفتوحة.' },
+  'profile.admin': { en: 'Admin', ar: 'الأدمن' },
+  'profile.adminNote': { en: 'Server-side role check on every admin endpoint.', ar: 'فحص الدور على السيرفر فى كل endpoint أدمن.' },
+  'profile.openAdmin': { en: 'Open admin dashboard', ar: 'افتح لوحة الأدمن' },
+  'profile.session': { en: 'Session', ar: 'الجلسة' },
+  'profile.signedInAs': { en: 'Signed in as {email} · {mode}', ar: 'داخل بحساب {email} · {mode}' },
+  'profile.previewSession': { en: 'preview session', ar: 'جلسة معاينة' },
+  'profile.liveSession': { en: 'live session', ar: 'جلسة حقيقية' },
+
+  /* ------------------------------- admin ------------------------------ */
+  'admin.title': { en: 'Admin', ar: 'الأدمن' },
+  'admin.role': { en: 'role: admin', ar: 'الدور: أدمن' },
+  'admin.users': { en: 'Users', ar: 'المستخدمين' },
+  'admin.suspended': { en: '{n} suspended', ar: '{n} موقوفين' },
+  'admin.ledgerEntries': { en: 'Ledger entries', ar: 'قيود الـledger' },
+  'admin.credited': { en: '{amount} credited', ar: '{amount} اتضافت' },
+  'admin.fraud': { en: 'Fraud flags', ar: 'إنذارات احتيال' },
+  'admin.completions': { en: '{n} completions', ar: '{n} إنجاز' },
+  'admin.adjust': { en: 'Adjust a balance', ar: 'تعديل رصيد' },
+  'admin.adjustNote': { en: 'Writes an audited ledger entry. The reason is stored with it.', ar: 'بيكتب قيد فى الـledger مع تسجيل فى الأوديت. السبب بيتخزن معاه.' },
+  'field.userId': { en: 'User ID', ar: 'كود المستخدم' },
+  'field.amount': { en: 'Amount in cents (negative to debit)', ar: 'المبلغ بالسنت (سالب للخصم)' },
+  'field.amountPlaceholder': { en: 'e.g. 250', ar: 'مثال: 250' },
+  'field.reason': { en: 'Reason', ar: 'السبب' },
+  'field.reasonPlaceholder': { en: 'Support goodwill credit', ar: 'تعويض من الدعم' },
+  'admin.postAdjustment': { en: 'Post adjustment', ar: 'نفّذ التعديل' },
+  'th.user': { en: 'User', ar: 'المستخدم' },
+  'th.role': { en: 'Role', ar: 'الدور' },
+  'th.status': { en: 'Status', ar: 'الحالة' },
+  'th.balance': { en: 'Balance', ar: 'الرصيد' },
+  'th.risk': { en: 'Risk', ar: 'الخطورة' },
+  'th.when': { en: 'When', ar: 'الوقت' },
+  'th.admin': { en: 'Admin', ar: 'الأدمن' },
+  'th.action': { en: 'Action', ar: 'الإجراء' },
+  'th.target': { en: 'Target', ar: 'الهدف' },
+  'admin.suspend': { en: 'Suspend', ar: 'إيقاف' },
+  'admin.activate': { en: 'Activate', ar: 'تنشيط' },
+  'admin.withdrawals': { en: 'Withdrawals', ar: 'السحب' },
+  'admin.enabled': { en: 'enabled', ar: 'مفعّل' },
+  'admin.approve': { en: 'Approve', ar: 'موافقة' },
+  'admin.reject': { en: 'Reject', ar: 'رفض' },
+  'admin.noWithdrawals': {
+    en: 'No withdrawal requests. Withdrawals are disabled until a payout provider is connected.',
+    ar: 'مفيش طلبات سحب. السحب مقفول لحد ما مزوّد تحويل يتوصل.',
+  },
+  'admin.audit': { en: 'Audit log', ar: 'سجل الأوديت' },
+  'admin.noAudit': { en: 'No admin actions yet.', ar: 'مفيش إجراءات أدمن لسه.' },
+  'admin.activity': { en: 'Activity & provider events', ar: 'النشاط وأحداث المزوّدين' },
+  'admin.noActivity': { en: 'No activity recorded.', ar: 'مفيش نشاط متسجل.' },
+
+  /* ------------------------------ toasts ------------------------------ */
+  'toast.previewReadOnly': {
+    en: 'Preview mode is read-only. Start the API server to use this action.',
+    ar: 'وضع المعاينة للقراءة بس. شغّل الـAPI عشان تستخدم الإجراء ده.',
+  },
+  'toast.codeCopied': { en: 'Referral code copied', ar: 'كود الدعوة اتنسخ' },
+  'toast.previewSession': { en: 'Preview session: sample account, no real money', ar: 'جلسة معاينة: حساب تجريبى، مفيش فلوس حقيقية' },
+  'toast.signedIn': { en: 'Signed in', ar: 'تم الدخول' },
+  'toast.accountCreated': { en: 'Account created', ar: 'الحساب اتعمل' },
+  'toast.claimed': { en: '+{amount} posted to your ledger', ar: '+{amount} اتسجلت فى الـledger' },
+  'toast.profileSaved': { en: 'Profile saved', ar: 'البيانات اتحفظت' },
+  'toast.passwordChanged': { en: 'Password changed. Please sign in again', ar: 'كلمة السر اتغيرت. ادخل تانى.' },
+  'toast.adjustPosted': { en: 'Adjustment posted · balance {amount}', ar: 'التعديل اتنفّذ · الرصيد {amount}' },
+  'toast.suspended': { en: 'Account suspended', ar: 'الحساب اتوقف' },
+  'toast.activated': { en: 'Account activated', ar: 'الحساب اتفعّل' },
+  'toast.decision': { en: 'Decision recorded. No payout was executed.', ar: 'القرار اتسجل. مفيش تحويل اتنفّذ.' },
+  'toast.apiOffline': { en: 'API offline: the EarnHub server is not reachable from this page.', ar: 'الـAPI مش شغال: سيرفر EarnHub مش قابل للوصول من الصفحة دى.' },
+  'api.network': { en: 'Cannot reach the EarnHub API', ar: 'مش قادر أوصل لـAPI بتاع EarnHub' },
+  'api.failed': { en: 'Request failed ({status})', ar: 'الطلب فشل ({status})' },
+};
+
+const STORAGE_KEY = 'earnhub.lang';
+
+export function normalizeLang(value) {
+  const v = String(value || '').toLowerCase();
+  return v.startsWith('ar') ? 'ar' : 'en';
+}
+
+export function storedLang() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved ? normalizeLang(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function pickLang(navLang, saved) {
+  return normalizeLang(saved || navLang || 'en');
+}
+
+export function dirOf(lang) {
+  return normalizeLang(lang) === 'ar' ? 'rtl' : 'ltr';
+}
+
+export function localeOf(lang) {
+  // Latin digits in both languages: money and dates must stay unambiguous.
+  return normalizeLang(lang) === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US';
+}
+
+export function translate(lang, key, vars) {
+  const entry = DICT[key];
+  const l = normalizeLang(lang);
+  const text = entry ? (entry[l] ?? entry.en) : key;
+  if (!vars) return text;
+  return String(text).replace(/\{(\w+)\}/g, (match, name) => (
+    Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match
+  ));
+}

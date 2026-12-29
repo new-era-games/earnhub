@@ -8,7 +8,12 @@ import { build } from '../scripts/build-client.mjs';
 
 describe('Phase 1.6: same-origin auth and CSP', () => {
   it('the shipped client keeps no token in the browser', () => {
-    assert.equal(/localStorage/.test(CLIENT_HTML), false, 'client must not touch localStorage');
+    // The only browser storage the client may touch is the interface language
+    // preference, which is not a credential. Anything else is a failure.
+    const storedKeys = [...CLIENT_HTML.matchAll(/localStorage\.(?:set|get|remove)Item\('([^']*)'/g)]
+      .map((m) => m[1]);
+    assert.deepEqual([...new Set(storedKeys)].filter((k) => k !== 'earnhub.lang'), [],
+      'client must store nothing but the interface language');
     assert.equal(/sessionStorage/.test(CLIENT_HTML), false, 'client must not touch sessionStorage');
     assert.equal(/authorization/i.test(CLIENT_HTML), false, 'client must not send an Authorization header');
     assert.equal(/Bearer/i.test(CLIENT_HTML), false, 'client must not use bearer tokens');

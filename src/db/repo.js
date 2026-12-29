@@ -1,6 +1,9 @@
 // Data access. Every function takes the driver first, so the same code runs on
 // node:sqlite (tests, local dev) and on Cloudflare D1 (staging/production).
 
+import { newId } from '../core/ids.js';
+import { BUCKETS } from '../core/ledger-kinds.js';
+
 export const nowIso = () => new Date().toISOString();
 
 /* ------------------------------- users --------------------------------- */
@@ -203,6 +206,52 @@ export async function listProviderEvents(db, limit = 50) {
   );
 }
 
+export async function recordProviderCallbackHash(db, { provider, hash, eventKey, seenAt }) {
+  const res = await db.run(
+    `INSERT INTO provider_callback_replays (provider, hash, event_key, first_seen_at)
+     VALUES (?,?,?,?)
+     ON CONFLICT DO NOTHING`,
+    [provider, hash, eventKey, seenAt],
+  );
+  if (res.changes === 1) return { fresh: true, sameEvent: true, eventKey };
+  const row = await db.get(
+    'SELECT event_key FROM provider_callback_replays WHERE provider = ? AND hash = ?',
+    [provider, hash],
+  );
+  return {
+    fresh: false,
+    sameEvent: Boolean(row && row.event_key === eventKey),
+    eventKey: row ? row.event_key : null,
+  };
+}
+
+/* --------------------------- provider revenue --------------------------- */
+
+export async function insertProviderRevenueIfAbsent(db, r) {
+  return db.run(
+    `INSERT INTO provider_revenue
+       (id, provider, event_id, gross_cents, currency, status, fee_cents, note, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT (provider, event_id) DO NOTHING`,
+    [r.id ?? newId('prev'), r.provider, r.eventId, r.grossCents, r.currency ?? 'USD',
+      r.status ?? 'pending', r.feeCents ?? 0, r.note ?? null, r.at, r.at],
+  );
+}
+
+export async function setProviderRevenueStatus(db, provider, eventId, status, at = nowIso()) {
+  return db.run(
+    'UPDATE provider_revenue SET status = ?, updated_at = ? WHERE provider = ? AND event_id = ?',
+    [status, at, provider, eventId],
+  );
+}
+
+export async function getProviderRevenue(db, provider, eventId) {
+  return db.get(
+    'SELECT * FROM provider_revenue WHERE provider = ? AND event_id = ?',
+    [provider, eventId],
+  );
+}
+
 /* ------------------------------- ledger -------------------------------- */
 
 export async function insertLedgerEntryIfAbsent(db, e) {
@@ -227,8 +276,7 @@ export async function getLedgerEntryById(db, id) {
 export async function getBalanceCents(db, userId) {
   // Available money only: pending rewards, reserved withdrawal funds and paid
   // amounts live in their own buckets and are never spendable.
-  const kinds = ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward',
-    'admin_adjustment', 'reward_released', 'withdrawal_reversal', 'withdrawal_hold'];
+  const kinds = BUCKETS.available;
   const row = await db.get(
     `SELECT COALESCE(SUM(amount_cents), 0) AS balance FROM ledger_entries
       WHERE user_id = ? AND kind IN (${kinds.map(() => '?').join(',')})`,

@@ -1,5 +1,6 @@
 import { signedCallbackAdapter } from './signed-callback.js';
 import { cpxPostbackAdapter } from './cpx-postback.js';
+import { bitlabsPostbackAdapter } from './bitlabs-postback.js';
 import { assertAdapter } from './contract.js';
 
 // The single list of reward sources the platform knows about. Everything here
@@ -9,6 +10,7 @@ export const ADAPTERS = [
   signedCallbackAdapter({ key: 'surveys', label: 'Paid Surveys', note: 'Survey walls that permit reward-based traffic only.', creditKind: 'survey_reward', secretName: 'PROVIDER_SURVEYS_SECRET' }),
   signedCallbackAdapter({ key: 'offers', label: 'Sponsored Offers', note: 'Offerwalls that permit incentivized completion.', creditKind: 'offer_reward', secretName: 'PROVIDER_OFFERS_SECRET' }),
   cpxPostbackAdapter,
+  bitlabsPostbackAdapter,
 ].map(assertAdapter);
 
 export function adapterFor(key) {

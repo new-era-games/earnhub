@@ -1,6 +1,16 @@
 // Central configuration. Everything security-relevant is explicit and defaults to the safe side.
 const bool = (v, dflt = false) => (v === undefined ? dflt : String(v).toLowerCase() === 'true');
 
+function parseParamMap(value) {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function loadConfig(overrides = {}) {
   const base = typeof process !== 'undefined' && process.env ? process.env : {};
   const env = { ...base, ...overrides };
@@ -41,6 +51,20 @@ export function loadConfig(overrides = {}) {
       hashMode: env.CPX_HASH_MODE || 'user_id', // 'trans_id' | 'user_id'
       enabled: (env.CPX_ENABLED || 'false').toLowerCase() === 'true',
       localCurrency: env.CPX_LOCAL_CURRENCY || 'USD',
+    },
+    bitlabs: {
+      // BitLabs stays off until the publisher app is approved and the owner
+      // turns it on: BITLABS_ENABLED must be true AND the App Secret must be
+      // present. Nothing in this repository can enable a provider by itself.
+      enabled: bool(env.BITLABS_ENABLED, false),
+      secret: env.BITLABS_SECRET || '',
+      // Parameter names are chosen in the BitLabs dashboard. These are the
+      // documented defaults; BITLABS_PARAM_MAP (JSON) overrides them.
+      params: parseParamMap(env.BITLABS_PARAM_MAP),
+      enforceIpAllowlist: bool(env.BITLABS_ENFORCE_IP_ALLOWLIST, false),
+      ipAllowlist: (env.BITLABS_IP_ALLOWLIST
+        || '20.76.54.40/29,18.199.243.90,18.157.62.114,18.193.24.206')
+        .split(',').map((s) => s.trim()).filter(Boolean),
     },
     email: {
       // 'none' until a real provider (API key + verified sender) is configured.

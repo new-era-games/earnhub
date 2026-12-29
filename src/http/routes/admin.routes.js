@@ -4,6 +4,7 @@ import { publicUser } from '../../services/auth.js';
 import { getWalletSummary, getStatement, getGlobalTotals } from '../../services/ledger.js';
 import { decideWithdrawal, recordPayout } from '../../services/withdrawals.js';
 import { platformPosition } from '../../services/balances.js';
+import { bitlabsReconciliation } from '../../services/bitlabs.js';
 import { postLedgerEntry } from '../../services/ledger.js';
 import { newId } from '../../core/ids.js';
 import {
@@ -155,6 +156,12 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/finance', async (request, { auth }) => {
     requireAdmin(auth);
     return json(await platformPosition(ctx.db));
+  });
+
+  // BitLabs reconciliation: revenue vs credited rewards, read-only.
+  router.get('/api/admin/providers/bitlabs/reconciliation', async (request, { auth }) => {
+    requireAdmin(auth);
+    return json(await bitlabsReconciliation(ctx.db, ctx.config));
   });
 
   router.get('/api/admin/audit-log', async (request, { auth }) => {
