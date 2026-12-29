@@ -3,6 +3,7 @@ import { json, readJson, clientIp } from '../responses.js';
 import { publicUser } from '../../services/auth.js';
 import { getWalletSummary, getStatement, getGlobalTotals } from '../../services/ledger.js';
 import { decideWithdrawal, recordPayout } from '../../services/withdrawals.js';
+import { platformPosition } from '../../services/balances.js';
 import { postLedgerEntry } from '../../services/ledger.js';
 import { newId } from '../../core/ids.js';
 import {
@@ -149,6 +150,11 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/withdrawals/payments', async (request, { auth }) => {
     requireAdmin(auth);
     return json({ payments: await listWithdrawalPayments(ctx.db) });
+  });
+
+  router.get('/api/admin/finance', async (request, { auth }) => {
+    requireAdmin(auth);
+    return json(await platformPosition(ctx.db));
   });
 
   router.get('/api/admin/audit-log', async (request, { auth }) => {

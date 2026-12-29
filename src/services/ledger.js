@@ -1,4 +1,5 @@
 import { errors } from '../core/errors.js';
+import { computeBalances } from './balances.js';
 import { newId } from '../core/ids.js';
 import { formatMoney } from '../core/money.js';
 import {
@@ -6,8 +7,10 @@ import {
   sumEarningsSince, ledgerTotals, nowIso,
 } from '../db/repo.js';
 
-export const CREDIT_KINDS = ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'];
-export const ALL_KINDS = [...CREDIT_KINDS, 'admin_adjustment', 'withdrawal_hold', 'withdrawal_reversal'];
+import { CREDIT_KINDS as CREDIT_KINDS_SHARED, ALL_KINDS as ALL_KINDS_SHARED, BUCKETS } from '../core/ledger-kinds.js';
+
+export const CREDIT_KINDS = CREDIT_KINDS_SHARED;
+export const ALL_KINDS = ALL_KINDS_SHARED;
 
 /**
  * The only way money enters or leaves the system.
@@ -51,12 +54,23 @@ export async function getBalance(db, userId) {
 }
 
 export async function getWalletSummary(db, userId, config) {
-  const balanceCents = await getBalanceCents(db, userId);
+  const balances = await computeBalances(db, userId);
+  const balanceCents = balances.availableCents;
   const startOfDay = new Date();
   startOfDay.setUTCHours(0, 0, 0, 0);
   const earnedTodayCents = await sumEarningsSince(db, userId, startOfDay.toISOString());
   return {
     currency: config.currency,
+    balances: {
+      pendingCents: balances.pendingCents,
+      availableCents: balances.availableCents,
+      reservedCents: balances.reservedCents,
+      paidCents: balances.paidCents,
+      pendingFormatted: formatMoney(balances.pendingCents, config.currency),
+      availableFormatted: formatMoney(balances.availableCents, config.currency),
+      reservedFormatted: formatMoney(balances.reservedCents, config.currency),
+      paidFormatted: formatMoney(balances.paidCents, config.currency),
+    },
     balanceCents,
     balanceFormatted: formatMoney(balanceCents, config.currency),
     earnedTodayCents,
