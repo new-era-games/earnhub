@@ -14,6 +14,10 @@ export const MIGRATIONS = [
   { version: 4, name: 'withdrawal_states_and_payment_records', up: migrateWithdrawalStates },
   { version: 5, name: 'four_balance_buckets_and_provider_revenue', up: migrateBalances },
   { version: 6, name: 'provider_reversal_kind_and_callback_replays', up: migrateProviderReversalKind },
+  // Version 7 adds the user-platform tables (notifications, support, settings).
+  // The embedded schema is idempotent DDL, so running it again only creates
+  // what is missing and never touches existing rows.
+  { version: 7, name: 'user_platform_tables', sql: SCHEMA_SQL },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid

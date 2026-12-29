@@ -300,6 +300,66 @@ export const DICT = {
   'admin.activity': { en: 'Activity & provider events', ar: 'النشاط وأحداث المزوّدين' },
   'admin.noActivity': { en: 'No activity recorded.', ar: 'مفيش نشاط متسجل.' },
 
+  /* -------------------- notifications / faq / support ------------------ */
+  'nav.notifications': { en: 'Notifications', ar: 'الإشعارات' },
+  'nav.faq': { en: 'FAQ', ar: 'أسئلة شائعة' },
+  'nav.support': { en: 'Support', ar: 'الدعم' },
+  'nav.settings': { en: 'Settings', ar: 'الإعدادات' },
+  'notif.title': { en: 'Notifications', ar: 'الإشعارات' },
+  'notif.empty': { en: 'Nothing yet. Rewards, withdrawal decisions and support replies show up here.', ar: 'مفيش حاجة لسه. المكافآت وقرارات السحب وردود الدعم بتظهر هنا.' },
+  'notif.markAll': { en: 'Mark all read', ar: 'علّم الكل كمقروء' },
+  'notif.unread': { en: '{n} new', ar: '{n} جديد' },
+  'notif.allRead': { en: 'All notifications marked read', ar: 'كل الإشعارات اتعلّمت كمقروءة' },
+
+  'faq.title': { en: 'Frequently asked questions', ar: 'أسئلة شائعة' },
+  'faq.subtitle': {
+    en: 'Answers describe what the platform actually does today. Nothing here promises an amount or a date.',
+    ar: 'الإجابات بتوصف اللى المنصة بتعمله فعلاً النهاردة. مفيش حاجة هنا بتوعد بمبلغ أو بتاريخ.',
+  },
+
+  'support.title': { en: 'Support', ar: 'الدعم' },
+  'support.subtitle': {
+    en: 'Open a ticket and keep the reference number. Every ticket has a thread you can follow.',
+    ar: 'افتح تذكرة واحتفظ بالرقم المرجعى. كل تذكرة فيها محادثة تقدر تتابعها.',
+  },
+  'support.new': { en: 'New ticket', ar: 'تذكرة جديدة' },
+  'support.subject': { en: 'Subject', ar: 'الموضوع' },
+  'support.category': { en: 'Category', ar: 'الفئة' },
+  'support.message': { en: 'What happened?', ar: 'إيه اللى حصل؟' },
+  'support.submit': { en: 'Send ticket', ar: 'ابعت التذكرة' },
+  'support.empty': { en: 'No tickets yet.', ar: 'مفيش تذاكر لسه.' },
+  'support.reference': { en: 'Reference {ref}', ar: 'المرجع {ref}' },
+  'support.reply': { en: 'Write a reply', ar: 'اكتب رد' },
+  'support.sendReply': { en: 'Send reply', ar: 'ابعت الرد' },
+  'support.created': { en: 'Ticket {ref} created', ar: 'التذكرة {ref} اتعملت' },
+  'support.sent': { en: 'Message sent', ar: 'الرسالة اتبعتت' },
+  'support.status.open': { en: 'open', ar: 'مفتوحة' },
+  'support.status.awaiting_user': { en: 'waiting for you', ar: 'مستنية ردك' },
+  'support.status.resolved': { en: 'resolved', ar: 'اتحلّت' },
+  'support.status.closed': { en: 'closed', ar: 'مقفولة' },
+  'support.cat.missing_reward': { en: 'Missing reward', ar: 'مكافأة ناقصة' },
+  'support.cat.rejected_survey': { en: 'Rejected survey', ar: 'استبيان مرفوض' },
+  'support.cat.account': { en: 'Account access', ar: 'حسابى' },
+  'support.cat.withdrawal': { en: 'Withdrawal', ar: 'سحب' },
+  'support.cat.privacy': { en: 'Privacy request', ar: 'طلب خصوصية' },
+  'support.cat.other': { en: 'Something else', ar: 'حاجة تانية' },
+
+  'settings.title': { en: 'Settings', ar: 'الإعدادات' },
+  'settings.language': { en: 'Interface language', ar: 'لغة الواجهة' },
+  'settings.emailNotifications': { en: 'Account emails', ar: 'إيميلات الحساب' },
+  'settings.emailHint': {
+    en: 'Security and reward notices about your own account.',
+    ar: 'تنبيهات الأمان والمكافآت الخاصة بحسابك.',
+  },
+  'settings.marketing': { en: 'Marketing messages', ar: 'رسائل تسويقية' },
+  'settings.marketingHint': {
+    en: 'Optional and separate from account emails. Off until you turn it on.',
+    ar: 'اختيارى ومنفصل عن إيميلات الحساب. مقفول لحد ما تفتحه.',
+  },
+  'settings.save': { en: 'Save settings', ar: 'احفظ الإعدادات' },
+  'settings.saved': { en: 'Settings saved', ar: 'الإعدادات اتحفظت' },
+  'profile.help': { en: 'Help & settings', ar: 'المساعدة والإعدادات' },
+
   /* ------------------------------ toasts ------------------------------ */
   'toast.previewReadOnly': {
     en: 'Preview mode is read-only. Start the API server to use this action.',

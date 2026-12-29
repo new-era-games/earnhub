@@ -8,6 +8,10 @@ import { providerStatus } from '../../services/providers.js';
 import { listOffers, listWithdrawalsForUser, listReferrals, listCompletions, updateUserProfile, getUserById } from '../../db/repo.js';
 import { hashPassword, verifyPassword, passwordProblems } from '../../core/password.js';
 import { revokeAllSessions } from '../../db/repo.js';
+import { listNotifications, unreadCount, markRead, markAllRead, notify } from '../../services/notifications.js';
+import { createTicket, listTickets, getTicket, addMessage } from '../../services/support.js';
+import { getSettings, updateSettings } from '../../services/settings.js';
+import { faqFor } from '../../content/faq.js';
 
 const requireUser = (auth) => {
   if (!auth) throw errors.unauthorized();
@@ -57,6 +61,15 @@ export function registerUserRoutes(router, ctx) {
     const body = await readJson(request);
     const idempotencyKey = request.headers.get('idempotency-key') || body.idempotencyKey;
     const result = await claimTask(ctx, user, params.id, idempotencyKey, clientIp(request));
+    if (!result.duplicate) {
+      await notify(ctx.db, {
+        userId: user.id,
+        kind: 'reward',
+        title: 'Reward posted to your ledger',
+        body: `+${(Number(result.completion.reward_cents) / 100).toFixed(2)} USD for "${result.task?.title ?? 'a task'}"`,
+        link: '#/wallet',
+      });
+    }
     return json({
       ok: true,
       duplicate: result.duplicate,
@@ -172,5 +185,82 @@ export function registerUserRoutes(router, ctx) {
   router.get('/api/me/completions', async (request, { auth }) => {
     const user = requireUser(auth);
     return json({ completions: await listCompletions(ctx.db, user.id) });
+  });
+
+  /* ------------------------- notifications ------------------------- */
+
+  router.get('/api/notifications', async (request, { auth }) => {
+    const user = requireUser(auth);
+    return json({
+      notifications: await listNotifications(ctx.db, user.id),
+      unread: await unreadCount(ctx.db, user.id),
+    });
+  });
+
+  router.get('/api/notifications/unread-count', async (request, { auth }) => {
+    const user = requireUser(auth);
+    return json({ unread: await unreadCount(ctx.db, user.id) });
+  });
+
+  router.post('/api/notifications/:id/read', async (request, { auth, params }) => {
+    const user = requireUser(auth);
+    const result = await markRead(ctx.db, user.id, params.id);
+    return json({ ...result, unread: await unreadCount(ctx.db, user.id) });
+  });
+
+  router.post('/api/notifications/read-all', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const result = await markAllRead(ctx.db, user.id);
+    return json({ ...result, unread: 0 });
+  });
+
+  /* ----------------------------- support --------------------------- */
+
+  router.get('/api/support/tickets', async (request, { auth }) => {
+    const user = requireUser(auth);
+    return json({ tickets: await listTickets(ctx.db, user.id) });
+  });
+
+  router.post('/api/support/tickets', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const body = await readJson(request);
+    const ticket = await createTicket(ctx.db, user, body);
+    return json({ ticket }, 201);
+  });
+
+  router.get('/api/support/tickets/:id', async (request, { auth, params }) => {
+    const user = requireUser(auth);
+    return json(await getTicket(ctx.db, user.id, params.id));
+  });
+
+  router.post('/api/support/tickets/:id/messages', async (request, { auth, params }) => {
+    const user = requireUser(auth);
+    await getTicket(ctx.db, user.id, params.id); // ownership check
+    const body = await readJson(request);
+    await addMessage(ctx.db, {
+      ticketId: params.id, authorRole: 'user', authorId: user.id, body: body.message,
+    });
+    return json(await getTicket(ctx.db, user.id, params.id));
+  });
+
+  /* ---------------------------- settings --------------------------- */
+
+  router.get('/api/settings', async (request, { auth }) => {
+    const user = requireUser(auth);
+    return json({ settings: await getSettings(ctx.db, user.id) });
+  });
+
+  router.patch('/api/settings', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const body = await readJson(request);
+    return json({ settings: await updateSettings(ctx.db, user.id, body) });
+  });
+
+  /* ------------------------------- faq ----------------------------- */
+
+  router.get('/api/faq', async (request) => {
+    const url = new URL(request.url);
+    const lang = url.searchParams.get('lang') || 'en';
+    return json({ language: lang === 'ar' ? 'ar' : 'en', entries: faqFor(lang) });
   });
 }

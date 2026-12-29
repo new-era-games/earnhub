@@ -245,3 +245,46 @@ CREATE TABLE IF NOT EXISTS password_resets (
   created_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
+
+-- User platform: notifications, support tickets, per-user settings.
+CREATE TABLE IF NOT EXISTS notifications (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  body       TEXT,
+  link       TEXT,
+  read_at    TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id          TEXT PRIMARY KEY,
+  reference   TEXT NOT NULL UNIQUE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category    TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','awaiting_user','resolved','closed')),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_support_tickets_user ON support_tickets(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id          TEXT PRIMARY KEY,
+  ticket_id   TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+  author_role TEXT NOT NULL CHECK (author_role IN ('user','admin','system')),
+  author_id   TEXT,
+  body        TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_support_messages_ticket ON support_messages(ticket_id, created_at);
+
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id             TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  language            TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','ar')),
+  email_notifications INTEGER NOT NULL DEFAULT 1,
+  marketing_consent   INTEGER NOT NULL DEFAULT 0,
+  updated_at          TEXT NOT NULL
+);

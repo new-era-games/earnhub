@@ -258,3 +258,24 @@ footer.foot { text-align: center; color: var(--muted); font-size: 12px; padding:
 @media (max-width: 340px) {
   .brand-text { display: none; }
 }
+
+/* Notifications, FAQ, support, settings */
+.bell { position: relative; padding: 7px 10px; min-height: 34px; }
+.bell-count {
+  position: absolute; top: -4px; inset-inline-end: -4px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 999px; background: var(--gold); color: #2a1c00;
+  font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
+}
+.card.unread { border-color: rgba(242, 181, 68, .45); background: linear-gradient(180deg, rgba(242,181,68,.08), rgba(14,22,54,.9)); }
+.faq summary { cursor: pointer; font-weight: 620; font-size: 15px; list-style: none; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: '+'; float: inline-end; color: var(--gold); font-weight: 700; }
+.faq[open] summary::after { content: '–'; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; border-top: 1px solid rgba(34,48,94,.6); cursor: pointer; }
+.check input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--purple); flex: none; }
+.field textarea {
+  background: rgba(5, 8, 26, .7); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px 14px; outline: none; width: 100%; resize: vertical;
+}
+.field textarea:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(124,92,255,.18); }
