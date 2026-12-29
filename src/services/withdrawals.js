@@ -1,6 +1,9 @@
 import { errors } from '../core/errors.js';
 import { newId } from '../core/ids.js';
-import { insertWithdrawal, getBalanceCents, getWithdrawal, setWithdrawalDecision, nowIso } from '../db/repo.js';
+import {
+  insertWithdrawal, getBalanceCents, getWithdrawal, setWithdrawalDecision, nowIso,
+  countOpenWithdrawals, insertWithdrawalPayment, getWithdrawalPayment, getWithdrawalPaymentByKey,
+} from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
 import { flagActivity } from './fraud.js';
 
@@ -30,6 +33,13 @@ export async function createWithdrawal(ctx, user, input) {
     throw errors.badRequest('Payout method and destination are required');
   }
 
+  // One open request at a time: a second request while one is waiting is a
+  // duplicate, not a new withdrawal.
+  if (await countOpenWithdrawals(db, user.id) > 0) {
+    throw errors.conflict('OPEN_WITHDRAWAL_EXISTS',
+      'You already have a withdrawal waiting. Wait for it to be decided before requesting another.');
+  }
+
   const balance = await getBalanceCents(db, user.id);
   if (amountCents > balance) {
     throw errors.conflict('INSUFFICIENT_FUNDS', 'Withdrawal is larger than the available balance', {
@@ -51,7 +61,7 @@ export async function createWithdrawal(ctx, user, input) {
   });
   await insertWithdrawal(db, {
     id, userId: user.id, amountCents, method, destination,
-    status: 'pending_review', holdEntryId: entry.id, createdAt,
+    status: 'requested', holdEntryId: entry.id, createdAt,
   });
   await flagActivity(db, {
     userId: user.id, kind: 'withdrawal_requested', severity: 'info',
@@ -69,14 +79,20 @@ export async function decideWithdrawal(ctx, admin, withdrawalId, decision, note)
   const { db } = ctx;
   const request = await getWithdrawal(db, withdrawalId);
   if (!request) throw errors.notFound('Withdrawal request not found');
-  if (request.status !== 'pending_review') {
+  // A request can be rejected while it is still waiting or after it was
+  // approved but before any payout was recorded. Once it is paid, or already
+  // rejected, the decision is final.
+  if (!['requested', 'approved'].includes(request.status)) {
     throw errors.conflict('ALREADY_DECIDED', 'This request has already been decided', { status: request.status });
+  }
+  if (decision === 'approve' && request.status !== 'requested') {
+    throw errors.conflict('ALREADY_DECIDED', 'This request has already been approved', { status: request.status });
   }
   if (!['approve', 'reject'].includes(decision)) throw errors.badRequest('decision must be approve or reject');
 
   if (decision === 'approve') {
     await setWithdrawalDecision(db, withdrawalId, {
-      status: 'approved_pending_payout',
+      status: 'approved',
       decisionBy: admin.id,
       decisionAt: nowIso(),
       note: note || 'Approved for manual payout (no payout provider connected)',
@@ -100,4 +116,71 @@ export async function decideWithdrawal(ctx, admin, withdrawalId, decision, note)
     });
   }
   return getWithdrawal(db, withdrawalId);
+}
+
+/**
+ * Record a payout that an admin performed manually outside the platform.
+ *
+ * This is bookkeeping, not payment: it never calls a provider, never moves a
+ * balance (the funds were already held when the request was created) and
+ * refuses to run unless withdrawals are enabled AND the request was approved.
+ * A second record for the same request is impossible (unique index), and a
+ * repeated call with the same idempotency key returns the original record.
+ */
+export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
+  const { db, config } = ctx;
+  if (!config.withdrawalsEnabled) {
+    throw errors.conflict('WITHDRAWALS_DISABLED',
+      'Withdrawals are disabled. No payout can be recorded and no money moved.');
+  }
+  const request = await getWithdrawal(db, withdrawalId);
+  if (!request) throw errors.notFound('Withdrawal request not found');
+
+  const idempotencyKey = String(input.idempotencyKey || '').trim();
+  if (!idempotencyKey) throw errors.badRequest('idempotencyKey is required');
+  const existing = await getWithdrawalPaymentByKey(db, idempotencyKey);
+  if (existing) return { payment: existing, duplicate: true, payoutExecuted: false };
+
+  if (request.status === 'paid') {
+    const already = await getWithdrawalPayment(db, withdrawalId);
+    return { payment: already, duplicate: true, payoutExecuted: false };
+  }
+  if (request.status !== 'approved') {
+    throw errors.conflict('NOT_APPROVED',
+      'Only an approved request can be marked paid', { status: request.status });
+  }
+
+  const providerRef = String(input.providerRef || '').trim();
+  if (providerRef.length < 3) {
+    throw errors.badRequest('A payment reference from the payout provider is required');
+  }
+  const paidAt = String(input.paidAt || nowIso());
+
+  const payment = {
+    id: newId('wdp'),
+    withdrawalId,
+    amountCents: Number(request.amount_cents),
+    method: request.method,
+    providerRef,
+    proofType: input.proofType ? String(input.proofType).slice(0, 40) : null,
+    proofRef: input.proofRef ? String(input.proofRef).slice(0, 500) : null,
+    note: input.note ? String(input.note).slice(0, 500) : null,
+    recordedBy: admin.id,
+    idempotencyKey,
+    paidAt,
+    createdAt: nowIso(),
+  };
+  await insertWithdrawalPayment(db, payment);
+  await setWithdrawalDecision(db, withdrawalId, {
+    status: 'paid',
+    decisionBy: admin.id,
+    decisionAt: payment.createdAt,
+    note: input.note || `Payout recorded manually, reference ${providerRef}`,
+  });
+  await flagActivity(db, {
+    userId: request.user_id, kind: 'withdrawal_paid', severity: 'info',
+    details: { withdrawalId, amountCents: payment.amountCents, providerRef },
+    ip: ctx.ip ?? null,
+  });
+  return { payment, duplicate: false, payoutExecuted: false };
 }

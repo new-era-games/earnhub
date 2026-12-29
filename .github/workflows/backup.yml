@@ -1,0 +1,36 @@
+name: Encrypted production backup
+
+on:
+  schedule:
+    - cron: '15 3 * * *'   # daily 03:15 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Export, encrypt and verify the production database
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.BACKUP_CLOUDFLARE_API_TOKEN }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_DIR: ${{ runner.temp }}/backups
+          BACKUP_RETENTION_DAYS: '14'
+          BACKUP_KEEP_MIN: '7'
+        run: node scripts/backup.mjs | tee backup-summary.json
+      - name: Upload the encrypted backup and its manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: earnhub-backup-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/backups/*.sql.enc
+            ${{ runner.temp }}/backups/*.sql.enc.json
+          retention-days: 14
+          if-no-files-found: error

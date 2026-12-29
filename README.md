@@ -12,7 +12,7 @@ a real provider credential is configured.
 - Live app + API (Worker serves both): `https://earnhub-api.printixsuport0.workers.dev/`
 - Pages deployment (same client, `/api/*` proxied to the Worker): `https://earnhub-f3q.pages.dev/`
 - Runtime: Cloudflare Worker + D1 in production; Node.js 22+ with `node:sqlite` locally
-- Tests: `npm test` → 140 tests
+- Tests: `npm test` → 162 tests
 
 ## Quick start
 
@@ -96,6 +96,40 @@ example Cloudflare Workers + D1) without changes to services or queries.
 | `MAX_LOGIN_ATTEMPTS`, `LOGIN_WINDOW_MINUTES` | `8`, `15` | Login rate limit |
 | `DUPLICATE_SIGNUP_THRESHOLD`, `DUPLICATE_SIGNUP_WINDOW_HOURS` | `3`, `24` | Multi-account detection |
 | `PROVIDER_ADS_SECRET`, `PROVIDER_SURVEYS_SECRET`, `PROVIDER_OFFERS_SECRET` | *(empty)* | Enable a provider callback |
+
+
+### Withdrawals (prepared, still disabled)
+
+The workflow exists end to end but cannot run: `WITHDRAWALS_ENABLED=false` makes every request and
+every payout record return `409 WITHDRAWALS_DISABLED`.
+
+| State | Meaning |
+| --- | --- |
+| `requested` | The user asked for a payout; the amount is held in the ledger as an append-only debit |
+| `approved` | An admin approved it; the money is still held, nothing has been paid |
+| `rejected` | An admin refused it; the hold is released with a reversal entry |
+| `paid` | A payout that happened outside the platform was recorded, with a payment reference |
+
+Rules enforced in code and tests: one open request per user (`OPEN_WITHDRAWAL_EXISTS`), a decision
+is final (`ALREADY_DECIDED`), a payout record needs an approved request (`NOT_APPROVED`) and a
+payment reference, one payment per request (unique index), and repeating a payout with the same
+`idempotencyKey` returns the original record instead of a second one. Recording a payout never moves
+a balance. Every admin action writes to `admin_audit_log`.
+
+### Provider adapters
+
+`src/providers/` holds one adapter per reward source behind a small contract
+(`src/providers/contract.js`): `isEnabled`, `verify`, `parse`, plus the ledger kind it may post.
+`src/providers/registry.js` is the only list; every adapter ships disabled and the contract test
+fails the build if an adapter reports itself enabled without configuration. Adding a provider means
+adding one file, not touching the ledger or the routes.
+
+### Backups
+
+`scripts/backup.mjs` exports D1, encrypts it with AES-256-GCM, writes a manifest and verifies the
+round trip before reporting success. `scripts/backup-restore.mjs` decrypts and verifies before a
+restore. `.github/workflows/backup.yml` runs it daily. See `docs/BACKUPS.md` and
+`docs/CUSTOM-DOMAIN-PLAN.md`.
 
 ## Deployment status
 

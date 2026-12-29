@@ -291,6 +291,43 @@ export async function listWithdrawals(db, { status = null, limit = 100 } = {}) {
   );
 }
 
+export async function countOpenWithdrawals(db, userId) {
+  const row = await db.get(
+    "SELECT COUNT(*) AS n FROM withdrawal_requests WHERE user_id = ? AND status IN ('requested','approved')",
+    [userId],
+  );
+  return Number(row?.n ?? 0);
+}
+
+export async function insertWithdrawalPayment(db, p) {
+  return db.run(
+    `INSERT INTO withdrawal_payments
+       (id, withdrawal_id, amount_cents, method, provider_ref, proof_type, proof_ref, note, recorded_by, idempotency_key, paid_at, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [p.id, p.withdrawalId, p.amountCents, p.method, p.providerRef, p.proofType ?? null, p.proofRef ?? null,
+      p.note ?? null, p.recordedBy, p.idempotencyKey, p.paidAt, p.createdAt],
+  );
+}
+
+export async function getWithdrawalPayment(db, withdrawalId) {
+  return db.get('SELECT * FROM withdrawal_payments WHERE withdrawal_id = ?', [withdrawalId]);
+}
+
+export async function getWithdrawalPaymentByKey(db, idempotencyKey) {
+  return db.get('SELECT * FROM withdrawal_payments WHERE idempotency_key = ?', [idempotencyKey]);
+}
+
+export async function listWithdrawalPayments(db, { limit = 100 } = {}) {
+  return db.all(
+    `SELECT p.*, w.user_id, u.email AS user_email
+       FROM withdrawal_payments p
+       JOIN withdrawal_requests w ON w.id = p.withdrawal_id
+       LEFT JOIN users u ON u.id = w.user_id
+      ORDER BY p.created_at DESC LIMIT ?`,
+    [limit],
+  );
+}
+
 export async function setWithdrawalDecision(db, id, { status, decisionBy, decisionAt, note }) {
   return db.run(
     'UPDATE withdrawal_requests SET status = ?, decision_by = ?, decision_at = ?, decision_note = ? WHERE id = ?',

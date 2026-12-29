@@ -73,3 +73,14 @@ the browser at all
 - **Password hashing**: PBKDF2-SHA256, 100,000 iterations. Cloudflare Workers rejects higher counts
   (`NotSupportedError: iteration counts above 100000 are not supported`), so the limit is a platform
   constraint, not a choice. Configurable with `PASSWORD_ITERATIONS`.
+
+## Backups
+
+Backups are encrypted at rest with AES-256-GCM (`src/backup/crypto.js`): a `EHENC1` header, a random
+12-byte IV per file and a 16-byte auth tag, so a tampered or truncated file fails to decrypt instead
+of restoring silently. The key is 32 random bytes kept in the vault and in the GitHub secret store,
+never in the repository; the manifest stores only a 12-character fingerprint of it. A manifest also
+records the plaintext and ciphertext SHA-256, the table list and row counts, so a restore can prove
+what it is about to load. Dumps contain password hashes and live session rows and are treated as
+secrets: they live outside the repository and are never uploaded anywhere except as an encrypted
+artifact.

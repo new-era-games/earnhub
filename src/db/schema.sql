@@ -137,8 +137,8 @@ CREATE TABLE IF NOT EXISTS withdrawal_requests (
   amount_cents  INTEGER NOT NULL CHECK (amount_cents > 0),
   method        TEXT NOT NULL,
   destination   TEXT NOT NULL,
-  status        TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN (
-                  'pending_review','approved_pending_payout','rejected','cancelled')),
+  status        TEXT NOT NULL DEFAULT 'requested' CHECK (status IN (
+                  'requested','approved','rejected','paid','cancelled')),
   hold_entry_id TEXT,
   decision_by   TEXT,
   decision_at   TEXT,
@@ -147,6 +147,24 @@ CREATE TABLE IF NOT EXISTS withdrawal_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_withdrawals_user ON withdrawal_requests(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_withdrawals_status ON withdrawal_requests(status);
+-- Proof of a manual payout. A row here is a record of money that moved outside
+-- the platform; it never triggers a payment and never moves a balance.
+CREATE TABLE IF NOT EXISTS withdrawal_payments (
+  id              TEXT PRIMARY KEY,
+  withdrawal_id   TEXT NOT NULL REFERENCES withdrawal_requests(id) ON DELETE CASCADE,
+  amount_cents    INTEGER NOT NULL CHECK (amount_cents > 0),
+  method          TEXT NOT NULL,
+  provider_ref    TEXT NOT NULL,
+  proof_type      TEXT,
+  proof_ref       TEXT,
+  note            TEXT,
+  recorded_by     TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  paid_at         TEXT NOT NULL,
+  created_at      TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_withdrawal_payments_one_per_request
+  ON withdrawal_payments(withdrawal_id);
 
 CREATE TABLE IF NOT EXISTS admin_audit_log (
   id            TEXT PRIMARY KEY,
