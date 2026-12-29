@@ -12,6 +12,7 @@ export const MIGRATIONS = [
   // DDL converges every existing database to the current shape.
   { version: 3, name: 'converge_schema', sql: SCHEMA_SQL },
   { version: 4, name: 'withdrawal_states_and_payment_records', up: migrateWithdrawalStates },
+  { version: 5, name: 'four_balance_buckets_and_provider_revenue', up: migrateBalances },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid
@@ -63,6 +64,58 @@ async function migrateWithdrawalStates(db) {
   )`);
   await db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_withdrawal_payments_one_per_request
     ON withdrawal_payments(withdrawal_id)`);
+}
+
+// Version 5 widens the ledger kind set (pending / reserved / paid buckets) and
+// adds provider_revenue. SQLite cannot change a CHECK constraint in place, so
+// the table is rebuilt and every existing entry is carried over untouched.
+async function migrateBalances(db) {
+  const row = await db.get("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ledger_entries'");
+  if (row && !String(row.sql).includes("'reward_pending'")) {
+    await db.exec(`CREATE TABLE ledger_entries_v5 (
+      id              TEXT PRIMARY KEY,
+      user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind            TEXT NOT NULL CHECK (kind IN (
+                        'task_reward','offer_reward','survey_reward','ad_reward',
+                        'referral_reward','admin_adjustment','withdrawal_hold','withdrawal_reversal',
+                        'reward_pending','reward_release','reward_released',
+                        'withdrawal_reserved','withdrawal_reserved_release',
+                        'payout_paid','payout_settled')),
+      amount_cents    INTEGER NOT NULL CHECK (amount_cents <> 0),
+      currency        TEXT NOT NULL DEFAULT 'USD',
+      ref_type        TEXT,
+      ref_id          TEXT,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      memo            TEXT,
+      created_by      TEXT NOT NULL DEFAULT 'system',
+      created_at      TEXT NOT NULL
+    )`);
+    await db.exec(`INSERT INTO ledger_entries_v5
+      (id, user_id, kind, amount_cents, currency, ref_type, ref_id, idempotency_key, memo, created_by, created_at)
+      SELECT id, user_id, kind, amount_cents, currency, ref_type, ref_id, idempotency_key, memo, created_by, created_at
+      FROM ledger_entries`);
+    await db.exec('DROP TABLE ledger_entries');
+    await db.exec('ALTER TABLE ledger_entries_v5 RENAME TO ledger_entries');
+    await db.exec('CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger_entries(user_id, created_at DESC)');
+    await db.exec('CREATE INDEX IF NOT EXISTS idx_ledger_kind ON ledger_entries(kind)');
+    await db.exec(`CREATE TRIGGER IF NOT EXISTS ledger_entries_no_update BEFORE UPDATE ON ledger_entries
+      BEGIN SELECT RAISE(ABORT, 'ledger_entries is append-only: updates are not allowed'); END`);
+    await db.exec(`CREATE TRIGGER IF NOT EXISTS ledger_entries_no_delete BEFORE DELETE ON ledger_entries
+      BEGIN SELECT RAISE(ABORT, 'ledger_entries is append-only: deletes are not allowed'); END`);
+    await db.exec(`CREATE TRIGGER IF NOT EXISTS ledger_entries_no_overdraft BEFORE INSERT ON ledger_entries
+      WHEN NEW.amount_cents < 0
+      BEGIN
+        SELECT RAISE(ABORT, 'insufficient_funds')
+        WHERE (SELECT COALESCE(SUM(amount_cents), 0) FROM ledger_entries WHERE user_id = NEW.user_id)
+              + NEW.amount_cents < 0;
+      END`);
+  }
+  await db.exec(`CREATE TABLE IF NOT EXISTS provider_revenue (
+    id TEXT PRIMARY KEY, provider TEXT NOT NULL, event_id TEXT NOT NULL,
+    gross_cents INTEGER NOT NULL CHECK (gross_cents >= 0), currency TEXT NOT NULL DEFAULT 'USD',
+    status TEXT NOT NULL CHECK (status IN ('pending','confirmed','reversed')),
+    fee_cents INTEGER NOT NULL DEFAULT 0, note TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (provider, event_id))`);
 }
 
 export async function migrate(db, log = () => {}) {

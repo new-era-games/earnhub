@@ -406,6 +406,13 @@ function kindLabel(kind) {
     admin_adjustment: 'Admin adjustment',
     withdrawal_hold: 'Withdrawal hold',
     withdrawal_reversal: 'Withdrawal released',
+    withdrawal_reserved: 'Moved to reserved',
+    withdrawal_reserved_release: 'Reserved released',
+    payout_paid: 'Payout taken from reserved',
+    payout_settled: 'Payout settled',
+    reward_pending: 'Reward pending verification',
+    reward_release: 'Pending reward released',
+    reward_released: 'Reward available',
   })[kind] || kind;
 }
 
@@ -462,14 +469,21 @@ async function renderOffers() {
 async function renderWallet() {
   const data = await api('/api/wallet');
   const w = data.wallet;
+  const b = w.balances || { availableCents: w.balanceCents, pendingCents: 0, reservedCents: 0, paidCents: 0 };
   view.innerHTML = `
     <div class="card gold">
-      <div class="balance"><span class="label">Ledger balance</span>
-        <span class="amount">${money(w.balanceCents)}<small>${esc(w.currency)}</small></span></div>
-      <p class="tiny muted mt-sm">Balance = the sum of every ledger entry for this account. No stored
-        balance column can drift from the transaction history.</p>
+      <div class="balance"><span class="label">Available to withdraw</span>
+        <span class="amount">${money(b.availableCents)}<small>${esc(w.currency)}</small></span></div>
+      <p class="tiny muted mt-sm">Every balance here is the sum of ledger entries. There is no stored
+        balance column that can drift from the transaction history.</p>
     </div>
     <div class="grid two mt">
+      <div class="card"><div class="stat"><span class="k">Pending</span><span class="v">${money(b.pendingCents)}</span></div>
+        <div class="tiny muted mt-sm">Rewards waiting for provider confirmation</div></div>
+      <div class="card"><div class="stat"><span class="k">Reserved</span><span class="v">${money(b.reservedCents)}</span></div>
+        <div class="tiny muted mt-sm">Held for a withdrawal that is being reviewed</div></div>
+      <div class="card"><div class="stat"><span class="k">Paid out</span><span class="v">${money(b.paidCents)}</span></div>
+        <div class="tiny muted mt-sm">Recorded payouts, with their payment reference</div></div>
       <div class="card"><div class="stat"><span class="k">Earned today</span><span class="v">${money(w.earnedTodayCents)}</span></div>
         <div class="tiny muted mt-sm">Daily cap ${money(w.dailyCapCents)}</div></div>
       <div class="card">

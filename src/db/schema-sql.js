@@ -98,7 +98,10 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
   user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind            TEXT NOT NULL CHECK (kind IN (
                     'task_reward','offer_reward','survey_reward','ad_reward',
-                    'referral_reward','admin_adjustment','withdrawal_hold','withdrawal_reversal')),
+                    'referral_reward','admin_adjustment','withdrawal_hold','withdrawal_reversal',
+                    'reward_pending','reward_release','reward_released',
+                    'withdrawal_reserved','withdrawal_reserved_release',
+                    'payout_paid','payout_settled')),
   amount_cents    INTEGER NOT NULL CHECK (amount_cents <> 0),
   currency        TEXT NOT NULL DEFAULT 'USD',
   ref_type        TEXT,
@@ -132,6 +135,22 @@ BEGIN
   WHERE (SELECT COALESCE(SUM(amount_cents), 0) FROM ledger_entries WHERE user_id = NEW.user_id)
         + NEW.amount_cents < 0;
 END;
+
+-- Provider revenue as the provider reports it. Nothing is inferred: a row is
+-- either a confirmed postback amount or a pending one awaiting reconciliation.
+CREATE TABLE IF NOT EXISTS provider_revenue (
+  id            TEXT PRIMARY KEY,
+  provider      TEXT NOT NULL,
+  event_id      TEXT NOT NULL,
+  gross_cents   INTEGER NOT NULL CHECK (gross_cents >= 0),
+  currency      TEXT NOT NULL DEFAULT 'USD',
+  status        TEXT NOT NULL CHECK (status IN ('pending','confirmed','reversed')),
+  fee_cents     INTEGER NOT NULL DEFAULT 0,
+  note          TEXT,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  UNIQUE (provider, event_id)
+);
 
 CREATE TABLE IF NOT EXISTS withdrawal_requests (
   id            TEXT PRIMARY KEY,

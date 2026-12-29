@@ -59,6 +59,17 @@ export async function createWithdrawal(ctx, user, input) {
     idempotencyKey: `withdrawal:${id}`,
     memo: 'Withdrawal request hold',
   });
+  // Move the held amount into the reserved bucket: the money is still the
+  // user's, it is just no longer spendable while the request is open.
+  await postLedgerEntry(db, {
+    userId: user.id,
+    kind: 'withdrawal_reserved',
+    amountCents: amountCents,
+    refType: 'withdrawal',
+    refId: id,
+    idempotencyKey: `withdrawal-reserve:${id}`,
+    memo: 'Moved to reserved',
+  });
   await insertWithdrawal(db, {
     id, userId: user.id, amountCents, method, destination,
     status: 'requested', holdEntryId: entry.id, createdAt,
@@ -106,6 +117,16 @@ export async function decideWithdrawal(ctx, admin, withdrawalId, decision, note)
       refId: withdrawalId,
       idempotencyKey: `withdrawal-reversal:${withdrawalId}`,
       memo: 'Withdrawal rejected: hold released',
+      createdBy: admin.id,
+    });
+    await postLedgerEntry(db, {
+      userId: request.user_id,
+      kind: 'withdrawal_reserved_release',
+      amountCents: -Number(request.amount_cents),
+      refType: 'withdrawal',
+      refId: withdrawalId,
+      idempotencyKey: `withdrawal-reserved-release:${withdrawalId}`,
+      memo: 'Reserved funds released',
       createdBy: admin.id,
     });
     await setWithdrawalDecision(db, withdrawalId, {
@@ -171,6 +192,28 @@ export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
     createdAt: nowIso(),
   };
   await insertWithdrawalPayment(db, payment);
+  // Reserved -> paid. Recording a payout moves money between buckets only; the
+  // total position of the user does not change.
+  await postLedgerEntry(db, {
+    userId: request.user_id,
+    kind: 'payout_paid',
+    amountCents: -payment.amountCents,
+    refType: 'withdrawal',
+    refId: withdrawalId,
+    idempotencyKey: `payout-paid:${idempotencyKey}`,
+    memo: `Payout recorded, reference ${providerRef}`,
+    createdBy: admin.id,
+  });
+  await postLedgerEntry(db, {
+    userId: request.user_id,
+    kind: 'payout_settled',
+    amountCents: payment.amountCents,
+    refType: 'withdrawal',
+    refId: withdrawalId,
+    idempotencyKey: `payout-settled:${idempotencyKey}`,
+    memo: 'Payout settled',
+    createdBy: admin.id,
+  });
   await setWithdrawalDecision(db, withdrawalId, {
     status: 'paid',
     decisionBy: admin.id,

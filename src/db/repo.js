@@ -225,9 +225,14 @@ export async function getLedgerEntryById(db, id) {
 }
 
 export async function getBalanceCents(db, userId) {
+  // Available money only: pending rewards, reserved withdrawal funds and paid
+  // amounts live in their own buckets and are never spendable.
+  const kinds = ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward',
+    'admin_adjustment', 'reward_released', 'withdrawal_reversal', 'withdrawal_hold'];
   const row = await db.get(
-    'SELECT COALESCE(SUM(amount_cents), 0) AS balance FROM ledger_entries WHERE user_id = ?',
-    [userId],
+    `SELECT COALESCE(SUM(amount_cents), 0) AS balance FROM ledger_entries
+      WHERE user_id = ? AND kind IN (${kinds.map(() => '?').join(',')})`,
+    [userId, ...kinds],
   );
   return Number(row.balance);
 }
