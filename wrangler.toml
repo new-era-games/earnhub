@@ -1,11 +1,11 @@
-name = "earnhub-api"
+name = "earnhub-staging-api"
 main = "src/worker.js"
 compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [vars]
-CLIENT_ORIGIN = "https://new-era-games.github.io,https://earnhub-f3q.pages.dev"
+CLIENT_ORIGIN = "https://earnhub-staging.pages.dev,https://earnhub-staging-api.printixsuport0.workers.dev"
 NODE_ENV = "production"
 WITHDRAWALS_ENABLED = "false"
 # Reward providers stay off until the owner approves activation. These are the
@@ -14,8 +14,10 @@ BITLABS_ENABLED = "false"
 CPX_ENABLED = "false"
 COOKIE_SAMESITE = "Lax"
 
-# Created by: wrangler d1 create earnhub
+# Staging database, created 2026-12-29. The production database
+# (earnhub / b712c14f-fb80-4428-8a09-19c9f149e9ce) is NOT bound here: this
+# Worker and everything it migrates live on staging only.
 [[d1_databases]]
 binding = "DB"
-database_name = "earnhub"
-database_id = "b712c14f-fb80-4428-8a09-19c9f149e9ce"
+database_name = "earnhub-staging"
+database_id = "237a9e63-7a93-441c-8d59-d822612c936c"

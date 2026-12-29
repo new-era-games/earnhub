@@ -41,7 +41,7 @@ export const DICT = {
   'landing.badge': { en: 'Phase 3 · financial foundation', ar: 'المرحلة 3 · الأساس المالى' },
   'landing.h1a': { en: 'Earn honestly.', ar: 'اكسب بجد.' },
   'landing.h1b': { en: 'Every cent ', ar: 'كل قرش ' },
-  'landing.h1span': { en: 'ledger-verified.', ar: 'متسجل فى الـledger.' },
+  'landing.h1span': { en: 'ledger-verified.', ar: 'متسجل فى الـledger' },
   'landing.lede': {
     en: 'EarnHub pays for rewarded ads, paid surveys, micro-tasks, sponsored offers and referrals. Every balance is computed on the server from an append-only transaction ledger — never from what the browser claims.',
     ar: 'EarnHub بيدفع مقابل إعلانات مكافأة، استبيانات مدفوعة، مهام صغيرة، عروض مموّلة، ودعوات. كل رصيد بيتحسب على السيرفر من ledger للمعاملات مش بيتمسح ولا يتعدّل — مش من كلام المتصفح.',
