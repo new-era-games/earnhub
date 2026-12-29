@@ -7,7 +7,7 @@ export const POLICY_DOCS = [
   {
     key: 'terms',
     version: 1,
-    effectiveAt: '2026-12-30T00:00:00Z',
+    effectiveAt: '2026-12-30',
     en: {
       title: 'Terms of Service',
       summary: 'Who can use EarnHub, what the account rules are, and how earning, rewards and withdrawals work.',
@@ -204,7 +204,7 @@ export const POLICY_DOCS = [
   {
     key: 'privacy',
     version: 1,
-    effectiveAt: '2026-12-30T00:00:00Z',
+    effectiveAt: '2026-12-30',
     en: {
       title: 'Privacy Policy',
       summary: 'What data EarnHub collects, why, who it is shared with, how long it is kept, and how to exercise your rights.',
@@ -293,7 +293,7 @@ export const POLICY_DOCS = [
   {
     key: 'anti_fraud',
     version: 1,
-    effectiveAt: '2026-12-30T00:00:00Z',
+    effectiveAt: '2026-12-30',
     en: {
       title: 'Anti-Fraud Policy',
       summary: 'What counts as abuse, how it is investigated, what happens when it is confirmed, and how to appeal.',
@@ -358,7 +358,7 @@ export const POLICY_DOCS = [
   {
     key: 'rewards',
     version: 1,
-    effectiveAt: '2026-12-30T00:00:00Z',
+    effectiveAt: '2026-12-30',
     en: {
       title: 'Rewards Policy',
       summary: 'How rewards are earned, verified, held, approved, reversed, and what the platform will not promise.',
@@ -431,7 +431,7 @@ export const POLICY_DOCS = [
   {
     key: 'referral',
     version: 1,
-    effectiveAt: '2026-12-30T00:00:00Z',
+    effectiveAt: '2026-12-30',
     en: {
       title: 'Referral Policy',
       summary: 'What makes a referral valid, when the bonus posts, and what disqualifies one.',
@@ -464,7 +464,7 @@ export const POLICY_DOCS = [
   {
     key: 'support_appeals',
     version: 1,
-    effectiveAt: '2026-12-30T00:00:00Z',
+    effectiveAt: '2026-12-30',
     en: {
       title: 'Support and Appeals Policy',
       summary: 'How to raise a problem, what to include, and how a decision is reviewed.',
