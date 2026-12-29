@@ -293,6 +293,31 @@ export async function listLedgerEntries(db, userId, { limit = 50, offset = 0 } =
   );
 }
 
+export async function listAllLedgerEntries(db, { limit = 100, kind = null } = {}) {
+  const rows = kind
+    ? await db.all(
+      `SELECT e.id, e.user_id, u.email, e.kind, e.amount_cents, e.ref_type, e.ref_id, e.memo, e.created_by, e.created_at
+         FROM ledger_entries e LEFT JOIN users u ON u.id = e.user_id
+        WHERE e.kind = ? ORDER BY e.created_at DESC, e.id DESC LIMIT ?`, [kind, limit])
+    : await db.all(
+      `SELECT e.id, e.user_id, u.email, e.kind, e.amount_cents, e.ref_type, e.ref_id, e.memo, e.created_by, e.created_at
+         FROM ledger_entries e LEFT JOIN users u ON u.id = e.user_id
+        ORDER BY e.created_at DESC, e.id DESC LIMIT ?`, [limit]);
+  return rows;
+}
+
+export async function listActivityFiltered(db, { limit = 100, severity = null, kind = null } = {}) {
+  const where = [];
+  const params = [];
+  if (severity) { where.push('severity = ?'); params.push(severity); }
+  if (kind) { where.push('kind = ?'); params.push(kind); }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  return db.all(
+    `SELECT * FROM activity_log ${clause} ORDER BY created_at DESC LIMIT ?`,
+    [...params, limit],
+  );
+}
+
 export async function sumEarningsSince(db, userId, sinceIso) {
   const row = await db.get(
     `SELECT COALESCE(SUM(amount_cents), 0) AS total FROM ledger_entries
