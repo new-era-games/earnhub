@@ -56,9 +56,14 @@
 - **Sessions**: HttpOnly `eh_session` cookie plus a double-submit `eh_csrf` cookie; cookie-authenticated
   mutations require a matching `x-csrf-token` header (403 otherwise). Sign-in and signed webhook routes are
   exempt so a stale cookie can never block a fresh sign-in. Bearer tokens still work for API clients.
-- **Public-suffix hosts**: browsers refuse cookies on `*.workers.dev` and `*.pages.dev`, so the web client
-  detects whether the CSRF cookie was stored and otherwise falls back to bearer tokens. Cookie sessions
-  need a custom domain to be fully effective.
+- **Where cookies are used**: on the API origin itself (first-party) the client uses the HttpOnly session
+  cookie plus the CSRF header; verified on the deployed Worker (login, reload, still signed in, localStorage
+  empty). On the separate Pages origin the API call is cross-site, so the client keeps using a bearer token
+  there: third-party cookies still work in current Chrome but are being phased out, and depending on them
+  would break the Pages deployment in browsers that block them. `*.workers.dev` and `*.pages.dev` are on the
+  public suffix list, which matters for cookie *scope* (a cookie can never be set for the shared suffix
+  itself), not for whether a cookie can be set on the specific host — measured: a cookie set on
+  `earnhub-api.printixsuport0.workers.dev` is stored and sent normally.
 - **Email verification and password recovery**: tables and endpoints exist; without a configured provider
   every send returns `503 EMAIL_NOT_CONFIGURED` and no token row is created. No delivery is simulated.
 - **CPX Research**: disabled by default (`CPX_ENABLED=false`) until the postback signature template is
