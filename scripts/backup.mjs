@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Encrypted production backup into private storage.
 //
-//   BACKUP_STORAGE=github-private-repo BACKUP_REPO=owner/private-repo \
-//   BACKUP_GITHUB_TOKEN=... CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
+//   BACKUP_REPO=owner/private-repo BACKUP_GITHUB_TOKEN=... \
+//   BACKUP_CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
 //   BACKUP_ENCRYPTION_KEY=... node scripts/backup.mjs
+// (the five names in src/backup/config.js are the whole contract)
 //
 // Order of operations matters:
 //   1. export, encrypt, build the manifest;
@@ -19,17 +20,14 @@ import { keyFromEnv, encryptBuffer, decryptBuffer, sha256 } from '../src/backup/
 import { buildManifest, checkManifest, summariseDump } from '../src/backup/manifest.js';
 import { planRetention, pairBackups } from '../src/backup/retention.js';
 import { getStorage } from '../src/backup/storage/index.js';
+import { loadBackupConfig } from '../src/backup/config.js';
 
-const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID;
-const TOKEN = process.env.CLOUDFLARE_API_TOKEN;
-const DB_ID = process.env.BACKUP_D1_ID || 'b712c14f-fb80-4428-8a09-19c9f149e9ce';
-const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS || 14);
-const KEEP_MIN = Number(process.env.BACKUP_KEEP_MIN || 7);
 const SOURCE_FILE = process.env.BACKUP_SOURCE_FILE || '';
+let CONFIG;
 
 async function exportD1() {
   if (SOURCE_FILE) return { sql: readFileSync(SOURCE_FILE, 'utf8'), source: `file:${SOURCE_FILE}` };
-  if (!ACCOUNT || !TOKEN) throw new Error('CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required');
+  const { accountId: ACCOUNT, apiToken: TOKEN, databaseId: DB_ID } = CONFIG;
   const res = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/d1/database/${DB_ID}/export`,
     { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ output_format: 'polling' }) },
@@ -44,8 +42,9 @@ async function exportD1() {
 }
 
 async function main() {
-  const key = keyFromEnv(process.env.BACKUP_ENCRYPTION_KEY);
-  const storage = getStorage(process.env);
+  CONFIG = loadBackupConfig(process.env);
+  const key = keyFromEnv(CONFIG.encryptionKey);
+  const storage = getStorage({ ...process.env, BACKUP_GITHUB_TOKEN: CONFIG.storageToken, BACKUP_REPO: CONFIG.repo });
   const workDir = mkdtempSync(join(tmpdir(), 'earnhub-backup-'));
   const cleanup = () => rmSync(workDir, { recursive: true, force: true });
 
@@ -80,7 +79,7 @@ async function main() {
     // Retention runs only after a verified store, and never removes the newest.
     const stored = await storage.list();
     const backups = pairBackups(stored);
-    const { keep, remove } = planRetention(backups, { retentionDays: RETENTION_DAYS, keepMin: KEEP_MIN });
+    const { keep, remove } = planRetention(backups, { retentionDays: CONFIG.retentionDays, keepMin: CONFIG.keepMin });
     const removed = [];
     for (const item of remove) {
       if (item.key === keyName) continue; // never the one we just wrote
@@ -102,8 +101,8 @@ async function main() {
       verifiedFromStorage: true,
       retainedBackups: keep.length,
       removed,
-      retentionDays: RETENTION_DAYS,
-      keepMin: KEEP_MIN,
+      retentionDays: CONFIG.retentionDays,
+      keepMin: CONFIG.keepMin,
     }, null, 2));
   } finally {
     cleanup();
