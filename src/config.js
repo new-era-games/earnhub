@@ -20,7 +20,7 @@ export function loadConfig(overrides = {}) {
       .filter(Boolean),
     cookieName: 'eh_session',
     cookieSecure: bool(env.COOKIE_SECURE, true),
-    cookieSameSite: env.COOKIE_SAMESITE || 'None',
+    cookieSameSite: env.COOKIE_SAMESITE || 'Lax',
     sessionTtlHours: Number(env.SESSION_TTL_HOURS || 24 * 7),
     passwordCost: Number(env.PASSWORD_ITERATIONS || env.PASSWORD_SCRYPT_COST || 100000),
     bootstrapSecret: env.BOOTSTRAP_SECRET || '',

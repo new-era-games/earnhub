@@ -7,6 +7,10 @@ import { SCHEMA_SQL } from './schema-sql.js';
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
+  // Version 2 shipped as a no-op, so databases created before the email tables
+  // were added to SCHEMA_SQL never got them. Re-running the full idempotent
+  // DDL converges every existing database to the current shape.
+  { version: 3, name: 'converge_schema', sql: SCHEMA_SQL },
 ];
 
 export async function migrate(db, log = () => {}) {

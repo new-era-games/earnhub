@@ -6,6 +6,7 @@ import { migrate } from './db/migrate.js';
 import { seed } from './seed.js';
 import { createApp } from './http/app.js';
 import { CLIENT_HTML } from './client-html.js';
+import { CONTENT_SECURITY_POLICY } from './csp.js';
 
 let ready = null;
 
@@ -15,7 +16,7 @@ function configFromEnv(env) {
     CLIENT_ORIGIN: env.CLIENT_ORIGIN || 'https://new-era-games.github.io',
     BOOTSTRAP_SECRET: env.BOOTSTRAP_SECRET || '',
     COOKIE_SECURE: 'true',
-    COOKIE_SAMESITE: 'None',
+    COOKIE_SAMESITE: env.COOKIE_SAMESITE || 'Lax',
     WITHDRAWALS_ENABLED: env.WITHDRAWALS_ENABLED || 'false',
     PROVIDER_ADS_SECRET: env.PROVIDER_ADS_SECRET || '',
     PROVIDER_SURVEYS_SECRET: env.PROVIDER_SURVEYS_SECRET || '',
@@ -54,6 +55,9 @@ export default {
           'cache-control': 'no-store',
           'x-content-type-options': 'nosniff',
           'referrer-policy': 'no-referrer',
+          'x-frame-options': 'DENY',
+          'permissions-policy': 'geolocation=(), microphone=(), camera=()',
+          'content-security-policy': CONTENT_SECURITY_POLICY,
         },
       });
     }

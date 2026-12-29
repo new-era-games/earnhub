@@ -58,7 +58,9 @@
   exempt so a stale cookie can never block a fresh sign-in. Bearer tokens still work for API clients.
 - **Where cookies are used**: on the API origin itself (first-party) the client uses the HttpOnly session
   cookie plus the CSRF header; verified on the deployed Worker (login, reload, still signed in, localStorage
-  empty). On the separate Pages origin the API call is cross-site, so the client keeps using a bearer token
+  empty). On the separate Pages origin the `/api/*` path is proxied to the Worker by `functions/api/[[path]].js`,
+so the call is same-origin there too and the client uses the same cookies. There is no token path in
+the browser at all
   there: third-party cookies still work in current Chrome but are being phased out, and depending on them
   would break the Pages deployment in browsers that block them. `*.workers.dev` and `*.pages.dev` are on the
   public suffix list, which matters for cookie *scope* (a cookie can never be set for the shared suffix

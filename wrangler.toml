@@ -8,6 +8,7 @@ workers_dev = true
 CLIENT_ORIGIN = "https://new-era-games.github.io,https://earnhub-f3q.pages.dev"
 NODE_ENV = "production"
 WITHDRAWALS_ENABLED = "false"
+COOKIE_SAMESITE = "Lax"
 
 # Created by: wrangler d1 create earnhub
 [[d1_databases]]

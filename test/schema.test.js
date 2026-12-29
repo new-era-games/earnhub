@@ -14,9 +14,9 @@ describe('schema and migrations', () => {
     const again = await migrate(db);
     assert.equal(again.length, 0);
     const rows = await db.all('SELECT * FROM schema_migrations');
-    assert.equal(rows.length, 2);
+    assert.equal(rows.length, 3);
     const versions = rows.map((r) => Number(r.version)).sort();
-    assert.deepEqual(versions, [1, 2]);
+    assert.deepEqual(versions, [1, 2, 3]);
   });
 
   it('has every required table', async () => {
@@ -26,6 +26,23 @@ describe('schema and migrations', () => {
       'email_verifications', 'password_resets']) {
       assert.ok(names.includes(table), `missing table ${table}`);
     }
+  });
+
+  it('converges a database that was migrated before the email tables existed', async () => {
+    const old = new SqliteDriver(':memory:');
+    await migrate(old);
+    // Simulate production: the email tables were never created and version 3
+    // has not run yet.
+    await old.exec('DROP TABLE email_verifications');
+    await old.exec('DROP TABLE password_resets');
+    await old.run('DELETE FROM schema_migrations WHERE version = 3');
+    const before = (await old.all("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
+    assert.equal(before.includes('email_verifications'), false);
+    const ran = await migrate(old);
+    assert.deepEqual(ran, [3]);
+    const after = (await old.all("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
+    assert.ok(after.includes('email_verifications'));
+    assert.ok(after.includes('password_resets'));
   });
 
   it('enforces unique emails', async () => {

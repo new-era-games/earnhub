@@ -7,10 +7,11 @@
 const CFG = window.EARNHUB_CONFIG || { apiBase: '', preview: false };
 
 const SAME_ORIGIN = !CFG.apiBase || CFG.apiBase === location.origin;
-// Cookies only work on a first-party host: *.workers.dev and *.pages.dev are on
-// the public suffix list, so browsers refuse cookies there. The client keeps
-// cookies when the browser actually stores them and falls back to bearer tokens.
-let cookieMode = false;
+// Auth is cookie-only, same origin, always. The browser holds an HttpOnly
+// session cookie plus a readable CSRF cookie. No credential is kept in
+// JavaScript, and there is no second auth path to fall back to. Every page
+// talks to its own origin: the Worker serves the app, and the Pages deployment
+// proxies /api/* back to the Worker.
 
 const csrfFromCookie = () => {
   const match = document.cookie.match(/(?:^|;\s*)eh_csrf=([^;]+)/);
@@ -20,7 +21,6 @@ const csrfFromCookie = () => {
 const state = {
   mode: CFG.preview ? 'preview' : 'live',
   apiBase: CFG.apiBase || '',
-  token: localStorage.getItem('eh_token') || null,
   user: null,
   snapshot: null,
   view: 'home',
@@ -106,12 +106,11 @@ async function api(path, { method = 'GET', body } = {}) {
       'Preview mode is read-only: this action needs the live API server.');
   }
   const headers = { 'content-type': 'application/json' };
-  if (state.token) headers.authorization = `Bearer ${state.token}`;
-  if (cookieMode && method !== 'GET') headers['x-csrf-token'] = csrfFromCookie();
+  if (method !== 'GET' && method !== 'HEAD') headers['x-csrf-token'] = csrfFromCookie();
   let res;
   try {
     res = await fetch(`${state.apiBase}${path}`, {
-      method, headers, credentials: SAME_ORIGIN ? 'same-origin' : 'omit',
+      method, headers, credentials: 'same-origin',
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (err) {
@@ -122,8 +121,6 @@ async function api(path, { method = 'GET', body } = {}) {
   if (!res.ok) {
     const e = data.error || {};
     if (res.status === 401) {
-      state.token = null;
-      localStorage.removeItem('eh_token');
       state.user = null;
     }
     throw new ApiError(res.status, e.code || 'ERROR', e.message || `Request failed (${res.status})`, e.details);
@@ -629,8 +626,7 @@ async function handleAction(action, node, form) {
   try {
     if (action === 'logout') {
       try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
-      state.token = null; state.user = null;
-      localStorage.removeItem('eh_token');
+      state.user = null;
       location.hash = '#/';
       render();
       return;
@@ -653,14 +649,6 @@ async function handleAction(action, node, form) {
       const payload = Object.fromEntries(new FormData(form).entries());
       const path = action === 'login' ? '/api/auth/login' : '/api/auth/register';
       const result = await api(path, { method: 'POST', body: payload });
-      cookieMode = SAME_ORIGIN && Boolean(csrfFromCookie());
-      if (!cookieMode) {
-        state.token = result.token;
-        localStorage.setItem('eh_token', result.token);
-      } else {
-        state.token = null;
-        localStorage.removeItem('eh_token');
-      }
       state.user = result.user;
       toast(action === 'login' ? 'Signed in' : 'Account created');
       location.hash = '#/dashboard';
@@ -687,8 +675,8 @@ async function handleAction(action, node, form) {
     if (action === 'password') {
       const payload = Object.fromEntries(new FormData(form).entries());
       await api('/api/me/password', { method: 'POST', body: payload });
-      toast('Password changed — please sign in again');
-      state.token = null; state.user = null; localStorage.removeItem('eh_token');
+      toast('Password changed. Please sign in again');
+      state.user = null;
       location.hash = '#/login';
       render();
       return;
@@ -749,14 +737,12 @@ window.addEventListener('hashchange', render);
 
 (async function boot() {
   previewBanner();
-  cookieMode = SAME_ORIGIN && Boolean(csrfFromCookie());
-  if (state.mode === 'live' && (state.token || cookieMode)) {
+  if (state.mode === 'live') {
     try {
       const me = await api('/api/auth/me');
       state.user = me.user;
     } catch {
-      state.token = null;
-      localStorage.removeItem('eh_token');
+      state.user = null;
     }
   }
   if (!location.hash) location.hash = state.user ? '#/dashboard' : '#/';

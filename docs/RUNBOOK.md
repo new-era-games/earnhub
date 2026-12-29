@@ -29,63 +29,69 @@ npx wrangler rollback <version-id>  # NOT executed in this session (would change
 
 Because the schema is additive, rolling back the Worker never breaks the database.
 
-## Backup — current status: BLOCKED
+## Backup (tested 2026-12-29)
 
-`npx wrangler d1 export earnhub --remote --output=backup.sql` fails with the current token:
-
-```
-A request to the Cloudflare API (.../d1/database/<id>/export) failed.
-Authentication error [code: 10000]
-```
-
-The deploy token has Workers Scripts permission but no D1 permission, so **no production backup can be
-taken with it**. Two ways to fix:
-
-1. Cloudflare dashboard → Storage & databases → D1 → `earnhub` → **Export** (downloads a `.sql` dump).
-   No token needed, the owner clicks it.
-2. Create a token with **D1: Edit** and run the command above.
-
-Until one of those exists, the only copies of production data are the live D1 database itself.
-
-## Restore — procedure tested locally, not against production
-
-Tested round-trip on a local database (`/tmp`), not on D1:
-
-```
-dumped lines: 179
-restored rows -> [('backup@demo.local', 250)]
-tables -> activity_log, admin_audit_log, email_verifications, ledger_entries, offers,
-          password_resets, provider_events, rate_limits, schema_migrations, sessions,
-          task_completions, tasks, users, withdrawal_requests
-```
-
-Procedure:
+A token scoped to **Account: D1: Edit** is required. The Workers-only deploy token cannot export.
 
 ```bash
-# with a D1-scoped token
-npx wrangler d1 import earnhub --remote --file=backup.sql --yes
+export CLOUDFLARE_API_TOKEN=<token with D1:Edit>
+export CLOUDFLARE_ACCOUNT_ID=5e2bb8e2f063c5c43ba0ef7a14ea67c6
+npx wrangler d1 export earnhub --remote --output=/workspace/backups/earnhub-prod-<date>.sql
 ```
 
-Restore order matters only in that `users` must exist before rows that reference it; the dump keeps
-table order, so importing the whole file works. After a restore, verify:
+If `wrangler d1 export` still answers `Authentication error [code: 10000]`, use the API directly;
+it returns a signed URL for the dump:
 
 ```bash
-curl -s https://earnhub-api.printixsuport0.workers.dev/api/providers   # API alive
-# then sign in and compare the wallet balance with the ledger dump:
-#   SELECT user_id, SUM(amount_cents) FROM ledger_entries GROUP BY user_id;
+curl -s -X POST \
+  "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/<db-id>/export" \
+  -H "authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"output_format":"polling"}' | jq -r '.result.result.signed_url'
 ```
 
-## Emergency switches
+Store dumps **outside the repository** (`/workspace/backups/` in this environment). Never commit a
+dump: it contains password hashes and live session rows.
 
-| Goal | Action |
-| --- | --- |
-| Stop a provider from crediting | `npx wrangler secret delete CPX_SECRET` (CPX) or delete the provider secret; the route then returns 503 |
-| Stop withdrawals | `WITHDRAWALS_ENABLED=false` (already the case) |
-| Freeze an account | Admin dashboard → Users → Suspend (session dies immediately) |
-| Disable admin bootstrap | `npx wrangler secret delete BOOTSTRAP_SECRET` |
-| Rotate the admin password | Sign in → Profile → Change password (revokes every session) |
+### Backup evidence — 2026-12-29
 
-## Secrets currently set on the Worker
+```
+file:     earnhub-prod-20261229.sql
+size:     37,535 bytes, 258 lines
+sha256:   04e8b93886ac86ea1db3d641230db805eb95744eaf34615766feed2e685ac936
+bookmark: 0000000b-00000000-00005150-01aefb752d5b5b34e794f7f16d7aa02c
+tables:   12 with rows (email_verifications and password_resets were empty and are created by
+          migration 3, which was applied at 17:43 UTC on the same day)
+```
 
-- `BOOTSTRAP_SECRET` — one-time admin creation; delete it once the owner has an admin account.
-- No provider secrets. `CPX_SECRET` was deleted on purpose (see `docs/CPX-INTEGRATION.md`).
+## Restore test (isolated database)
+
+Never restore into production.
+
+```bash
+# 1. create a throwaway database
+curl -s -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" \
+  -H "authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"name":"earnhub-restore-test"}'
+
+# 2. import the dump into it
+npx wrangler d1 execute earnhub-restore-test --remote --file=/workspace/backups/earnhub-prod-<date>.sql -y
+
+# 3. compare row counts against production for every table, then delete it
+curl -s -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/<test-id>" \
+  -H "authorization: Bearer $CLOUDFLARE_API_TOKEN"
+```
+
+### Restore evidence — 2026-12-29
+
+Restored into `earnhub-restore-test` (`ccbecc87-ef27-489f-9564-2ed0a5287f40`): 12 tables, 102 rows
+written. Row counts matched production exactly for all 12 tables (activity_log 21, admin_audit_log 7,
+ledger_entries 8, offers 2, provider_events 3, rate_limits 16, schema_migrations 2, sessions 23,
+task_completions 5, tasks 5, users 10, withdrawal_requests 0) and `sum(amount_cents)` on the ledger
+was 160 in both. Applying `src/db/schema.sql` to the restored copy brought it to 14 tables with all
+10 users intact. The test database was then deleted.
+
+## Migrations
+
+`migrate()` runs on the first request after each deploy. Every statement is `CREATE TABLE IF NOT
+EXISTS`, so it is additive. Migration 3 re-runs the full DDL to converge databases that were created
+before the email tables existed.
