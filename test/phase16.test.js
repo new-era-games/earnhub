@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { CLIENT_HTML } from '../src/client-html.js';
 import { CONTENT_SECURITY_POLICY } from '../src/csp.js';
 import { makeApp } from './helpers.js';
+import { build } from '../scripts/build-client.mjs';
 
 describe('Phase 1.6: same-origin auth and CSP', () => {
   it('the shipped client keeps no token in the browser', () => {
@@ -32,8 +33,10 @@ describe('Phase 1.6: same-origin auth and CSP', () => {
   });
 
   it('the Pages headers file carries the same policy', () => {
+    const { csp } = build();
+    assert.equal(csp, CONTENT_SECURITY_POLICY);
     const headers = readFileSync(new URL('../dist/_headers', import.meta.url), 'utf8');
-    assert.ok(headers.includes(`Content-Security-Policy: ${CONTENT_SECURITY_POLICY}`));
+    assert.ok(headers.includes(`Content-Security-Policy: ${csp}`));
     assert.match(headers, /X-Content-Type-Options: nosniff/);
   });
 
