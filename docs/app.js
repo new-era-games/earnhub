@@ -1260,25 +1260,89 @@ async function adminWithdrawalDetail(draw, id) {
 }
 
 async function adminSupport(draw) {
-  const data = await api('/api/admin/support/tickets');
-  const tickets = data.tickets || [];
-  draw(`<div class="section-title"><h2>${t('admin.support.title')}</h2><span class="chip">${tickets.length}</span></div>
-    ${tickets.length ? `<div class="list">${tickets.map((tk) => `
-      <div class="card tight">
-        <div class="row between">
-          <div><div class="title" dir="auto">${esc(tk.subject)}</div>
-            <div class="sub">${esc(tk.reference)} · ${esc(tk.email)} · ${shortDate(tk.createdAt)}</div></div>
-          <span class="chip ${tk.status === 'resolved' || tk.status === 'closed' ? 'off' : 'ok'}">${t(`support.status.${tk.status}`)}</span>
-        </div>
-        <form data-action="admin-reply" data-id="${esc(tk.id)}" class="mt-sm">
-          <div class="field"><label for="reply-${esc(tk.id)}">${t('admin.support.reply')}</label>
-            <textarea id="reply-${esc(tk.id)}" name="message" rows="2" required maxlength="4000"></textarea></div>
-          <div class="row" style="gap:8px">
-            <button class="btn btn-sm btn-primary" type="submit">${t('support.sendReply')}</button>
-            <button class="btn btn-sm" type="button" data-action="admin-resolve" data-id="${esc(tk.id)}">${t('admin.support.resolve')}</button>
-          </div>
-        </form>
-      </div>`).join('')}</div>` : `<div class="card"><div class="empty">${t('admin.support.empty')}</div></div>`}`);
+  const focusId = location.hash.split('/')[3];
+  const [overview, report] = await Promise.all([
+    api('/api/admin/support/overview'),
+    api('/api/admin/notifications/report').catch(() => ({ batches: [], totals: { total: 0, read: 0 } })),
+  ]);
+  const canWrite = adminCan('support.write');
+  if (focusId) return adminTicket(draw, focusId);
+  draw(`
+    <div class="card">
+      <h3>${t('admin.sup.queue')}</h3>
+      <div class="row mt-sm" style="gap:8px;flex-wrap:wrap">
+        ${['open', 'awaiting_user', 'resolved', 'closed'].map((st) => `<span class="chip ${st === 'open' ? 'gold' : 'off'}">${t(`admin.sup.status.${st}`)}: ${(overview.counts || {})[st] || 0}</span>`).join('')}
+      </div>
+    </div>
+
+    <div class="card mt"><div class="scroll-x"><table class="table">
+      <thead><tr><th>${t('admin.sup.reference')}</th><th>${t('th.user')}</th><th>${t('admin.sup.subject')}</th>
+        <th>${t('th.status')}</th><th>${t('admin.sup.messages')}</th><th>${t('admin.sup.updated')}</th><th></th></tr></thead>
+      <tbody>${overview.tickets.length ? overview.tickets.map((tk) => `<tr>
+        <td class="tiny muted">${esc(tk.reference)}</td>
+        <td><div class="title">${esc(tk.user_name || '')}</div><div class="tiny muted">${esc(tk.user_email || '')}</div></td>
+        <td>${esc(tk.subject)}<div class="tiny muted">${esc(tk.category)}</div></td>
+        <td><span class="chip ${tk.status === 'open' ? 'gold' : tk.status === 'closed' ? 'off' : 'on'}">${t(`admin.sup.status.${tk.status}`)}</span></td>
+        <td>${tk.messages}</td>
+        <td class="tiny muted">${esc((tk.updated_at || '').slice(0, 10))}</td>
+        <td><a class="btn btn-sm" href="#/admin/support/${esc(tk.id)}">${t('admin.sup.open')}</a></td></tr>`).join('')
+        : `<tr><td colspan="7" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody>
+    </table></div></div>
+
+    ${canWrite ? `<div class="card mt">
+      <h3>${t('admin.sup.send')}</h3>
+      <p class="tiny muted">${t('admin.sup.sendNote')}</p>
+      <form data-action="admin-notify" class="mt-sm">
+        <div class="field"><label for="nt-audience">${t('admin.sup.audience')}</label>
+          <select id="nt-audience" name="audience">
+            <option value="user">${t('admin.sup.audienceUser')}</option>
+            <option value="country">${t('admin.sup.audienceCountry')}</option>
+            <option value="all">${t('admin.sup.audienceAll')}</option>
+          </select></div>
+        <div class="field"><label for="nt-user">${t('admin.sup.userId')}</label><input id="nt-user" name="userId" placeholder="usr_…" /></div>
+        <div class="field"><label for="nt-country">${t('admin.users.country')}</label><input id="nt-country" name="country" placeholder="EG" /></div>
+        <div class="field"><label for="nt-title">${t('admin.sup.title')}</label><input id="nt-title" name="title" required /></div>
+        <div class="field"><label for="nt-body">${t('admin.sup.body')}</label><input id="nt-body" name="body" /></div>
+        <div class="field"><label for="nt-link">${t('admin.sup.link')}</label><input id="nt-link" name="link" placeholder="#/wallet" /></div>
+        <button class="btn btn-gold" type="submit">${t('admin.sup.sendButton')}</button>
+      </form></div>` : ''}
+
+    <div class="card mt"><h3>${t('admin.sup.sent')}</h3>
+      <div class="tiny muted">${t('admin.sup.sentTotals', { total: report.totals.total, read: report.totals.read })}</div>
+      <div class="scroll-x mt-sm"><table class="table"><thead><tr><th>${t('admin.when')}</th><th>${t('admin.sup.title')}</th>
+        <th>${t('admin.sup.recipients')}</th><th>${t('admin.sup.read')}</th></tr></thead>
+        <tbody>${report.batches.length ? report.batches.map((b) => `<tr>
+          <td class="tiny muted">${esc((b.createdAt || '').replace('T', ' ').slice(0, 16))}</td>
+          <td>${esc(b.title)}<div class="tiny muted">${esc(b.kind)}</div></td>
+          <td>${b.recipients}</td><td>${b.read}</td></tr>`).join('')
+          : `<tr><td colspan="4" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody></table></div></div>`);
+}
+
+async function adminTicket(draw, ticketId) {
+  const data = await api(`/api/admin/support/tickets/${encodeURIComponent(ticketId)}`);
+  const tk = data.ticket;
+  const canWrite = adminCan('support.write');
+  draw(`
+    <div class="card">
+      <a class="tiny muted" href="#/admin/support">← ${t('admin.sup.back')}</a>
+      <div class="row between mt-sm" style="align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <div><h3>${esc(tk.subject)}</h3><div class="tiny muted">${esc(tk.reference || '')} · ${esc(tk.category || '')}</div></div>
+        <span class="chip gold">${t(`admin.sup.status.${tk.status}`)}</span>
+      </div>
+      <div class="mt">
+        ${(data.messages || []).map((m) => `<div class="card" style="margin-bottom:8px">
+          <div class="tiny muted">${esc(m.author_role)} · ${esc((m.created_at || '').replace('T', ' ').slice(0, 16))}</div>
+          <p class="small">${esc(m.body)}</p></div>`).join('')}
+      </div>
+      ${canWrite ? `<form data-action="admin-ticket-reply" data-id="${esc(ticketId)}" class="mt">
+        <div class="field"><label for="tk-reply">${t('admin.sup.reply')}</label>
+          <textarea id="tk-reply" name="message" rows="3"></textarea></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn btn-gold" type="submit" name="status" value="awaiting_user">${t('admin.sup.reply')}</button>
+          <button class="btn" type="submit" name="status" value="resolved">${t('admin.sup.resolve')}</button>
+          <button class="btn" type="submit" name="status" value="closed">${t('admin.sup.close')}</button>
+        </div></form>` : ''}
+    </div>`);
 }
 
 async function adminFinance(draw) {
@@ -1691,6 +1755,25 @@ async function handleAction(action, node, form, submitter = null) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-notify') {
+      const fd = Object.fromEntries(new FormData(node).entries());
+      const res = await api('/api/admin/notifications/send', { method: 'POST', body: fd });
+      toast(t('admin.sup.sentToast', { n: res.recipients }));
+      render();
+      return;
+    }
+    if (action === 'admin-ticket-reply') {
+      const fd = Object.fromEntries(new FormData(node).entries());
+      const message = String(fd.message || '').trim();
+      const status = (submitter && submitter.value) || 'awaiting_user';
+      if (message) {
+        await api(`/api/admin/support/tickets/${encodeURIComponent(node.dataset.id)}/messages`, { method: 'POST', body: { message } });
+      }
+      await api(`/api/admin/support/tickets/${encodeURIComponent(node.dataset.id)}/status`, { method: 'POST', body: { status } });
+      toast(t('admin.sup.replied'));
+      render();
+      return;
+    }
     if (action === 'admin-fin-range') {
       state.adminFinanceRange = node.dataset.range;
       render();

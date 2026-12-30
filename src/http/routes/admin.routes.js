@@ -45,6 +45,7 @@ import { adminOverview } from '../../services/admin-overview.js';
 import { searchUsers, userProfile } from '../../services/admin-users.js';
 import { financeReport } from '../../services/admin-finance.js';
 import { providerPanel } from '../../services/admin-providers.js';
+import { supportOverview, sendNotification, notificationReport } from '../../services/admin-support.js';
 import { requireCapability, capabilitiesOf, adminRoleOf, ADMIN_ROLES, ROLE_LABELS, isAdminRole } from '../../services/admin-roles.js';
 
 export function registerAdminRoutes(router, ctx) {
@@ -481,6 +482,26 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   /* --------------------------- support ---------------------------- */
+
+  // Support queue: every ticket with its state, and the newest messages.
+  router.get('/api/admin/support/overview', async (request, { auth }) => {
+    requireCapability(auth, 'support.read');
+    return json(await supportOverview(ctx.db));
+  });
+
+  // A notification sent here is a real row the user sees. It never promises
+  // money and never moves a balance.
+  router.post('/api/admin/notifications/send', async (request, { auth }) => {
+    const admin = requireCapability(auth, 'notifications.write');
+    const body = await readJson(request);
+    const result = await sendNotification(ctx.db, admin, { ...body, ip: clientIp(request) });
+    return json(result);
+  });
+
+  router.get('/api/admin/notifications/report', async (request, { auth }) => {
+    requireCapability(auth, 'support.read');
+    return json(await notificationReport(ctx.db));
+  });
 
   router.get('/api/admin/support/tickets', async (request, { auth }) => {
     requireCapability(auth, 'support.read');
