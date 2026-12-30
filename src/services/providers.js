@@ -10,6 +10,11 @@ import { adapterFor } from '../providers/registry.js';
 
 export const MAX_PROVIDER_EVENT_CENTS = 2000;
 
+/**
+ * `live` is deliberately separate from `enabled`. Enabled means we can receive a
+ * signed callback; live means the provider has approved the placement and a user
+ * may be sent to it. Nothing is live until the owner sets the flag.
+ */
 export function providerStatus(config) {
   const legacy = Object.values(config.providers).map((p) => ({
     key: p.key,
@@ -28,6 +33,7 @@ export function providerStatus(config) {
       label: 'BitLabs',
       configured: Boolean(config.bitlabs?.secret),
       enabled: bitlabsOn,
+      live: Boolean(config.bitlabs?.live),
       note: 'Offer wall and surveys. Not active until the publisher app is approved.',
       status: bitlabsOn ? 'ready' : 'not_active',
     },
@@ -44,6 +50,7 @@ export function providerStatus(config) {
       label: 'Offerwall.GG',
       configured: Boolean(config.offerwallgg?.secret),
       enabled: Boolean(config.offerwallgg?.enabled && config.offerwallgg?.secret),
+      live: Boolean(config.offerwallgg?.live),
       note: 'Offer wall. Not active until a publisher account exists.',
       status: config.offerwallgg?.enabled && config.offerwallgg?.secret ? 'ready' : 'not_active',
     },

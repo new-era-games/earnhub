@@ -402,7 +402,9 @@ async function renderDashboard() {
   const w = data.wallet;
   // A provider only appears to the user when it is enabled and configured: an
   // entry point that leads nowhere is worse than no entry point.
-  const anyProviderLive = (data.providers || []).some((p) => p.enabled && p.configured);
+  // Enabled is not enough: a provider is only announced to users once it is
+  // live (the provider itself has approved the placement).
+  const anyProviderLive = (data.providers || []).some((p) => p.enabled && p.configured && p.live === true);
   const capPct = w.dailyCapCents ? Math.min(100, Math.round((w.earnedTodayCents / w.dailyCapCents) * 100)) : 0;
   view.innerHTML = `
     <div class="card gold">
