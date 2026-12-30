@@ -579,7 +579,10 @@ function withdrawFormHtml(methods) {
   const options = list.map((m) => `<option value="${esc(m.id)}">
       ${esc(m.label)}${m.selectable ? '' : ` — ${t('wm.state.untested')}`}</option>`).join('');
   const fee = methods.fee || { percentBp: 0, percent: 0 };
-  const fx = methods.fx || { egpPerUsd: null, updatedAt: null };
+  // Only Egypt gets an EGP figure. The server sends no rate at all to anyone
+  // else, and fxEligible says whether the screen may mention EGP.
+  const fx = methods.fx || null;
+  const fxEligible = methods.fxEligible === true && Boolean(fx);
   const networkMap = JSON.stringify(Object.fromEntries(list.map((m) => [m.id, {
     state: m.state,
     requiresNetwork: m.requiresNetwork,
@@ -590,13 +593,13 @@ function withdrawFormHtml(methods) {
     etaDaysMin: m.etaDaysMin,
     etaDaysMax: m.etaDaysMax,
   }])));
-  const meta = JSON.stringify({ fee, fx });
+  const meta = JSON.stringify({ fee, fx, fxEligible });
 
   return `
   <div class="section-title"><h2>${t('wd.title')}</h2></div>
   <form id="withdraw-form" data-action="withdraw" class="card" data-methods='${esc(networkMap)}' data-meta='${esc(meta)}'>
     <div class="field"><label for="wd-amount">${t('wd.amount')}</label>
-      <input id="wd-amount" name="amount" inputmode="decimal" placeholder="5.00" />
+      <input id="wd-amount" name="amount" inputmode="decimal" placeholder="0.00" />
       <span class="hint">${t('wd.amountHint')}</span></div>
 
     <div class="field"><label for="wd-method">${t('wd.method')}</label>
@@ -689,7 +692,7 @@ function refreshWithdrawForm(form) {
         <div class="sub">${m.minCents == null ? '—' : money(m.minCents)}</div></div></div>
       <div class="item"><div><div class="title">${t('wd.net')}</div>
         <div class="sub">${money(net)}${egp == null ? '' : ` · ≈ ${egp.toLocaleString()} EGP`}</div></div></div>
-      ${rate ? `<div class="tiny muted">${t('wd.fxNote', {
+      ${meta.fxEligible !== true ? '' : rate ? `<div class="tiny muted">${t('wd.fxNote', {
           rate,
           date: (meta.fx.updatedAt || '').slice(0, 10),
           source: meta.fx.source === 'manual' ? t('wd.fxManual')

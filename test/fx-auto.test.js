@@ -90,7 +90,10 @@ describe('the USD/EGP display rate refreshes itself once a day', () => {
   it('the user-facing meta carries the rate, its source and the stale flag', async () => {
     await refreshFxRate(ctx.db, { fetchImpl: failFetch });
     const u = await ctx.register('fx-user@test.local');
+    // The EGP estimate is for Egypt only (see fx-egypt-only.test.js).
+    await ctx.db.run('UPDATE users SET country = ? WHERE id = ?', ['EG', u.body.user.id]);
     const meta = await ctx.request('/api/withdrawal-methods', { token: u.body.token });
+    assert.equal(meta.body.fxEligible, true);
     assert.equal(meta.body.fx.egpPerUsd, 54.1);
     assert.equal(meta.body.fx.source, 'auto');
     assert.equal(meta.body.fx.stale, true);
