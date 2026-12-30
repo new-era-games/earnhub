@@ -263,7 +263,7 @@ export function registerAdminRoutes(router, ctx) {
 
   router.post('/api/admin/rewards/release-mature', async (request, { auth }) => {
     const admin = requireAdmin(auth);
-    const result = await releaseMatureRewards(ctx.db, { createdBy: admin.id });
+    const result = await releaseMatureRewards(ctx.db, { createdBy: admin.id, olderThanDays: ctx.config.pendingHoldDays });
     await insertAudit(ctx.db, {
       id: newId('aud'), adminUserId: admin.id, action: 'rewards.release_mature',
       targetType: 'ledger', targetId: 'reward_pending',

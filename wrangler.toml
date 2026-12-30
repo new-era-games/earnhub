@@ -19,6 +19,8 @@ CPX_ENABLED = "false"
 # Offerwall.GG: enabled on staging for end-to-end tests only. The secret is a
 # Worker secret; this flag alone cannot credit anything without it.
 OFFERWALLGG_ENABLED = "true"
+# Days a reward stays pending before it can be released. Owner-set.
+PENDING_HOLD_DAYS = "62"
 COOKIE_SAMESITE = "Lax"
 
 # Staging database, created 2026-12-29. The production database
