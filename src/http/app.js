@@ -54,7 +54,7 @@ const SCANNER_PATHS = ['/.env', '/.git', '/wp-', '/xmlrpc.php', '/phpmyadmin', '
   '/cgi-bin', '/.aws/', '/.ssh/', '/etc/passwd', '/actuator', '/server-status', '/.well-known/../'];
 const MAX_BODY_BYTES = 256 * 1024;
 
-function guardRequest(request, url) {
+export function guardRequest(request, url) {
   if (!ALLOWED_METHODS.has(request.method)) {
     return new Response(JSON.stringify({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' } }),
       { status: 405, headers: { 'content-type': 'application/json', allow: 'GET, HEAD, POST, PATCH, DELETE, OPTIONS' } });

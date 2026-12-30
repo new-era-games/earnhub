@@ -5,7 +5,7 @@ import { D1Driver } from './db/d1-driver.js';
 import { migrate } from './db/migrate.js';
 import { runScheduledSweep } from './services/cron.js';
 import { seed } from './seed.js';
-import { createApp } from './http/app.js';
+import { createApp, guardRequest } from './http/app.js';
 import { CLIENT_HTML } from './client-html.js';
 import { CONTENT_SECURITY_POLICY } from './csp.js';
 
@@ -63,6 +63,10 @@ export default {
     }
 
     const url = new URL(request.url);
+    // The guard covers the whole surface, not just the API: a request for a
+    // scanner path must not be answered with the app shell and a 200.
+    const blocked = guardRequest(request, url);
+    if (blocked) return blocked;
     if (!url.pathname.startsWith('/api/')) {
       return new Response(CLIENT_HTML, {
         headers: {
