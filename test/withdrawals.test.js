@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 
 describe('withdrawals: refused until a payout provider exists', () => {
@@ -23,6 +23,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await fundReserve(ctx.db, 1000000);
     const user = await ctx.register('payer@test.local');
     token = user.body.token;
     userId = user.body.user.id;
@@ -64,6 +65,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
   it('refuses a decision from a normal user', async () => {
     const list = await ctx.request('/api/admin/withdrawals', { token: adminToken });
     const id = list.body.withdrawals[0].id;
+    await makeDueNow(ctx.db, id);
     const res = await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
       method: 'POST', token, body: { decision: 'approve' },
     });
@@ -74,6 +76,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     const list = await ctx.request('/api/admin/withdrawals', { token: adminToken });
     const id = list.body.withdrawals[0].id;
     const balanceNow = await getBalance(ctx.db, userId);
+    await makeDueNow(ctx.db, id);
     const res = await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
       method: 'POST', token: adminToken, body: { decision: 'approve', note: 'Manual payout queue' },
     });
@@ -86,6 +89,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
   it('refuses a second approval on the same request', async () => {
     const list = await ctx.request('/api/admin/withdrawals', { token: adminToken });
     const id = list.body.withdrawals[0].id;
+    await makeDueNow(ctx.db, id);
     const res = await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
       method: 'POST', token: adminToken, body: { decision: 'approve' },
     });
@@ -97,6 +101,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     const list = await ctx.request('/api/admin/withdrawals', { token: adminToken });
     const approved = list.body.withdrawals.find((w) => w.status === 'approved');
     const before = await getBalance(ctx.db, userId);
+    await makeDueNow(ctx.db, approved.id);
     const res = await ctx.request(`/api/admin/withdrawals/${approved.id}/decision`, {
       method: 'POST', token: adminToken, body: { decision: 'reject', note: 'Verification failed' },
     });
@@ -115,6 +120,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     });
     assert.equal(created.status, 201);
     const id = created.body.withdrawal.id;
+    await makeDueNow(ctx.db, id);
     await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
       method: 'POST', token: adminToken, body: { decision: 'approve' },
     });

@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow } from './helpers.js';
 import { computeBalances, platformPosition } from '../src/services/balances.js';
 import { postLedgerEntry } from '../src/services/ledger.js';
 
@@ -9,6 +9,7 @@ describe('four balances derived from the ledger', () => {
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await fundReserve(ctx.db, 1000000);
     const user = await ctx.register('buckets@test.local');
     token = user.body.token;
     userId = user.body.user.id;
@@ -52,6 +53,7 @@ describe('four balances derived from the ledger', () => {
     assert.equal(b.balanced, true);
 
     const id = created.body.withdrawal.id;
+    await makeDueNow(ctx.db, id);
     await ctx.request(`/api/admin/withdrawals/${id}/decision`, { method: 'POST', token: adminToken, body: { decision: 'approve' } });
     const paid = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: adminToken, body: { idempotencyKey: 'k1', providerRef: 'REF-1' },
@@ -69,6 +71,7 @@ describe('four balances derived from the ledger', () => {
       method: 'POST', token, body: { amountCents: 100, method: 'bank', destination: 'EG0001' },
     });
     const id = created.body.withdrawal.id;
+    await makeDueNow(ctx.db, id);
     await ctx.request(`/api/admin/withdrawals/${id}/decision`, { method: 'POST', token: adminToken, body: { decision: 'reject' } });
     const b = await computeBalances(ctx.db, userId);
     assert.equal(b.reservedCents, 0);

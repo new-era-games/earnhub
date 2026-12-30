@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 import { computeBalances } from '../src/services/balances.js';
 
@@ -14,6 +14,7 @@ describe('withdrawal cycle: request -> approve -> payout, and request -> reject'
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await fundReserve(ctx.db, 1000000);
     const reg = await ctx.register('cycle@test.local');
     user = { token: reg.body.token, id: reg.body.user.id };
     userId = user.id;
@@ -58,6 +59,7 @@ describe('withdrawal cycle: request -> approve -> payout, and request -> reject'
   it('approving does not move money, it only changes the state', async () => {
     const list = await ctx.request('/api/withdrawals', { token: user.token });
     const id = list.body.withdrawals[0].id;
+    await makeDueNow(ctx.db, id);
     const res = await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
       method: 'POST', token: admin.token, body: { decision: 'approve' },
     });
@@ -121,6 +123,7 @@ describe('withdrawal cycle: request -> approve -> payout, and request -> reject'
     assert.equal(b.reservedCents, 300);
 
     const id = created.body.withdrawal.id;
+    await makeDueNow(ctx.db, id);
     const res = await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
       method: 'POST', token: admin.token, body: { decision: 'reject', note: 'Destination does not match the account name' },
     });

@@ -6,6 +6,7 @@ import {
 } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
 import { flagActivity } from './fraud.js';
+import { withdrawableCentsForUser, platformCoverage } from './coverage.js';
 
 // First payout per account is 40 days after the request; later ones 10 days.
 export const FIRST_PAYOUT_DAYS = 40;
@@ -44,11 +45,19 @@ export async function createWithdrawal(ctx, user, input) {
       'You already have a withdrawal waiting. Wait for it to be decided before requesting another.');
   }
 
+  // Only money backed by revenue we can point at is withdrawable: a reward the
+  // provider has not confirmed yet is visible in the wallet but not payable.
   const balance = await getBalanceCents(db, user.id);
+  const withdrawable = await withdrawableCentsForUser(db, user.id);
   if (amountCents > balance) {
     throw errors.conflict('INSUFFICIENT_FUNDS', 'Withdrawal is larger than the available balance', {
       balanceCents: balance,
     });
+  }
+  if (amountCents > withdrawable) {
+    throw errors.conflict('NOT_COVERED',
+      'Part of this balance is not backed by confirmed provider revenue yet. It becomes withdrawable once the provider settles it.',
+      { withdrawableCents: withdrawable, balanceCents: balance });
   }
 
   const id = newId('wd');
@@ -113,6 +122,11 @@ export async function decideWithdrawal(ctx, admin, withdrawalId, decision, note)
   if (!['approve', 'reject'].includes(decision)) throw errors.badRequest('decision must be approve or reject');
 
   if (decision === 'approve') {
+    // The payout schedule is a rule, not a note: a request cannot be approved
+    // before the day it is due.
+    if (request.due_at && Date.parse(request.due_at) > Date.now()) {
+      throw errors.conflict('NOT_DUE_YET', 'This withdrawal is not due yet', { dueAt: request.due_at });
+    }
     await setWithdrawalDecision(db, withdrawalId, {
       status: 'approved',
       decisionBy: admin.id,
@@ -180,6 +194,20 @@ export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
   if (request.status !== 'approved') {
     throw errors.conflict('NOT_APPROVED',
       'Only an approved request can be marked paid', { status: request.status });
+  }
+  if (request.due_at && Date.parse(request.due_at) > Date.now()) {
+    throw errors.conflict('NOT_DUE_YET', 'This withdrawal is not due yet', { dueAt: request.due_at });
+  }
+  // Liquidity gate: money can only leave if it has actually arrived or the
+  // reserve covers it. Expected revenue never counts.
+  const coverage = await platformCoverage(db);
+  if (!coverage.funded) {
+    throw errors.conflict('NOT_FUNDED',
+      'This payout is not covered by collected money or the reserve', {
+        coveredCents: coverage.coveredCents,
+        liabilitiesCents: coverage.availableLiabilitiesCents + coverage.reservedLiabilitiesCents,
+        shortfallCents: coverage.shortfallCents,
+      });
   }
 
   const providerRef = String(input.providerRef || '').trim();

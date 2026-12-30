@@ -2,6 +2,7 @@ import { errors } from '../core/errors.js';
 import { postLedgerEntry } from './ledger.js';
 import { flagActivity } from './fraud.js';
 import { nowIso } from '../db/repo.js';
+import { newId } from '../core/ids.js';
 
 /**
  * Reward reversals and the money they depend on.
@@ -106,21 +107,39 @@ export async function reverseRewardSafely(db, { userId, amountCents, idempotency
   const wanted = Math.abs(amountCents);
   const debit = Math.min(wanted, Math.max(0, balance));
   if (debit === 0) {
+    // The money is already gone to the user. This is the platform's loss, not a
+    // debt on the user: it is recorded as a claim under review, and nothing is
+    // deducted from future earnings or held against the account.
+    await recordClaim(db, { userId, amountCents: wanted, refId, memo });
     await flagActivity(db, {
-      userId, kind: 'reversal_shortfall', severity: 'high',
-      details: { wanted, balance, refId, note: 'nothing left to take; needs manual review' },
+      userId, kind: 'reversal_after_payout', severity: 'high',
+      details: { wanted, balance, refId, note: 'recorded as a claim under review; no debt created' },
     });
-    return { debited: 0, shortfall: wanted, room };
+    return { debited: 0, shortfall: wanted, claim: true, room };
   }
   const entry = await postLedgerEntry(db, {
     userId, kind: 'reward_reversal', amountCents: -debit,
     refType, refId, idempotencyKey, memo, createdBy,
   });
   if (debit < wanted) {
+    await recordClaim(db, { userId, amountCents: wanted - debit, refId, memo });
     await flagActivity(db, {
-      userId, kind: 'reversal_shortfall', severity: 'high',
-      details: { wanted, debited: debit, shortfall: wanted - debit, refId, note: 'manual review required' },
+      userId, kind: 'reversal_after_payout', severity: 'high',
+      details: { wanted, debited: debit, shortfall: wanted - debit, refId, note: 'claim under review; no debt created' },
     });
   }
   return { debited: debit, shortfall: Math.max(0, wanted - debit), entryId: entry?.id ?? null, room };
+}
+
+async function recordClaim(db, { userId, amountCents, refId, memo }) {
+  const [provider, transactionId] = String(refId ?? '').includes(':')
+    ? String(refId).split(':') : ['unknown', String(refId ?? 'unknown')];
+  try {
+    await db.run(
+      `INSERT INTO provider_claims (id, user_id, provider, transaction_id, amount_cents, kind, status, note, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?)
+       ON CONFLICT (provider, transaction_id, kind) DO NOTHING`,
+      [newId('clm'), userId, provider, transactionId, Math.abs(amountCents), 'reversal_after_payout', 'open', memo ?? null, nowIso()],
+    );
+  } catch { /* the claim is a record; never block the reversal on it */ }
 }

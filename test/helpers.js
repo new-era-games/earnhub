@@ -63,3 +63,32 @@ export const ip = (address) => ({ 'x-forwarded-for': address });
 export async function getPendingBalance(db, userId) {
   return (await computeBalances(db, userId)).pendingCents;
 }
+
+/** Put real money in the platform reserve (owner funds), for coverage tests. */
+export async function fundReserve(db, amountCents, reason = 'test funding') {
+  await db.run(
+    `INSERT INTO platform_reserve_movements (id, amount_cents, direction, reason, ref, created_by, created_at)
+     VALUES (?,?,?,?,?,?,?)`,
+    [`res_${Math.random().toString(36).slice(2, 10)}`, amountCents, 'in', reason, null, 'test', new Date().toISOString()],
+  );
+}
+
+/** Confirm the provider revenue behind a conversion and record the settlement. */
+export async function confirmRevenue(db, { provider = 'offerwallgg', transactionId, amountCents }) {
+  await db.run(
+    "UPDATE provider_revenue SET status = 'confirmed', updated_at = ? WHERE provider = ? AND event_id = ?",
+    [new Date().toISOString(), provider, transactionId],
+  );
+  await db.run(
+    `INSERT INTO provider_settlements (id, provider, period_start, period_end, amount_cents, received_at, reference, source, note, idempotency_key, created_by, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [`set_${Math.random().toString(36).slice(2, 10)}`, provider, null, null, amountCents,
+      new Date().toISOString(), `REF-${transactionId}`, 'bank_transfer', 'test settlement',
+      `settle:${provider}:${transactionId}:${amountCents}`, 'test', new Date().toISOString()],
+  );
+}
+
+/** Make a withdrawal due now, for tests that exercise the payout path. */
+export async function makeDueNow(db, withdrawalId) {
+  await db.run('UPDATE withdrawal_requests SET due_at = ? WHERE id = ?', [new Date(Date.now() - 86400000).toISOString(), withdrawalId]);
+}

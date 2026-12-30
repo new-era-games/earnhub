@@ -15,7 +15,7 @@ describe('schema and migrations', () => {
     assert.equal(again.length, 0);
     const rows = await db.all('SELECT * FROM schema_migrations');
     assert.equal(rows.length, MIGRATIONS.length);
-    const versions = rows.map((r) => Number(r.version)).sort();
+    const versions = rows.map((r) => Number(r.version)).sort((a, b) => a - b);
     assert.deepEqual(versions, MIGRATIONS.map((m) => m.version).sort((a, b) => a - b));
   });
 
