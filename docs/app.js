@@ -581,7 +581,8 @@ function withdrawalMethodsHtml(data) {
       return `<div class="item"><div><div class="title">${esc(m.label)}</div>
         <div class="sub">${t('wm.fee')}: ${fee} · ${t('wm.min')}: ${m.minCents == null ? '—' : money(m.minCents)} · ${t('wm.eta')}: ${eta}</div>
         ${networks}
-        <div class="tiny muted mt-sm">${esc(m.instructions || '')}</div></div>
+        <div class="tiny muted mt-sm">${esc(m.instructions || '')}</div>
+        ${m.canGoLive === false ? `<div class="tiny muted mt-sm">${t('wm.routeUnconfirmed')}</div>` : ''}</div>
         <div style="text-align:end">${stateChip}
           <div class="tiny muted mt-sm">${m.selectable ? t('wm.select') : t('wm.notSelectable')}</div></div></div>`;
     }).join('')}</div>`;
