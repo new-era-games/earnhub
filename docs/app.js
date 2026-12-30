@@ -1403,32 +1403,55 @@ async function adminFraud(draw) {
 }
 
 async function adminProviders(draw) {
-  const data = await api('/api/admin/providers');
-  const b = data.bitlabs;
+  const panel = await api('/api/admin/providers/panel');
   draw(`
-    <div class="card">
-      <h3>${t('admin.providers.title')}</h3>
-      <div class="list mt-sm">
-        ${data.providers.map((p) => `<div class="item"><div><div class="title">${esc(p.label)}</div>
-          <div class="sub">${esc(p.note)}</div></div>
-          <span class="chip ${p.enabled ? 'ok' : 'off'}">${p.enabled ? t('chip.ready') : t('chip.notActive')}</span></div>`).join('')}
-      </div>
+    <div class="grid two">
+      ${panel.providers.map((p) => `<div class="card">
+        <div class="row between" style="align-items:center;gap:10px">
+          <h3>${esc(p.label)}</h3>
+          <span class="chip ${p.canCredit ? 'on' : 'off'}">${p.canCredit ? t('admin.prov.crediting') : t('admin.prov.notCrediting')}</span>
+        </div>
+        <p class="tiny muted mt-sm">${esc(p.note || '')}</p>
+        <div class="mt-sm">${(p.conditions || []).map((c) => `<div class="tiny ${c.met ? 'ok' : 'muted'}">
+          ${c.met ? '✔' : '✕'} ${esc((c.label && c.label[LANG]) || (c.label && c.label.en) || c.key)}</div>`).join('')}</div>
+        <div class="row mt-sm" style="gap:8px;flex-wrap:wrap">
+          <span class="chip off">${t('admin.prov.accepted')}: ${(panel.totals[p.key] || {}).accepted || 0}</span>
+          <span class="chip off">${t('admin.prov.rejected')}: ${(panel.totals[p.key] || {}).rejected || 0}</span>
+          <span class="chip off">${t('admin.prov.events')}: ${(panel.totals[p.key] || {}).total || 0}</span>
+        </div>
+      </div>`).join('')}
     </div>
+
     <div class="card mt">
-      <h3>BitLabs</h3>
-      <div class="row between mt-sm">
-        <div class="stat"><span class="k">${t('admin.providers.confirmed')}</span><span class="v">${moneyHtml(b.revenue.confirmedCents)}</span></div>
-        <div class="stat"><span class="k">${t('admin.providers.credited')}</span><span class="v">${moneyHtml(b.userRewards.creditedCents)}</span></div>
-      </div>
-      <p class="tiny muted mt-sm">${b.margin.available
-        ? `${t('admin.providers.margin')}: ${money(b.margin.grossMarginCents)}`
-        : esc(b.margin.reason)}</p>
-      <p class="small mt-sm">${t('admin.providers.discrepancies')}:</p>
-      <div class="tiny muted">${t('admin.providers.creditedNoRevenue')}: ${
-        b.discrepancies.creditedWithoutRevenue.length ? b.discrepancies.creditedWithoutRevenue.map((d) => esc(d.tx)).join(', ') : t('admin.providers.none')}</div>
-      <div class="tiny muted">${t('admin.providers.revenueNoCredit')}: ${
-        b.discrepancies.revenueWithoutCredit.length ? b.discrepancies.revenueWithoutCredit.map((d) => esc(d.tx)).join(', ') : t('admin.providers.none')}</div>
-    </div>`);
+      <h3>${t('admin.prov.duplicates')}</h3>
+      <p class="tiny muted">${t('admin.prov.duplicatesNote', { n: panel.duplicates })}</p>
+    </div>
+
+    <div class="card mt"><h3>${t('admin.prov.postback')}</h3>
+      <p class="tiny muted">${t('admin.prov.postbackNote')}</p>
+      <p class="tiny" dir="ltr" style="word-break:break-all">${esc(panel.postbackTemplates.offerwallgg || '')}</p>
+    </div>
+
+    <div class="card mt"><h3>${t('admin.prov.events')}</h3>
+      <div class="scroll-x"><table class="table">
+        <thead><tr><th>${t('admin.when')}</th><th>${t('admin.fin.provider')}</th><th>${t('admin.prov.signature')}</th>
+          <th>${t('admin.prov.outcome')}</th><th>${t('admin.memo')}</th></tr></thead>
+        <tbody>${panel.events.length ? panel.events.map((e) => `<tr>
+          <td class="tiny muted">${esc((e.received_at || '').replace('T', ' ').slice(0, 16))}</td>
+          <td>${esc(e.provider)}</td>
+          <td>${e.signature_valid ? `<span class="chip on">${t('admin.prov.valid')}</span>` : `<span class="chip off">${t('admin.prov.invalid')}</span>`}</td>
+          <td>${e.processed ? t('admin.prov.processed') : t('admin.prov.notProcessed')}</td>
+          <td class="tiny muted">${esc(String(e.note || '').slice(0, 80))}</td></tr>`).join('')
+          : `<tr><td colspan="5" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody>
+      </table></div></div>
+
+    <div class="card mt"><h3>${t('admin.prov.revenue')}</h3>
+      <div class="scroll-x"><table class="table">
+        <thead><tr><th>${t('admin.fin.provider')}</th><th>${t('th.status')}</th><th>${t('admin.prov.count')}</th><th>${t('admin.amount')}</th></tr></thead>
+        <tbody>${panel.revenue.length ? panel.revenue.map((r) => `<tr><td>${esc(r.provider)}</td><td>${esc(r.status)}</td>
+          <td>${r.count}</td><td>${moneyHtml(r.cents)}</td></tr>`).join('')
+          : `<tr><td colspan="4" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody>
+      </table></div></div>`);
 }
 
 async function adminPolicies(draw) {
