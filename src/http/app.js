@@ -21,6 +21,13 @@ function corsHeaders(config, origin) {
   headers.set('access-control-max-age', '600');
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'no-referrer');
+  // The same protections the HTML carries, on every API answer: a browser
+  // never renders these bodies, but a scanner or a proxy should still see a
+  // consistent, locked-down response.
+  headers.set('strict-transport-security', 'max-age=63072000; includeSubDomains');
+  headers.set('x-frame-options', 'DENY');
+  headers.set('cross-origin-opener-policy', 'same-origin');
+  headers.set('cross-origin-resource-policy', 'same-origin');
   return headers;
 }
 

@@ -46,6 +46,14 @@ describe('edge guard: scanner paths, odd methods and oversized bodies', () => {
     assert.equal((await res.json()).error.code, 'PAYLOAD_TOO_LARGE');
   });
 
+  it('carries the same protections on API answers as on the page', async () => {
+    const res = await raw('/api/providers');
+    assert.equal(res.headers.get('strict-transport-security'), 'max-age=63072000; includeSubDomains');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    assert.equal(res.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  });
+
   it('leaves every normal request alone', async () => {
     const reg = await ctx.register('guard@test.local');
     assert.equal(reg.status, 201);
