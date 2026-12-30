@@ -295,3 +295,26 @@ footer.foot { text-align: center; color: var(--muted); font-size: 12px; padding:
 .bar.green { background: linear-gradient(180deg, #3ddc97, #1f9a66); }
 .bar-label { font-size: 10px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
 .chip.on { background: rgba(61, 220, 151, .16); color: #3ddc97; border-color: rgba(61, 220, 151, .4); }
+
+/* Admin polish: a nav that stays reachable on a phone, tables that scroll with
+   an edge hint, and a focus ring that works in both directions. Everything here
+   is presentation; none of it decides what an admin may do. */
+.admin-nav { position: sticky; top: 0; z-index: 5; padding: 8px 0; background: linear-gradient(180deg, rgba(7,11,31,.96), rgba(7,11,31,.86)); backdrop-filter: blur(8px); }
+.admin-nav .chip { transition: transform .18s ease, background-color .18s ease, border-color .18s ease; }
+.admin-nav .chip:hover { transform: translateY(-1px); }
+.table { border-collapse: separate; border-spacing: 0; }
+.table tbody tr { transition: background-color .18s ease; }
+.table tbody tr:hover { background: rgba(124, 92, 255, .06); }
+.scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 8px; }
+html[dir="rtl"] .admin-nav { direction: rtl; }
+html[dir="rtl"] .table th, html[dir="rtl"] .table td { text-align: right; }
+@media (max-width: 640px) {
+  .grid.three { grid-template-columns: 1fr; }
+  .grid.two { grid-template-columns: 1fr; }
+  .admin-nav .chip { font-size: 12px; padding: 6px 10px; }
+  .stat .v { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar, .table tbody tr, .admin-nav .chip { transition: none; }
+}
