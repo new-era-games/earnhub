@@ -14,11 +14,11 @@ async function creditAt(ctx, userId, { id, cents, at, kind = 'admin_adjustment',
   );
 }
 
-describe('a reward is withdrawable only after it has aged 60 days', () => {
+describe('a reward is withdrawable only after it has aged 50 days', () => {
   let ctx; let adminToken;
 
   before(async () => {
-    // Default maturity (60) on purpose: this suite is about the rule itself.
+    // Default maturity (50) on purpose: this suite is about the rule itself.
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
@@ -33,24 +33,24 @@ describe('a reward is withdrawable only after it has aged 60 days', () => {
 
     const wallet = await ctx.request('/api/wallet', { token: u.body.token });
     assert.equal(wallet.body.wallet.balances.availableCents, 5000, 'the balance shows it immediately');
-    assert.equal(await withdrawableCentsForUser(ctx.db, uid, { maturityDays: 60 }), 0);
+    assert.equal(await withdrawableCentsForUser(ctx.db, uid, { maturityDays: 50 }), 0);
 
     const res = await ctx.request('/api/withdrawals', {
-      method: 'POST', token: u.body.token, body: { amountCents: 1000, method: 'bank', destination: 'EG0001' },
+      method: 'POST', token: u.body.token, body: { amountCents: 600, method: 'bank', destination: 'EG0001' },
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'NOT_COVERED');
-    assert.equal(res.body.error.details.maturityDays, 60);
+    assert.equal(res.body.error.details.maturityDays, 50);
   });
 
-  it('at day 59 it is still locked, at day 61 it is payable', async () => {
+  it('at day 49 it is still locked, at day 51 it is payable', async () => {
     const u = await ctx.register('mat2@test.local');
     const uid = u.body.user.id;
     await ctx.db.run('UPDATE users SET country = ? WHERE id = ?', ['EG', uid]);
-    await creditAt(ctx, uid, { id: 'le_mat2', cents: 5000, at: daysAgo(59) });
-    assert.equal(await withdrawableCentsForUser(ctx.db, uid, { maturityDays: 60 }), 0, 'day 59 is not enough');
+    await creditAt(ctx, uid, { id: 'le_mat2', cents: 5000, at: daysAgo(49) });
+    assert.equal(await withdrawableCentsForUser(ctx.db, uid, { maturityDays: 50 }), 0, 'day 49 is not enough');
     const blocked = await ctx.request('/api/withdrawals', {
-      method: 'POST', token: u.body.token, body: { amountCents: 1000, method: 'bank', destination: 'EG0001' },
+      method: 'POST', token: u.body.token, body: { amountCents: 600, method: 'bank', destination: 'EG0001' },
     });
     assert.equal(blocked.status, 409);
 
@@ -58,10 +58,10 @@ describe('a reward is withdrawable only after it has aged 60 days', () => {
     // already 61 days old rather than an edit of the first row.
     const u2 = await ctx.register('mat2b@test.local');
     await ctx.db.run('UPDATE users SET country = ? WHERE id = ?', ['EG', u2.body.user.id]);
-    await creditAt(ctx, u2.body.user.id, { id: 'le_mat2b', cents: 5000, at: daysAgo(61) });
-    assert.equal(await withdrawableCentsForUser(ctx.db, u2.body.user.id, { maturityDays: 60 }), 5000, 'day 61 is payable');
+    await creditAt(ctx, u2.body.user.id, { id: 'le_mat2b', cents: 5000, at: daysAgo(51) });
+    assert.equal(await withdrawableCentsForUser(ctx.db, u2.body.user.id, { maturityDays: 50 }), 5000, 'day 51 is payable');
     const ok = await ctx.request('/api/withdrawals', {
-      method: 'POST', token: u2.body.token, body: { amountCents: 1000, method: 'bank', destination: 'EG0001' },
+      method: 'POST', token: u2.body.token, body: { amountCents: 600, method: 'bank', destination: 'EG0001' },
     });
     assert.equal(ok.status, 201);
   });
@@ -73,9 +73,9 @@ describe('a reward is withdrawable only after it has aged 60 days', () => {
     await bare.db.run('UPDATE users SET country = ? WHERE id = ?', ['EG', uid]);
     // Aged, but nothing was ever collected and the reserve is empty.
     await creditAt(bare, uid, { id: 'le_mat3', cents: 5000, at: daysAgo(120) });
-    assert.equal(await withdrawableCentsForUser(bare.db, uid, { maturityDays: 60 }), 0);
+    assert.equal(await withdrawableCentsForUser(bare.db, uid, { maturityDays: 50 }), 0);
     const res = await bare.request('/api/withdrawals', {
-      method: 'POST', token: u.body.token, body: { amountCents: 1000, method: 'bank', destination: 'EG0001' },
+      method: 'POST', token: u.body.token, body: { amountCents: 600, method: 'bank', destination: 'EG0001' },
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'NOT_COVERED');
@@ -92,25 +92,25 @@ describe('a reward is withdrawable only after it has aged 60 days', () => {
       ['rev_mat4', 'offerwallgg', 'tx-mat4', 800, 'USD', 'pending', 0, daysAgo(90), daysAgo(90)],
     );
     await creditAt(bare, uid, { id: 'le_mat4', cents: 800, at: daysAgo(90), kind: 'offer_reward', revenueId: 'rev_mat4' });
-    assert.equal(await withdrawableCentsForUser(bare.db, uid, { maturityDays: 60 }), 0, 'aged but not confirmed');
+    assert.equal(await withdrawableCentsForUser(bare.db, uid, { maturityDays: 50 }), 0, 'aged but not confirmed');
     await bare.db.run("UPDATE provider_revenue SET status = 'confirmed' WHERE id = 'rev_mat4'");
-    assert.equal(await withdrawableCentsForUser(bare.db, uid, { maturityDays: 60 }), 800);
+    assert.equal(await withdrawableCentsForUser(bare.db, uid, { maturityDays: 50 }), 800);
   });
 
   it('the due date is the later of the handling delay and the maturity floor', async () => {
     const u = await ctx.register('mat5@test.local');
     const uid = u.body.user.id;
     await ctx.db.run('UPDATE users SET country = ? WHERE id = ?', ['EG', uid]);
-    await creditAt(ctx, uid, { id: 'le_mat5', cents: 5000, at: daysAgo(61) });
+    await creditAt(ctx, uid, { id: 'le_mat5', cents: 5000, at: daysAgo(51) });
     const created = await ctx.request('/api/withdrawals', {
-      method: 'POST', token: u.body.token, body: { amountCents: 1000, method: 'bank', destination: 'EG0001' },
+      method: 'POST', token: u.body.token, body: { amountCents: 600, method: 'bank', destination: 'EG0001' },
     });
     assert.equal(created.status, 201);
     const row = await ctx.db.get('SELECT due_at, sequence FROM withdrawal_requests WHERE id = ?', [created.body.withdrawal.id]);
     const due = Date.parse(row.due_at);
     assert.equal(Number(row.sequence), 1);
     assert.ok(due >= Date.now() + 39 * DAY, 'the 40-day handling delay still applies');
-    assert.ok(due >= Date.parse(daysAgo(61)) + 60 * DAY, 'and never earlier than the maturity floor');
+    assert.ok(due >= Date.parse(daysAgo(51)) + 50 * DAY, 'and never earlier than the maturity floor');
   });
 
   it('no stored balance or past entry is recalculated by the new rule', async () => {
@@ -123,6 +123,28 @@ describe('a reward is withdrawable only after it has aged 60 days', () => {
     assert.equal(wallet.body.wallet.balances.availableCents, 3000, 'the balance itself is unchanged');
     const after = await ctx.db.get('SELECT amount_cents, created_at FROM ledger_entries WHERE id = ?', ['le_mat6']);
     assert.deepEqual(after, before, 'the ledger row is untouched');
-    assert.equal(await withdrawableCentsForUser(ctx.db, uid, { maturityDays: 60 }), 0);
+    assert.equal(await withdrawableCentsForUser(ctx.db, uid, { maturityDays: 50 }), 0);
+  });
+});
+
+describe('the $6 minimum', () => {
+  it('refuses 5.99 and accepts 6.00 once the reward has aged', async () => {
+    const ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true' });
+    await fundReserve(ctx.db, 1000000, 'funding');
+    const u = await ctx.register('min6@test.local');
+    const uid = u.body.user.id;
+    await ctx.db.run('UPDATE users SET country = ? WHERE id = ?', ['EG', uid]);
+    await creditAt(ctx, uid, { id: 'le_min6', cents: 2000, at: daysAgo(51) });
+
+    const low = await ctx.request('/api/withdrawals', {
+      method: 'POST', token: u.body.token, body: { amountCents: 599, method: 'bank', destination: 'EG0001' },
+    });
+    assert.equal(low.status, 400, '5.99 is below the minimum');
+    assert.match(String(low.body.error.message), /600|minimum/i);
+
+    const exact = await ctx.request('/api/withdrawals', {
+      method: 'POST', token: u.body.token, body: { amountCents: 600, method: 'bank', destination: 'EG0001' },
+    });
+    assert.equal(exact.status, 201);
   });
 });
