@@ -4,6 +4,10 @@ compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
+[triggers]
+# 03:15 UTC daily: release provider rewards past the 62-day hold (staging only).
+crons = ["15 3 * * *"]
+
 [vars]
 CLIENT_ORIGIN = "https://earnhub-staging.pages.dev,https://earnhub-staging-api.printixsuport0.workers.dev"
 NODE_ENV = "production"
@@ -12,6 +16,9 @@ WITHDRAWALS_ENABLED = "false"
 # two switches that must both be true (plus the provider secret) to enable one.
 BITLABS_ENABLED = "false"
 CPX_ENABLED = "false"
+# Offerwall.GG: enabled on staging for end-to-end tests only. The secret is a
+# Worker secret; this flag alone cannot credit anything without it.
+OFFERWALLGG_ENABLED = "true"
 COOKIE_SAMESITE = "Lax"
 
 # Staging database, created 2026-12-29. The production database

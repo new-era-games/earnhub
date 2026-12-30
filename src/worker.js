@@ -7,6 +7,7 @@ import { seed } from './seed.js';
 import { createApp } from './http/app.js';
 import { CLIENT_HTML } from './client-html.js';
 import { CONTENT_SECURITY_POLICY } from './csp.js';
+import { releaseMatureRewards } from './services/rewards.js';
 
 let ready = null;
 
@@ -24,10 +25,35 @@ function configFromEnv(env) {
     DAILY_EARNING_CAP_CENTS: env.DAILY_EARNING_CAP_CENTS || '500',
     MIN_WITHDRAWAL_CENTS: env.MIN_WITHDRAWAL_CENTS || '500',
     PASSWORD_ITERATIONS: env.PASSWORD_ITERATIONS || '100000',
+    // Provider switches must reach the config: without these keys the flags in
+    // wrangler.toml never apply and every provider stays off whatever the
+    // dashboard says.
+    BITLABS_ENABLED: env.BITLABS_ENABLED || 'false',
+    BITLABS_SECRET: env.BITLABS_SECRET || '',
+    CPX_ENABLED: env.CPX_ENABLED || 'false',
+    CPX_SECRET: env.CPX_SECRET || '',
+    OFFERWALLGG_ENABLED: env.OFFERWALLGG_ENABLED || 'false',
+    OFFERWALLGG_SECRET: env.OFFERWALLGG_SECRET || '',
   });
 }
 
 export default {
+  // Cron Trigger: release provider rewards whose hold has passed. Runs on the
+  // Worker the cron is attached to (staging only); nothing here touches money
+  // that is not already in the ledger as a pending credit.
+  async scheduled(event, env) {
+    const config = configFromEnv(env);
+    const db = new D1Driver(env.DB);
+    await migrate(db);
+    await seed({ db, config, quiet: true });
+    const result = await releaseMatureRewards(db, { now: new Date(event.scheduledTime) });
+    console.log('[earnhub] reward release', JSON.stringify({
+      cutoff: result.cutoff, examined: result.examined,
+      released: result.released.length, skipped: result.skipped.length,
+    }));
+    return result;
+  },
+
   async fetch(request, env) {
     const config = configFromEnv(env);
     const db = new D1Driver(env.DB);
