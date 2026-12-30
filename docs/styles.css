@@ -285,3 +285,13 @@ footer.foot { text-align: center; color: var(--muted); font-size: 12px; padding:
 /* Admin panel navigation */
 .admin-nav { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; -webkit-overflow-scrolling: touch; }
 .admin-nav .chip { white-space: nowrap; text-decoration: none; }
+
+/* Admin charts: pure CSS bars inside a fixed-height row, so they are readable
+   on a phone and identical in RTL. The height is the only animated property. */
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 140px; padding-top: 8px; overflow-x: auto; }
+.bar-col { flex: 1 1 0; min-width: 14px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+.bar { width: 100%; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #f2b544, #b47c17); transition: height .45s cubic-bezier(.2,.8,.2,1); }
+.bar.purple { background: linear-gradient(180deg, #9a7cff, #5b3fd6); }
+.bar.green { background: linear-gradient(180deg, #3ddc97, #1f9a66); }
+.bar-label { font-size: 10px; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+.chip.on { background: rgba(61, 220, 151, .16); color: #3ddc97; border-color: rgba(61, 220, 151, .4); }

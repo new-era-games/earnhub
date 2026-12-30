@@ -911,29 +911,96 @@ async function adminRoles(draw) {
   </div>`);
 }
 
+/* A small SVG bar chart. No library, no network: the numbers come from the
+ * server and the geometry is computed here, so it works offline and inside the
+ * CSP (no inline event handlers, no external script). */
+function barChart(rows, { key, label, tone = 'gold' } = {}) {
+  if (!rows.length) return `<p class="tiny muted">${t('admin.chart.empty')}</p>`;
+  const values = rows.map((r) => Number(r[key] || 0));
+  const max = Math.max(...values, 1);
+  const w = 100 / rows.length;
+  const bars = rows.map((r, i) => {
+    const v = Number(r[key] || 0);
+    const h = max === 0 ? 0 : Math.max(2, Math.round((v / max) * 100));
+    return `<div class="bar-col" title="${esc(r.bucket)}: ${money(v)}">
+      <div class="bar ${tone}" style="height:${h}%"></div>
+      <span class="bar-label">${esc(shortBucket(r.bucket))}</span>
+    </div>`;
+  }).join('');
+  return `<div class="bars" role="img" aria-label="${esc(label)}">${bars}</div>`;
+}
+
+function shortBucket(bucket) {
+  const text = String(bucket || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text.slice(5);
+  if (/^\d{4}-\d{2}$/.test(text)) return text.slice(2);
+  return text;
+}
+
+function rangeTabs(active) {
+  const ranges = ['daily', 'weekly', 'monthly', 'yearly'];
+  return `<div class="row scroll-x" style="gap:8px;flex-wrap:nowrap">${ranges.map((r) => `
+    <button class="chip ${active === r ? 'gold' : 'off'}" data-action="admin-range" data-range="${r}">${t(`admin.range.${r}`)}</button>`).join('')}</div>`;
+}
+
 async function adminOverview(draw) {
-  const [stats, finance, tickets] = await Promise.all([
-    api('/api/admin/stats'), api('/api/admin/finance'), api('/api/admin/support/tickets?status=open'),
+  const range = state.adminRange || 'daily';
+  const [overview, tickets] = await Promise.all([
+    api(`/api/admin/overview?range=${range}`),
+    api('/api/admin/support/tickets?status=open').catch(() => ({ tickets: [] })),
   ]);
+  const m = overview.money;
+  const u = overview.users;
   draw(`
     <div class="grid three">
-      <div class="card"><div class="stat"><span class="k">${t('admin.users')}</span><span class="v">${stats.stats.users}</span></div>
-        <div class="tiny muted">${t('admin.suspended', { n: stats.stats.suspendedUsers })}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.ledgerEntries')}</span><span class="v">${stats.ledger.entries}</span></div>
-        <div class="tiny muted">${t('admin.credited', { amount: money(stats.ledger.credited) })}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.fraud')}</span><span class="v">${stats.stats.fraudFlags}</span></div>
-        <div class="tiny muted">${t('admin.completions', { n: stats.stats.completions })}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.ov.users')}</span><span class="v">${u.total}</span></div>
+        <div class="tiny muted">${t('admin.ov.activeUsers', { n: u.active })} · ${t('admin.ov.suspended', { n: u.suspended })}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.ov.newUsers')}</span><span class="v">${u.newToday}</span></div>
+        <div class="tiny muted">${t('admin.ov.newRange', { week: u.newWeek, month: u.newMonth })}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.ov.withdrawable')}</span><span class="v">${moneyHtml(m.withdrawableCents)}</span></div>
+        <div class="tiny muted">${t('admin.ov.pending', { amount: money(m.pendingCents) })}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.ov.earned')}</span><span class="v">${moneyHtml(m.earnedCents)}</span></div>
+        <div class="tiny muted">${t('admin.ov.confirmedRevenue', { amount: money(m.confirmedRevenueCents) })}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.ov.paid')}</span><span class="v">${moneyHtml(m.paidCents)}</span></div>
+        <div class="tiny muted">${t('admin.ov.fees', { amount: money(m.withdrawalFeesCents) })}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.ov.pendingWithdrawals')}</span><span class="v">${overview.withdrawals.pendingCount}</span></div>
+        <div class="tiny muted">${money(overview.withdrawals.pendingCents)}</div></div>
     </div>
+
     <div class="card mt">
-      <h3>${t('admin.finance.liabilities')}</h3>
-      <div class="row between mt-sm">
-        <div class="stat"><span class="k">${t('admin.finance.available')}</span><span class="v">${moneyHtml(finance.liabilities.availableCents)}</span></div>
-        <div class="stat"><span class="k">${t('admin.finance.reserved')}</span><span class="v">${moneyHtml(finance.liabilities.reservedCents)}</span></div>
+      <div class="row between" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <h3>${t('admin.ov.position')}</h3>
+        <span class="chip ${m.funded ? 'on' : 'gold'}">${m.funded ? t('admin.ov.funded') : t('admin.ov.shortfall', { amount: money(m.shortfallCents) })}</span>
+      </div>
+      <div class="grid three mt-sm">
+        <div class="stat"><span class="k">${t('admin.ov.liabilities')}</span><span class="v">${moneyHtml(m.liabilitiesCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.ov.reserve')}</span><span class="v">${moneyHtml(m.reserveCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.ov.collected')}</span><span class="v">${moneyHtml(m.collectedCents)}</span></div>
+      </div>
+      <p class="tiny muted mt-sm">${t('admin.ov.positionNote')}</p>
+    </div>
+
+    <div class="card mt">
+      <div class="row between" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <h3>${t('admin.ov.charts')}</h3>${rangeTabs(range)}
+      </div>
+      <div class="mt-sm">
+        <div class="tiny muted">${t('admin.ov.earnedChart')}</div>
+        ${barChart(overview.series, { key: 'earnedCents', label: t('admin.ov.earnedChart') })}
+      </div>
+      <div class="mt">
+        <div class="tiny muted">${t('admin.ov.usersChart')}</div>
+        ${barChart(overview.series, { key: 'newUsers', label: t('admin.ov.usersChart'), tone: 'purple' })}
+      </div>
+      <div class="mt">
+        <div class="tiny muted">${t('admin.ov.paidChart')}</div>
+        ${barChart(overview.series, { key: 'paidCents', label: t('admin.ov.paidChart'), tone: 'green' })}
       </div>
     </div>
+
     <div class="card mt">
       <h3>${t('admin.support.title')}</h3>
-      <div class="tiny muted">${tickets.tickets.length}</div>
+      <div class="tiny muted">${(tickets.tickets || []).length}</div>
       <a class="btn btn-sm mt-sm" href="#/admin/support">${t('admin.nav.support')}</a>
     </div>`);
 }
@@ -1373,6 +1440,11 @@ async function handleAction(action, node, form) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-range') {
+      state.adminRange = node.dataset.range;
+      render();
+      return;
+    }
     if (action === 'set-admin-role') {
       const role = node.value;
       await api(`/api/admin/roles/${encodeURIComponent(node.dataset.id)}`, { method: 'POST', body: { role } });

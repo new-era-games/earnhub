@@ -40,6 +40,7 @@ async function requireMfa(ctx, admin, request) {
   throw errors.unauthorized('Invalid authenticator code');
 }
 
+import { adminOverview } from '../../services/admin-overview.js';
 import { requireCapability, capabilitiesOf, adminRoleOf, ADMIN_ROLES, ROLE_LABELS, isAdminRole } from '../../services/admin-roles.js';
 
 export function registerAdminRoutes(router, ctx) {
@@ -110,6 +111,13 @@ export function registerAdminRoutes(router, ctx) {
     return json({ stats, ledger: totals, providers: Object.values(ctx.config.providers).map((p) => ({
       key: p.key, label: p.label, configured: Boolean(p.secret),
     })) });
+  });
+
+  // The dashboard's first screen: one read of the numbers the other panels own.
+  router.get('/api/admin/overview', async (request, { auth }) => {
+    requireCapability(auth, 'dashboard.read');
+    const url = new URL(request.url);
+    return json(await adminOverview(ctx.db, { range: url.searchParams.get('range') || 'daily' }));
   });
 
   router.get('/api/admin/users', async (request, { auth }) => {
