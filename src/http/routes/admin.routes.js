@@ -40,17 +40,71 @@ async function requireMfa(ctx, admin, request) {
   throw errors.unauthorized('Invalid authenticator code');
 }
 
-function requireAdmin(auth) {
-  if (!auth) throw errors.unauthorized();
-  if (auth.user.role !== 'admin') {
-    throw errors.forbidden('Admin access required');
-  }
-  return auth.user;
-}
+import { requireCapability, capabilitiesOf, adminRoleOf, ADMIN_ROLES, ROLE_LABELS, isAdminRole } from '../../services/admin-roles.js';
 
 export function registerAdminRoutes(router, ctx) {
+  // The panel draws itself from this: the role, its capabilities and the labels.
+  router.get('/api/admin/me', async (request, { auth }) => {
+    if (!auth) throw errors.unauthorized();
+    if (auth.user.role !== 'admin') throw errors.forbidden('Admin access required');
+    const role = adminRoleOf(auth.user);
+    return json({
+      role,
+      roleLabel: ROLE_LABELS[role] ?? { en: role, ar: role },
+      roles: ADMIN_ROLES.map((key) => ({ key, label: ROLE_LABELS[key] })),
+      capabilities: capabilitiesOf(auth.user),
+    });
+  });
+
+  // Roles are the one thing only a super admin hands out, and every change is
+  // written to the role history and the admin audit log.
+  router.get('/api/admin/roles', async (request, { auth }) => {
+    requireCapability(auth, 'roles.read');
+    const admins = await ctx.db.all(
+      "SELECT id, email, display_name, role, admin_role, status, created_at FROM users WHERE role = 'admin' ORDER BY created_at ASC",
+    );
+    return json({
+      admins: admins.map((row) => ({
+        id: row.id,
+        email: row.email,
+        displayName: row.display_name,
+        role: row.role,
+        adminRole: row.admin_role || 'super_admin',
+        status: row.status,
+        createdAt: row.created_at,
+      })),
+      roles: ADMIN_ROLES.map((key) => ({ key, label: ROLE_LABELS[key] })),
+    });
+  });
+
+  router.post('/api/admin/roles/:userId', async (request, { auth, params }) => {
+    const actor = requireCapability(auth, 'roles.write');
+    const body = await readJson(request);
+    const next = String(body.role || '');
+    if (!isAdminRole(next)) throw errors.badRequest(`role must be one of ${ADMIN_ROLES.join(', ')}`);
+    const target = await getUserById(ctx.db, params.userId);
+    if (!target) throw errors.notFound('User not found');
+    if (target.role !== 'admin') throw errors.badRequest('That user is not an admin');
+    if (target.id === actor.id) throw errors.badRequest('You cannot change your own admin role');
+    const before = target.admin_role || 'super_admin';
+    if (before === next) return json({ admin: { id: target.id, adminRole: next }, unchanged: true });
+    await ctx.db.run('UPDATE users SET admin_role = ?, updated_at = ? WHERE id = ?', [next, nowIso(), target.id]);
+    await ctx.db.run(
+      `INSERT INTO admin_role_events (id, user_id, from_role, to_role, actor_id, note, created_at)
+       VALUES (?,?,?,?,?,?,?)`,
+      [newId('are'), target.id, before, next, actor.id, body.note ? String(body.note) : null, nowIso()],
+    );
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: actor.id, action: 'admin.role_changed',
+      targetType: 'user', targetId: target.id,
+      details: { from: before, to: next, note: body.note ? String(body.note) : null },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ admin: { id: target.id, adminRole: next }, from: before });
+  });
+
   router.get('/api/admin/stats', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'dashboard.read');
     const stats = await adminStats(ctx.db);
     const totals = await getGlobalTotals(ctx.db);
     return json({ stats, ledger: totals, providers: Object.values(ctx.config.providers).map((p) => ({
@@ -59,7 +113,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.get('/api/admin/users', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'users.read');
     const url = new URL(request.url);
     const search = url.searchParams.get('search') || '';
     const limit = Math.min(100, Number(url.searchParams.get('limit') || 50));
@@ -74,7 +128,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.get('/api/admin/users/:id', async (request, { auth, params }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'users.read');
     const user = await getUserById(ctx.db, params.id);
     if (!user) throw errors.notFound('User not found');
     const wallet = await getWalletSummary(ctx.db, user.id, ctx.config);
@@ -87,7 +141,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/users/:id/status', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'users.write');
     const body = await readJson(request);
     const status = String(body.status || '');
     if (!['active', 'suspended'].includes(status)) throw errors.badRequest('status must be active or suspended');
@@ -104,7 +158,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/adjustments', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'finance.write');
     const body = await readJson(request);
     const targetId = String(body.userId || '');
     const amountCents = Number(body.amountCents);
@@ -137,7 +191,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.get('/api/admin/withdrawals', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'withdrawals.read');
     const url = new URL(request.url);
     const status = url.searchParams.get('status');
     return json({
@@ -147,7 +201,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/withdrawals/:id/decision', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'withdrawals.decide');
     const body = await readJson(request);
     const updated = await decideWithdrawal(ctx, admin, params.id, String(body.decision || ''), body.note);
     await notify(ctx.db, {
@@ -169,7 +223,7 @@ export function registerAdminRoutes(router, ctx) {
   // Record a payout that happened manually, outside the platform. This is a
   // record, not a payment: no provider is called and no balance moves.
   router.post('/api/admin/withdrawals/:id/payment', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'withdrawals.pay');
     await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const result = await recordPayout({ ...ctx, ip: clientIp(request) }, admin, params.id, body);
@@ -185,14 +239,14 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.get('/api/admin/withdrawals/payments', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'withdrawals.read');
     return json({ payments: await listWithdrawalPayments(ctx.db) });
   });
 
   /* ------------------------------- MFA -------------------------------- */
 
   router.get('/api/admin/mfa/status', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'mfa.self');
     const row = await ctx.db.get('SELECT totp_enabled, totp_confirmed_at FROM users WHERE id = ?', [admin.id]);
     const codes = await ctx.db.get('SELECT COUNT(*) AS c FROM admin_recovery_codes WHERE user_id = ? AND used_at IS NULL', [admin.id]);
     return json({
@@ -205,7 +259,7 @@ export function registerAdminRoutes(router, ctx) {
   // Enrolment: returns the secret and the otpauth URI once. Nothing is enabled
   // until the admin proves the app works by sending back a valid code.
   router.post('/api/admin/mfa/enrol', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'mfa.self');
     const secret = generateTotpSecret();
     await ctx.db.run('UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?', [secret, admin.id]);
     const codes = await generateRecoveryCodes(8);
@@ -225,7 +279,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/mfa/confirm', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'mfa.self');
     const body = await readJson(request);
     const row = await ctx.db.get('SELECT totp_secret FROM users WHERE id = ?', [admin.id]);
     if (!row?.totp_secret) throw errors.conflict('MFA_NOT_STARTED', 'Start enrolment first');
@@ -241,7 +295,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/mfa/disable', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'mfa.self');
     await requireMfa(ctx, admin, request);
     await ctx.db.run('UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_confirmed_at = NULL WHERE id = ?', [admin.id]);
     await ctx.db.run('DELETE FROM admin_recovery_codes WHERE user_id = ?', [admin.id]);
@@ -254,12 +308,12 @@ export function registerAdminRoutes(router, ctx) {
 
   // Reserve and settlements: the two records that turn expected money into money.
   router.get('/api/admin/finance/overview', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'finance.read');
     return json(await financeOverview(ctx.db));
   });
 
   router.post('/api/admin/finance/reserve', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'finance.write');
     await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const movement = await recordReserveMovement(ctx.db, admin, body);
@@ -273,7 +327,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/finance/settlements', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'finance.write');
     await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const result = await recordSettlement(ctx.db, admin, body);
@@ -290,12 +344,12 @@ export function registerAdminRoutes(router, ctx) {
 
   // Platform money settings: the withdrawal fee and the display-only FX rate.
   router.get('/api/admin/settings', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'settings.read');
     return json({ settings: await getPlatformSettings(ctx.db) });
   });
 
   router.post('/api/admin/settings', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'settings.write');
     await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const settings = await updatePlatformSettings(ctx.db, admin, body);
@@ -309,18 +363,18 @@ export function registerAdminRoutes(router, ctx) {
 
   // Withdrawal methods: three states each, and only an admin moves one.
   router.get('/api/admin/withdrawal-methods', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'settings.read');
     const rows = await listMethods(ctx.db);
     return json({ methods: rows.map((r) => ({ ...r, events: undefined })) });
   });
 
   router.get('/api/admin/withdrawal-methods/:id/events', async (request, { auth, params }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'settings.read');
     return json({ events: await methodEvents(ctx.db, params.id) });
   });
 
   router.post('/api/admin/withdrawal-methods/:id/config', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'settings.write');
     const body = await readJson(request);
     const method = await updateMethodConfig(ctx.db, admin, params.id, body);
     await insertAudit(ctx.db, {
@@ -332,7 +386,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/withdrawal-methods/:id/state', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'settings.write');
     await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const method = await setMethodState(ctx.db, admin, params.id, body);
@@ -346,20 +400,20 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.get('/api/admin/finance', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'finance.read');
     return json(await platformPosition(ctx.db));
   });
 
   // BitLabs reconciliation: revenue vs credited rewards, read-only.
   router.get('/api/admin/providers/bitlabs/reconciliation', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'providers.read');
     return json(await bitlabsReconciliation(ctx.db, ctx.config));
   });
 
   /* ---------------------------- policies -------------------------- */
 
   router.get('/api/admin/policies', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'policies.read');
     return json({
       versions: await listVersions(ctx.db),
       reviewItems: reviewItems(),
@@ -367,7 +421,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.get('/api/admin/policies/acceptances', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'policies.read');
     const url = new URL(request.url);
     return json({
       acceptances: await acceptanceReport(ctx.db, {
@@ -378,7 +432,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/policies', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'policies.write');
     const body = await readJson(request);
     const result = await publishVersion(ctx.db, {
       key: body.key, lang: body.lang, title: body.title, body: body.body,
@@ -396,19 +450,19 @@ export function registerAdminRoutes(router, ctx) {
   /* --------------------------- support ---------------------------- */
 
   router.get('/api/admin/support/tickets', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'support.read');
     const url = new URL(request.url);
     const status = url.searchParams.get('status');
     return json({ tickets: await listAllTickets(ctx.db, { status: status || null }) });
   });
 
   router.get('/api/admin/support/tickets/:id', async (request, { auth, params }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'support.read');
     return json(await getTicket(ctx.db, null, params.id, { admin: true }));
   });
 
   router.post('/api/admin/support/tickets/:id/messages', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'support.write');
     const body = await readJson(request);
     await getTicket(ctx.db, null, params.id, { admin: true });
     await addMessage(ctx.db, {
@@ -424,7 +478,7 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.post('/api/admin/support/tickets/:id/status', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'support.write');
     const body = await readJson(request);
     await getTicket(ctx.db, null, params.id, { admin: true });
     const result = await setTicketStatus(ctx.db, params.id, String(body.status || ''));
@@ -439,7 +493,7 @@ export function registerAdminRoutes(router, ctx) {
   /* ------------------------ reward management --------------------- */
 
   router.get('/api/admin/ledger', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'ledger.read');
     const url = new URL(request.url);
     const kind = url.searchParams.get('kind');
     const limit = Math.min(500, Number(url.searchParams.get('limit') || 100));
@@ -456,7 +510,7 @@ export function registerAdminRoutes(router, ctx) {
   // Reverse a credit with a written reason. The reversal is its own ledger
   // entry: history is never edited. The user is notified with the reason.
   router.post('/api/admin/ledger/:id/reverse', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
+    const admin = requireCapability(auth, 'ledger.reverse');
     const body = await readJson(request);
     const reason = String(body.reason || '').trim();
     if (reason.length < 8) throw errors.badRequest('A written reason of at least 8 characters is required');
@@ -512,7 +566,7 @@ export function registerAdminRoutes(router, ctx) {
   /* --------------------------- fraud alerts ----------------------- */
 
   router.get('/api/admin/fraud', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'fraud.read');
     const url = new URL(request.url);
     const severity = url.searchParams.get('severity');
     const kind = url.searchParams.get('kind');
@@ -528,7 +582,7 @@ export function registerAdminRoutes(router, ctx) {
   /* ------------------------ provider monitoring ------------------- */
 
   router.get('/api/admin/providers', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'providers.read');
     const bitlabs = await bitlabsReconciliation(ctx.db, ctx.config);
     return json({
       providers: providerStatus(ctx.config),
@@ -538,12 +592,12 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   router.get('/api/admin/audit-log', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'audit.read');
     return json({ entries: await listAudit(ctx.db) });
   });
 
   router.get('/api/admin/activity', async (request, { auth }) => {
-    requireAdmin(auth);
+    requireCapability(auth, 'audit.read');
     return json({ activity: await listActivity(ctx.db), providerEvents: await listProviderEvents(ctx.db) });
   });
 }
