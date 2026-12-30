@@ -42,6 +42,8 @@ export async function createWithdrawal(ctx, user, input) {
   // Once any method is live, a request must name one that is actually live for
   // this user's country. Before that, nothing is offered and the free-text
   // method is only ever a staging artefact.
+  let network = null;
+  let networkConfirmedAt = null;
   const live = await db.all("SELECT * FROM withdrawal_methods WHERE state = 'live'");
   if (live.length) {
     const chosen = live.find((m) => m.id === method && methodServesCountry(m, user.country));
@@ -51,7 +53,16 @@ export async function createWithdrawal(ctx, user, input) {
         { offered: live.filter((m) => methodServesCountry(m, user.country)).map((m) => m.id) });
     }
     if (chosen.requires_network) {
-      validateCryptoDestination(input.network, input.destination);
+      const checked = validateCryptoDestination(input.network, input.destination);
+      // An EVM address fits both ERC20 and BEP20, so the user has to confirm the
+      // network explicitly. Without that confirmation there is no request.
+      if (checked.confirmRequired && input.networkConfirmed !== true) {
+        throw errors.conflict('NETWORK_CONFIRMATION_REQUIRED',
+          'Confirm the network before requesting this withdrawal: the same 0x address can be ERC20 or BEP20, and a transfer on the wrong network cannot be recovered.',
+          { network: checked.network, ambiguous: checked.ambiguous, warning: checked.warning });
+      }
+      network = checked.network;
+      networkConfirmedAt = nowIso();
     }
   }
 
@@ -110,6 +121,7 @@ export async function createWithdrawal(ctx, user, input) {
   await insertWithdrawal(db, {
     id, userId: user.id, amountCents, method, destination,
     status: 'requested', holdEntryId: entry.id, createdAt, dueAt, sequence,
+    network, networkConfirmed: Boolean(network), networkConfirmedAt,
   });
   await flagActivity(db, {
     userId: user.id, kind: 'withdrawal_requested', severity: 'info',
@@ -214,6 +226,21 @@ export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
   }
   if (request.due_at && Date.parse(request.due_at) > Date.now()) {
     throw errors.conflict('NOT_DUE_YET', 'This withdrawal is not due yet', { dueAt: request.due_at });
+  }
+  // The network the user confirmed is the only network this payout may use. A
+  // mismatch is a hard stop: money sent on the wrong chain cannot be recovered.
+  if (request.network) {
+    const paidNetwork = String(input.network ?? '').trim().toUpperCase();
+    if (!paidNetwork) {
+      throw errors.conflict('NETWORK_CONFIRMATION_REQUIRED',
+        'Name the network being paid before recording this payout',
+        { confirmedNetwork: request.network });
+    }
+    if (paidNetwork !== String(request.network).toUpperCase()) {
+      throw errors.conflict('NETWORK_MISMATCH',
+        'The payout network does not match the network the user confirmed. Nothing was recorded.',
+        { confirmedNetwork: request.network, requestedNetwork: paidNetwork });
+    }
   }
   // Liquidity gate: money can only leave if it has actually arrived or the
   // reserve covers it. Expected revenue never counts.
