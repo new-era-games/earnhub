@@ -10,7 +10,7 @@ import { notify } from '../../services/notifications.js';
 import { providerStatus } from '../../services/providers.js';
 import { listVersions, publishVersion, acceptanceReport, reviewItems } from '../../services/policies.js';
 import { postLedgerEntry } from '../../services/ledger.js';
-import { releaseMatureRewards, releaseOneReward, cancelReward } from '../../services/rewards.js';
+import { releaseMatureRewards, releaseOneReward, cancelReward, debitRewardCredit } from '../../services/rewards.js';
 import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
@@ -321,7 +321,7 @@ export function registerAdminRoutes(router, ctx) {
 
     const entry = await getLedgerEntryById(ctx.db, params.id);
     if (!entry) throw errors.notFound('Ledger entry not found');
-    const reversible = ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'];
+    const reversible = ['reward_pending', 'task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'];
     if (!reversible.includes(entry.kind)) throw errors.badRequest('Only a reward credit can be reversed here');
     if (Number(entry.amount_cents) <= 0) throw errors.badRequest('This entry is not a credit');
 
@@ -332,10 +332,9 @@ export function registerAdminRoutes(router, ctx) {
 
     let posted;
     try {
-      posted = await postLedgerEntry(ctx.db, {
-        userId: entry.user_id,
-        kind: 'reward_reversal',
-        amountCents: -Number(entry.amount_cents),
+      posted = await debitRewardCredit(ctx.db, {
+        creditEntry: entry,
+        amountCents: Number(entry.amount_cents),
         refType: 'admin_reversal',
         refId: entry.id,
         idempotencyKey: `admin:reverse:${entry.id}`,

@@ -103,7 +103,7 @@ export async function claimTask(ctx, user, taskIdOrSlug, idempotencyKey, ip) {
 
   const { entry, duplicate } = await postLedgerEntry(db, {
     userId: user.id,
-    kind: 'task_reward',
+    kind: 'reward_pending',
     amountCents: completion.rewardCents,
     refType: 'task_completion',
     refId: completion.id,
@@ -131,7 +131,7 @@ export async function maybeRewardReferrer(db, config, invitedUserId, ip = null) 
 
   const { entry } = await postLedgerEntry(db, {
     userId: invited.referred_by,
-    kind: 'referral_reward',
+    kind: 'reward_pending',
     amountCents: REFERRAL_REWARD_CENTS,
     refType: 'referral',
     refId: invitedUserId,

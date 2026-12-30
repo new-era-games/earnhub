@@ -101,4 +101,29 @@ describe('pending -> available release', () => {
     const later = await releaseMatureRewards(custom.db, { olderThanDays: custom.config.pendingHoldDays, now: new Date(Date.now() + 8 * DAY) });
     assert.equal(later.released.length, 1);
   });
+
+  test('a reversal debits pending while held and available after release', async () => {
+    await ctx.request(signed({ userId, transactionId: 'buck-1', currencyAmount: '2.00', status: 'credited' }));
+    const held = await ctx.db.get("SELECT id FROM ledger_entries WHERE ref_id = 'buck-1' AND kind = 'reward_pending'");
+    const before = await wallet();
+    const reversed = await ctx.request(`/api/admin/ledger/${held.id}/reverse`, {
+      method: 'POST', token: admin.token, body: { reason: 'held reward reversal test' },
+    });
+    assert.equal(reversed.status, 200);
+    const afterHeld = await wallet();
+    assert.equal(afterHeld.pendingCents, before.pendingCents - 200);
+    assert.equal(afterHeld.availableCents, before.availableCents, 'a held reward never touches available');
+
+    await ctx.request(signed({ userId, transactionId: 'buck-2', currencyAmount: '2.00', status: 'credited' }));
+    const credit2 = await ctx.db.get("SELECT id FROM ledger_entries WHERE ref_id = 'buck-2' AND kind = 'reward_pending'");
+    await ctx.request(`/api/admin/rewards/${credit2.id}/release`, { method: 'POST', token: admin.token });
+    const beforeRel = await wallet();
+    const reversed2 = await ctx.request(`/api/admin/ledger/${credit2.id}/reverse`, {
+      method: 'POST', token: admin.token, body: { reason: 'released reward reversal test' },
+    });
+    assert.equal(reversed2.status, 200);
+    const afterRel = await wallet();
+    assert.equal(afterRel.availableCents, beforeRel.availableCents - 200, 'a released reward comes out of available');
+    assert.equal(afterRel.pendingCents, beforeRel.pendingCents);
+  });
 });
