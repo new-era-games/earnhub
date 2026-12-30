@@ -1,6 +1,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from './helpers.js';
+import { guardRequest } from '../src/http/app.js';
 
 // The app is served from a *.pages.dev subdomain, which is not a zone this
 // account owns, so a Cloudflare custom WAF rule cannot be attached to it. These
@@ -52,6 +53,15 @@ describe('edge guard: scanner paths, odd methods and oversized bodies', () => {
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
     assert.equal(res.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  });
+
+  it('the same guard covers paths the app shell would answer', () => {
+    // The Worker serves the client for anything outside /api/, so the guard has
+    // to run before that branch or a scanner gets the app shell and a 200.
+    const res = guardRequest(new Request('https://earnhub.test/.env'), new URL('https://earnhub.test/.env'));
+    assert.equal(res.status, 404);
+    const normal = guardRequest(new Request('https://earnhub.test/'), new URL('https://earnhub.test/'));
+    assert.equal(normal, null, 'the page itself is not a scanner path');
   });
 
   it('leaves every normal request alone', async () => {
