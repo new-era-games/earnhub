@@ -200,7 +200,10 @@ const ROUTES = {
 
 // Policies are public: someone deciding whether to sign up must be able to
 // read them before they have an account.
-const PROTECTED = new Set(['dashboard', 'tasks', 'offers', 'wallet', 'referrals', 'notifications', 'faq', 'support', 'settings', 'profile', 'admin']);
+// The FAQ is public like the policies: a visitor deciding whether to sign up
+// must be able to read how earning works without an account. Support tickets,
+// user data and every admin screen stay behind sign-in.
+const PROTECTED = new Set(['dashboard', 'tasks', 'offers', 'wallet', 'referrals', 'notifications', 'support', 'settings', 'profile', 'admin']);
 
 function currentRoute() {
   const hash = location.hash.replace(/^#\/?/, '');
