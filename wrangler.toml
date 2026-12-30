@@ -20,7 +20,7 @@ CPX_ENABLED = "false"
 # Worker secret; this flag alone cannot credit anything without it.
 OFFERWALLGG_ENABLED = "true"
 # Days a reward stays pending before it can be released. Owner-set.
-PENDING_HOLD_DAYS = "62"
+PENDING_HOLD_DAYS = "35"
 COOKIE_SAMESITE = "Lax"
 
 # Staging database, created 2026-12-29. The production database

@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp } from './helpers.js';
+import { makeApp, getPendingBalance } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 
 describe('tasks and reward claims', () => {
@@ -32,7 +32,7 @@ describe('tasks and reward claims', () => {
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'PROVIDER_VERIFICATION_REQUIRED');
-    assert.equal(await getBalance(ctx.db, userId), 0);
+    assert.equal(await getPendingBalance(ctx.db, userId), 0);
   });
 
   it('refuses a claim when the server-side requirement is not met', async () => {
@@ -41,7 +41,7 @@ describe('tasks and reward claims', () => {
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'TASK_REQUIREMENT_NOT_MET');
-    assert.equal(await getBalance(ctx.db, userId), 0);
+    assert.equal(await getPendingBalance(ctx.db, userId), 0);
   });
 
   it('pays the reward once the requirement is satisfied', async () => {
@@ -51,8 +51,8 @@ describe('tasks and reward claims', () => {
     });
     assert.equal(res.status, 201);
     assert.equal(res.body.rewardCents, 20);
-    assert.equal(res.body.balanceCents, 20);
-    assert.equal(await getBalance(ctx.db, userId), 20);
+    assert.equal(res.body.balanceCents, 0, 'the reward is pending, not spendable');
+    assert.equal(await getPendingBalance(ctx.db, userId), 20);
   });
 
   it('replays the same claim without paying twice', async () => {
@@ -61,7 +61,7 @@ describe('tasks and reward claims', () => {
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.duplicate, true);
-    assert.equal(await getBalance(ctx.db, userId), 20);
+    assert.equal(await getPendingBalance(ctx.db, userId), 20);
   });
 
   it('refuses a second claim of the same task with a new key', async () => {
@@ -70,7 +70,7 @@ describe('tasks and reward claims', () => {
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'ALREADY_COMPLETED');
-    assert.equal(await getBalance(ctx.db, userId), 20);
+    assert.equal(await getPendingBalance(ctx.db, userId), 20);
   });
 
   it('refuses an idempotency key reused across different tasks', async () => {
@@ -102,7 +102,7 @@ describe('tasks and reward claims', () => {
     })));
     const created = results.filter((r) => r.status === 201).length;
     assert.equal(created, 1);
-    assert.equal(await getBalance(ctx.db, fresh.body.user.id), 20);
+    assert.equal(await getPendingBalance(ctx.db, fresh.body.user.id), 20);
     const entries = await ctx.db.get('SELECT COUNT(*) AS n FROM ledger_entries WHERE user_id = ?', [fresh.body.user.id]);
     assert.equal(Number(entries.n), 1);
   });
@@ -116,15 +116,15 @@ describe('tasks and reward claims', () => {
     });
     assert.equal(claim.status, 409);
     assert.equal(claim.body.error.code, 'DAILY_CAP_REACHED');
-    assert.equal(await getBalance(capped.db, res.body.user.id), 0);
+    assert.equal(await getPendingBalance(capped.db, res.body.user.id), 0);
   });
 
   it('shows the wallet summary from the ledger', async () => {
     const res = await ctx.request('/api/wallet', { token });
     assert.equal(res.status, 200);
-    assert.equal(res.body.wallet.balanceCents, 20);
+    assert.equal(res.body.wallet.balances.pendingCents, 20);
     assert.equal(res.body.entries.length, 1);
-    assert.equal(res.body.entries[0].kind, 'task_reward');
+    assert.equal(res.body.entries[0].kind, 'reward_pending');
   });
 
   it('lists the user completions', async () => {

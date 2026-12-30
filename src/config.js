@@ -77,7 +77,7 @@ export function loadConfig(overrides = {}) {
     // How long a reward stays in pending before it can become available. The
     // owner sets this; 62 days is the provider's maximum hold, not a rule of
     // the code. Change PENDING_HOLD_DAYS and redeploy - no code change.
-    pendingHoldDays: Number(env.PENDING_HOLD_DAYS || 62),
+    pendingHoldDays: Number(env.PENDING_HOLD_DAYS || 35),
     email: {
       // 'none' until a real provider (API key + verified sender) is configured.
       transport: env.EMAIL_TRANSPORT || 'none',

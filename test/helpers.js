@@ -3,6 +3,7 @@ import { migrate } from '../src/db/migrate.js';
 import { loadConfig } from '../src/config.js';
 import { seed } from '../src/seed.js';
 import { createApp } from '../src/http/app.js';
+import { computeBalances } from '../src/services/balances.js';
 
 export async function makeApp(overrides = {}) {
   const db = new SqliteDriver(':memory:');
@@ -57,3 +58,8 @@ export async function makeApp(overrides = {}) {
 }
 
 export const ip = (address) => ({ 'x-forwarded-for': address });
+
+/** Rewards now land in the pending bucket under the hold policy. */
+export async function getPendingBalance(db, userId) {
+  return (await computeBalances(db, userId)).pendingCents;
+}

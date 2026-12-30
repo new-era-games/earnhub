@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp } from './helpers.js';
+import { makeApp, getPendingBalance } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 import { hmacHex } from '../src/core/ids.js';
 
@@ -32,7 +32,7 @@ describe('provider callbacks: signed, replay-safe, never simulated', () => {
       method: 'POST', body, raw: true, headers: signed(body, 'deadbeef'),
     });
     assert.equal(res.status, 401);
-    assert.equal(await getBalance(ctx.db, user.body.user.id), 0);
+    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 0);
   });
 
   it('logs a bad signature as a high-severity flag', async () => {
@@ -48,7 +48,7 @@ describe('provider callbacks: signed, replay-safe, never simulated', () => {
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.credited, true);
-    assert.equal(await getBalance(ctx.db, user.body.user.id), 15);
+    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 15);
   });
 
   it('never credits the same provider event twice', async () => {
@@ -59,7 +59,7 @@ describe('provider callbacks: signed, replay-safe, never simulated', () => {
     assert.equal(res.status, 200);
     assert.equal(res.body.duplicate, true);
     assert.equal(res.body.credited, false);
-    assert.equal(await getBalance(ctx.db, user.body.user.id), 15);
+    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 15);
   });
 
   it('rejects a non-integer amount', async () => {
@@ -76,7 +76,7 @@ describe('provider callbacks: signed, replay-safe, never simulated', () => {
       method: 'POST', body, raw: true, headers: signed(body),
     });
     assert.equal(res.status, 400);
-    assert.equal(await getBalance(ctx.db, user.body.user.id), 15);
+    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 15);
   });
 
   it('rejects an unknown user', async () => {

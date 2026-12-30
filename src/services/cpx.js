@@ -1,7 +1,8 @@
 import { errors } from '../core/errors.js';
 import { newId, md5Hex } from '../core/ids.js';
-import { getUserById, insertProviderEventIfAbsent, markProviderEventProcessed, nowIso } from '../db/repo.js';
+import { getUserById, insertProviderEventIfAbsent, markProviderEventProcessed, nowIso, getLedgerEntryByKey } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
+import { debitRewardCredit } from './rewards.js';
 import { flagActivity } from './fraud.js';
 
 /**
@@ -98,7 +99,7 @@ export async function handleCpxPostback(ctx, params, ip) {
 
   if (status === '1') {
     const { entry, duplicate } = await postLedgerEntry(db, {
-      userId, kind: 'survey_reward', amountCents,
+      userId, kind: 'reward_pending', amountCents,
       refType: 'cpx_transaction', refId: transId,
       idempotencyKey: `cpx:${transId}`,
       memo: `CPX survey reward (offer ${offerId}, revenue ${(revenueCents ?? 0) / 100} USD)`,
@@ -109,14 +110,30 @@ export async function handleCpxPostback(ctx, params, ip) {
     return { ok: true, duplicate, credited: !duplicate, transId, amountCents, balance: entry };
   }
 
-  // Chargeback: reverse the credit through the ledger (never edit history).
-  const { duplicate } = await postLedgerEntry(db, {
-    userId, kind: 'withdrawal_reversal', amountCents: -amountCents,
-    refType: 'cpx_chargeback', refId: transId,
-    idempotencyKey: `cpx:${transId}:chargeback`,
-    memo: `CPX chargeback for transaction ${transId}`,
-    createdBy: 'provider:cpx',
-  });
+  // Chargeback: reverse the credit through the ledger (never edit history),
+  // out of pending while the reward is still held and out of available once it
+  // has been released.
+  const credit = await getLedgerEntryByKey(db, `cpx:${transId}`);
+  const { duplicate } = credit
+    ? { duplicate: (await getLedgerEntryByKey(db, `cpx:${transId}:chargeback`)) !== undefined }
+    : { duplicate: false };
+  if (!duplicate) {
+    if (credit) {
+      await debitRewardCredit(db, {
+        creditEntry: credit, amountCents,
+        idempotencyKey: `cpx:${transId}:chargeback`, refType: 'cpx_chargeback', refId: transId,
+        memo: `CPX chargeback for transaction ${transId}`, createdBy: 'provider:cpx',
+      });
+    } else {
+      await postLedgerEntry(db, {
+        userId, kind: 'reward_reversal', amountCents: -amountCents,
+        refType: 'cpx_chargeback', refId: transId,
+        idempotencyKey: `cpx:${transId}:chargeback`,
+        memo: `CPX chargeback for transaction ${transId}`,
+        createdBy: 'provider:cpx',
+      });
+    }
+  }
   await markProviderEventProcessed(db, 'cpx', eventId, duplicate ? 'duplicate-chargeback' : 'charged_back');
   return { ok: true, duplicate, credited: false, chargeback: true, transId, amountCents };
 }

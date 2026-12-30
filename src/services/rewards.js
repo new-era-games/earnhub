@@ -74,6 +74,31 @@ async function moveToAvailable(db, entry, { createdBy }) {
   });
 }
 
+/**
+ * Take a reward back the way it was given: out of pending while it is still
+ * held, out of available once it has been released. Debits are never posted to
+ * the wrong bucket, so a reversal can never create a negative available balance
+ * from a reward the user could not spend yet.
+ */
+export async function debitRewardCredit(db, {
+  creditEntry, amountCents, idempotencyKey, refType = 'reward_reversal', refId = null,
+  memo = null, createdBy = 'system',
+}) {
+  const released = await db.get(
+    'SELECT id FROM ledger_entries WHERE idempotency_key = ?', [`release:${creditEntry.id}:available`],
+  );
+  return postLedgerEntry(db, {
+    userId: creditEntry.user_id,
+    kind: released ? 'reward_reversal' : 'reward_pending',
+    amountCents: -Math.abs(amountCents),
+    refType,
+    refId: refId ?? creditEntry.id,
+    idempotencyKey,
+    memo,
+    createdBy,
+  });
+}
+
 export async function releaseMatureRewards(db, { now = new Date(), olderThanDays = DEFAULT_HOLD_DAYS, limit = 200, createdBy = 'scheduler' } = {}) {
   if (!Number.isFinite(olderThanDays) || olderThanDays < 0) throw errors.badRequest('olderThanDays must be a non-negative number');
   const cutoff = cutoffIso(olderThanDays, now);

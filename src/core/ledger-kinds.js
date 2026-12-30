@@ -13,7 +13,9 @@ export const BUCKETS = {
 
 export const ALL_KINDS = Object.values(BUCKETS).flat();
 
-export const CREDIT_KINDS = ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'];
+// Every reward credit lands in pending under the hold policy, so it counts as
+// a credit for the daily cap and for admin reversals.
+export const CREDIT_KINDS = ['reward_pending', 'task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'];
 
 export function bucketOf(kind) {
   for (const [bucket, kinds] of Object.entries(BUCKETS)) {
