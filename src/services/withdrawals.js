@@ -48,6 +48,15 @@ export async function createWithdrawal(ctx, user, input) {
   let networkConfirmedAt = null;
   const live = await db.all("SELECT * FROM withdrawal_methods WHERE state = 'live'");
   const named = await db.get('SELECT * FROM withdrawal_methods WHERE id = ?', [method]);
+  // A method may set a higher floor than the platform minimum. The form shows
+  // that floor, so the server has to refuse the same amounts it shows.
+  const methodMinCents = Math.max(
+    config.minWithdrawalCents,
+    Number(named?.min_cents) > 0 ? Number(named.min_cents) : 0,
+  );
+  if (amountCents < methodMinCents) {
+    throw errors.badRequest(`Minimum withdrawal for this method is ${methodMinCents} cents`);
+  }
   // A method we know about must be live and must serve this country. An unknown
   // method is only tolerated while nothing at all is live (staging plumbing).
   if (named) {

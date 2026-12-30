@@ -158,7 +158,7 @@ export function registerUserRoutes(router, ctx) {
   // once an admin has configured it, and it is selectable only when it is live.
   router.get('/api/withdrawal-methods', async (request, { auth }) => {
     const user = requireUser(auth);
-    return json(await listMethodsForUser(ctx.db, user));
+    return json(await listMethodsForUser(ctx.db, user, ctx.config));
   });
 
   router.patch('/api/me', async (request, { auth }) => {
