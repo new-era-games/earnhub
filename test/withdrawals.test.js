@@ -23,7 +23,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
   let ctx; let token; let userId; let adminToken; let balanceBefore;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
     await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const user = await ctx.register('payer@test.local');
@@ -183,7 +183,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
   });
 
   it('refuses to record a payout while withdrawals are disabled', async () => {
-    const off = await makeApp({ MIN_WITHDRAWAL_CENTS: '100' });
+    const off = await makeApp({ REWARD_MATURITY_DAYS: '0', MIN_WITHDRAWAL_CENTS: '100' });
     const admin = await off.makeAdmin();
     const res = await off.request('/api/admin/withdrawals/wd_any/payment', {
       method: 'POST', token: admin.token, body: { idempotencyKey: 'pay-off', providerRef: 'X-1' },

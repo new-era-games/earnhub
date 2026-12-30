@@ -8,7 +8,7 @@ describe('four balances derived from the ledger', () => {
   let ctx; let userId; let token; let adminToken;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
     await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const user = await ctx.register('buckets@test.local');

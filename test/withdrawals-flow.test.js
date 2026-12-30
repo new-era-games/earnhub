@@ -13,7 +13,7 @@ describe('withdrawal cycle: request -> approve -> payout, and request -> reject'
   const buckets = async () => computeBalances(ctx.db, userId);
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
     await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const reg = await ctx.register('cycle@test.local');

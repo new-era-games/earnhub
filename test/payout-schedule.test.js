@@ -18,7 +18,7 @@ describe('payout schedule and reversal safety', () => {
   let ctx, admin, token, userId;
 
   before(async () => {
-    ctx = await makeApp({ OFFERWALLGG_ENABLED: 'true', OFFERWALLGG_SECRET: SECRET, WITHDRAWALS_ENABLED: 'true' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', OFFERWALLGG_ENABLED: 'true', OFFERWALLGG_SECRET: SECRET, WITHDRAWALS_ENABLED: 'true' });
     await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const reg = await ctx.register('sched@test.local');
@@ -36,7 +36,7 @@ describe('payout schedule and reversal safety', () => {
   });
 
   test('the first request is due in 40 days, the next one in 10', async () => {
-    const first = await ctx.request('/api/withdrawals', { method: 'POST', token, body: { amountCents: 500, method: 'vodafone_cash', destination: '01000000000' } });
+    const first = await ctx.request('/api/withdrawals', { method: 'POST', token, body: { amountCents: 600, method: 'vodafone_cash', destination: '01000000000' } });
     assert.equal(first.status, 201);
     const row = await ctx.db.get('SELECT * FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC', [userId]);
     assert.equal(Number(row.sequence), 1);
@@ -46,7 +46,7 @@ describe('payout schedule and reversal safety', () => {
     const decision = await ctx.request(`/api/admin/withdrawals/${row.id}/decision`, { method: 'POST', token: admin.token, body: { decision: 'reject', note: 'schedule test' } });
     assert.equal(decision.status, 200);
 
-    const second = await ctx.request('/api/withdrawals', { method: 'POST', token, body: { amountCents: 500, method: 'vodafone_cash', destination: '01000000000' } });
+    const second = await ctx.request('/api/withdrawals', { method: 'POST', token, body: { amountCents: 600, method: 'vodafone_cash', destination: '01000000000' } });
     assert.equal(second.status, 201);
     const row2 = await ctx.db.get('SELECT * FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC', [userId]);
     assert.equal(Number(row2.sequence), 2);
