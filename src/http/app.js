@@ -21,6 +21,13 @@ function corsHeaders(config, origin) {
   headers.set('access-control-max-age', '600');
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'no-referrer');
+  // The same protections the HTML carries, on every API answer: a browser
+  // never renders these bodies, but a scanner or a proxy should still see a
+  // consistent, locked-down response.
+  headers.set('strict-transport-security', 'max-age=63072000; includeSubDomains');
+  headers.set('x-frame-options', 'DENY');
+  headers.set('cross-origin-opener-policy', 'same-origin');
+  headers.set('cross-origin-resource-policy', 'same-origin');
   return headers;
 }
 
@@ -36,6 +43,38 @@ function withCors(response, cors) {
   return new Response(response.body, { status: response.status, headers });
 }
 
+// Application-layer guard, in place of a WAF rule: the deployment lives on a
+// *.pages.dev subdomain, which is not a zone this account owns, so Cloudflare's
+// custom WAF rules cannot be attached to it. These checks are the same shape a
+// WAF rule would take, and they only ever touch requests no real client sends.
+const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS']);
+// Paths that only a scanner asks for. Real clients never request these, and the
+// app has no routes for them, so a 404 is both safe and truthful.
+const SCANNER_PATHS = ['/.env', '/.git', '/wp-', '/xmlrpc.php', '/phpmyadmin', '/phpinfo',
+  '/cgi-bin', '/.aws/', '/.ssh/', '/etc/passwd', '/actuator', '/server-status', '/.well-known/../'];
+const MAX_BODY_BYTES = 256 * 1024;
+
+function guardRequest(request, url) {
+  if (!ALLOWED_METHODS.has(request.method)) {
+    return new Response(JSON.stringify({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' } }),
+      { status: 405, headers: { 'content-type': 'application/json', allow: 'GET, HEAD, POST, PATCH, DELETE, OPTIONS' } });
+  }
+  const raw = `${url.pathname}${url.search}`.toLowerCase();
+  const decoded = (() => { try { return decodeURIComponent(raw); } catch { return raw; } })();
+  const hostile = decoded.includes('..') || decoded.includes('\u0000') || raw.includes('%00')
+    || SCANNER_PATHS.some((needle) => decoded.startsWith(needle) || decoded.includes(needle));
+  if (hostile) {
+    return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Not found' } }),
+      { status: 404, headers: { 'content-type': 'application/json' } });
+  }
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    return new Response(JSON.stringify({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' } }),
+      { status: 413, headers: { 'content-type': 'application/json' } });
+  }
+  return null;
+}
+
 export function createApp({ config, db }) {
   const ctx = { config, db };
   const router = createRouter();
@@ -49,6 +88,9 @@ export function createApp({ config, db }) {
     const url = new URL(request.url);
     const cors = corsHeaders(config, request.headers.get('origin'));
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+
+    const blocked = guardRequest(request, url);
+    if (blocked) return withCors(blocked, cors);
 
     try {
       const match = router.match(request.method, url.pathname);
