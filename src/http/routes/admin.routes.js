@@ -43,6 +43,7 @@ async function requireMfa(ctx, admin, request) {
 
 import { adminOverview } from '../../services/admin-overview.js';
 import { searchUsers, userProfile } from '../../services/admin-users.js';
+import { financeReport } from '../../services/admin-finance.js';
 import { requireCapability, capabilitiesOf, adminRoleOf, ADMIN_ROLES, ROLE_LABELS, isAdminRole } from '../../services/admin-roles.js';
 
 export function registerAdminRoutes(router, ctx) {
@@ -323,6 +324,14 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   // Reserve and settlements: the two records that turn expected money into money.
+  // The finance report: five money states, revenue, expense, reserve and
+  // settlements, each read from the table that owns it.
+  router.get('/api/admin/finance/report', async (request, { auth }) => {
+    requireCapability(auth, 'finance.read');
+    const url = new URL(request.url);
+    return json(await financeReport(ctx.db, { range: url.searchParams.get('range') || 'daily' }));
+  });
+
   router.get('/api/admin/finance/overview', async (request, { auth }) => {
     requireCapability(auth, 'finance.read');
     return json(await financeOverview(ctx.db));

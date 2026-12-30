@@ -937,10 +937,10 @@ function shortBucket(bucket) {
   return text;
 }
 
-function rangeTabs(active) {
+function rangeTabs(active, action = 'admin-range') {
   const ranges = ['daily', 'weekly', 'monthly', 'yearly'];
   return `<div class="row scroll-x" style="gap:8px;flex-wrap:nowrap">${ranges.map((r) => `
-    <button class="chip ${active === r ? 'gold' : 'off'}" data-action="admin-range" data-range="${r}">${t(`admin.range.${r}`)}</button>`).join('')}</div>`;
+    <button class="chip ${active === r ? 'gold' : 'off'}" data-action="${action}" data-range="${r}">${t(`admin.range.${r}`)}</button>`).join('')}</div>`;
 }
 
 async function adminOverview(draw) {
@@ -1282,36 +1282,77 @@ async function adminSupport(draw) {
 }
 
 async function adminFinance(draw) {
-  const f = await api('/api/admin/finance');
+  const range = state.adminFinanceRange || 'daily';
+  const [f, report] = await Promise.all([
+    api('/api/admin/finance'),
+    api(`/api/admin/finance/report?range=${range}`),
+  ]);
+  const canWrite = adminCan('finance.write');
+  const st = report.states;
+  const stateCards = [
+    ['earned', st.earnedCents],
+    ['confirmed', st.confirmedRevenueCents],
+    ['available', st.availableCents],
+    ['collected', st.collectedCents],
+    ['paid', st.paidCents],
+  ];
   draw(`
-    <div class="grid two">
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.available')}</span><span class="v">${moneyHtml(f.liabilities.availableCents)}</span></div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.pending')}</span><span class="v">${moneyHtml(f.liabilities.pendingCents)}</span></div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.reserved')}</span><span class="v">${moneyHtml(f.liabilities.reservedCents)}</span></div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.paid')}</span><span class="v">${moneyHtml(f.liabilities.paidCents)}</span></div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.revenue')}</span><span class="v">${moneyHtml(f.revenue.confirmedCents)}</span></div>
-        <div class="tiny muted">${t('admin.finance.revenuePending')} ${moneyHtml(f.revenue.pendingCents)}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.rewards')}</span><span class="v">${moneyHtml(f.rewardsIssuedCents)}</span></div></div>
+    <div class="card">
+      <h3>${t('admin.fin.states')}</h3>
+      <p class="tiny muted">${t('admin.fin.statesNote')}</p>
+      <div class="grid three mt-sm">
+        ${stateCards.map(([key, cents]) => `<div class="stat">
+          <span class="k">${t(`admin.fin.state.${key}`)}</span><span class="v">${moneyHtml(cents)}</span>
+          <div class="tiny muted">${t(`admin.fin.state.${key}.note`)}</div></div>`).join('')}
+      </div>
     </div>
-    <div class="card mt">
-      <h3>${t('admin.finance.margin')}</h3>
-      ${f.margin.available
-        ? `<div class="stat mt-sm"><span class="v">${moneyHtml(f.margin.grossMarginCents)}</span></div>`
-        : `<p class="small mt-sm">${t('admin.finance.noMargin')} — ${esc(f.margin.reason)}</p>`}
-      <p class="tiny muted mt-sm">${t('admin.finance.basis', { basis: f.revenue.basis })}</p>
-    </div>
+
     <div class="grid two mt">
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.collected')}</span><span class="v">${moneyHtml(f.collectedCents || 0)}</span></div>
-        <div class="tiny muted">${t('admin.finance.collectedNote')}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.reserve')}</span><span class="v">${moneyHtml(f.reserveCents || 0)}</span></div>
-        <div class="tiny muted">${t('admin.finance.reserveNote')}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.shortfall')}</span><span class="v">${moneyHtml(f.shortfallCents || 0)}</span></div>
-        <div class="tiny muted">${f.funded ? t('admin.finance.funded') : t('admin.finance.notFunded')}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('admin.finance.fees')}</span><span class="v">${moneyHtml(f.withdrawalFeesCents || 0)}</span></div>
-        <div class="tiny muted">${t('admin.finance.feesNote')}</div></div>
+      <div class="card"><h3>${t('admin.fin.revenue')}</h3>
+        <div class="stat mt-sm"><span class="k">${t('admin.fin.totalConfirmed')}</span><span class="v">${moneyHtml(report.revenue.totalConfirmedCents)}</span></div>
+        <div class="tiny muted">${t('admin.fin.providerConfirmed')}: ${money(report.revenue.providerConfirmedCents)}</div>
+        <div class="tiny muted">${t('admin.fin.platformFees')}: ${money(report.revenue.platformFeesCents)}</div>
+        <div class="tiny muted">${t('admin.fin.providerPending')}: ${money(report.revenue.providerPendingCents)}</div>
+        <p class="tiny muted mt-sm">${t('admin.fin.basis', { basis: report.revenue.basis })}</p></div>
+      <div class="card"><h3>${t('admin.fin.expense')}</h3>
+        <div class="stat mt-sm"><span class="k">${t('admin.fin.rewardsIssued')}</span><span class="v">${moneyHtml(report.expense.rewardsIssuedCents)}</span></div>
+        <div class="tiny muted">${t('admin.fin.payouts')}: ${money(report.expense.payoutsRecordedCents)}</div>
+        <p class="tiny muted mt-sm">${t('admin.fin.payoutNote')}</p></div>
     </div>
 
     <div class="card mt">
+      <div class="row between" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <h3>${t('admin.fin.reports')}</h3>${rangeTabs(range, 'admin-fin-range')}
+      </div>
+      <div class="mt-sm"><div class="tiny muted">${t('admin.fin.revenueChart')}</div>
+        ${barChart(report.series, { key: 'revenueCents', label: t('admin.fin.revenueChart'), tone: 'green' })}</div>
+      <div class="mt"><div class="tiny muted">${t('admin.fin.expenseChart')}</div>
+        ${barChart(report.series, { key: 'expenseCents', label: t('admin.fin.expenseChart') })}</div>
+    </div>
+
+    <div class="grid two mt">
+      <div class="card"><h3>${t('admin.fin.reserve')}</h3>
+        <div class="stat mt-sm"><span class="k">${t('admin.fin.reserveBalance')}</span><span class="v">${moneyHtml(report.reserve.balanceCents)}</span></div>
+        <div class="tiny muted">${t('admin.fin.reserveIn')}: ${money(report.reserve.inCents)} · ${t('admin.fin.reserveOut')}: ${money(report.reserve.outCents)}</div>
+        <div class="tiny muted">${t('admin.fin.reserveCount', { n: report.reserve.movements })}</div></div>
+      <div class="card"><h3>${t('admin.fin.settlements')}</h3>
+        <div class="stat mt-sm"><span class="k">${t('admin.fin.settled')}</span><span class="v">${moneyHtml(report.settlements.receivedCents)}</span></div>
+        <div class="tiny muted">${t('admin.fin.settlementCount', { n: report.settlements.count })}</div></div>
+    </div>
+
+    <div class="card mt"><h3>${t('admin.fin.liabilities')}</h3>
+      <div class="grid three mt-sm">
+        <div class="stat"><span class="k">${t('admin.fin.available')}</span><span class="v">${moneyHtml(report.liabilities.availableCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.fin.pending')}</span><span class="v">${moneyHtml(report.liabilities.pendingCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.fin.reserved')}</span><span class="v">${moneyHtml(report.liabilities.reservedCents)}</span></div>
+      </div>
+      <div class="row between mt-sm" style="flex-wrap:wrap;gap:8px">
+        <span class="chip ${report.coverage.funded ? 'on' : 'gold'}">${report.coverage.funded ? t('admin.fin.funded') : t('admin.fin.shortfall', { amount: money(report.coverage.shortfallCents) })}</span>
+        <span class="tiny muted">${t('admin.fin.covered', { amount: money(report.coverage.coveredCents) })}</span>
+      </div>
+    </div>
+
+    ${canWrite ? `<div class="card mt">
       <h3>${t('admin.finance.reserveTitle')}</h3>
       <p class="tiny muted">${t('admin.finance.reserveLede')}</p>
       <form data-action="admin-reserve" class="mt-sm">
@@ -1322,41 +1363,32 @@ async function adminFinance(draw) {
         <div class="field"><label for="rs-reason">${t('admin.finance.reason')}</label>
           <input id="rs-reason" name="reason" /></div>
         <div class="field"><label for="rs-ref">${t('admin.finance.reference')}</label>
-          <input id="rs-ref" name="ref" dir="ltr" /></div>
-        <button class="btn btn-primary" type="submit">${t('admin.finance.saveReserve')}</button>
-      </form>
-    </div>
+          <input id="rs-ref" name="ref" /></div>
+        <button class="btn btn-gold" type="submit">${t('admin.finance.record')}</button>
+      </form></div>
 
-    <div class="card mt">
-      <h3>${t('admin.finance.settlementTitle')}</h3>
-      <p class="tiny muted">${t('admin.finance.settlementLede')}</p>
+    <div class="card mt"><h3>${t('admin.finance.settlementTitle')}</h3>
       <form data-action="admin-settlement" class="mt-sm">
-        <div class="field"><label for="st-provider">${t('admin.finance.provider')}</label>
-          <input id="st-provider" name="provider" value="offerwallgg" dir="ltr" /></div>
-        <div class="field"><label for="st-amount">${t('admin.finance.amount')}</label>
-          <input id="st-amount" name="amount" inputmode="decimal" placeholder="50.00" /></div>
-        <div class="field"><label for="st-ref">${t('admin.finance.reference')}</label>
-          <input id="st-ref" name="reference" dir="ltr" /></div>
-        <div class="field"><label for="st-source">${t('admin.finance.source')}</label>
-          <select id="st-source" name="source">
-            <option value="bank_transfer">bank_transfer</option><option value="wise">wise</option>
-            <option value="paypal">paypal</option><option value="crypto">crypto</option><option value="other">other</option>
-          </select></div>
-        <div class="field"><label for="st-note">${t('admin.finance.note')}</label>
-          <input id="st-note" name="note" /></div>
-        <button class="btn btn-primary" type="submit">${t('admin.finance.saveSettlement')}</button>
-      </form>
-    </div>
+        <div class="field"><label for="st-provider">${t('admin.fin.provider')}</label><input id="st-provider" name="provider" /></div>
+        <div class="field"><label for="st-amount">${t('admin.finance.amount')}</label><input id="st-amount" name="amount" inputmode="decimal" /></div>
+        <div class="field"><label for="st-ref">${t('admin.finance.reference')}</label><input id="st-ref" name="reference" /></div>
+        <div class="field"><label for="st-source">${t('admin.fin.source')}</label><input id="st-source" name="source" value="bank" /></div>
+        <div class="field"><label for="st-start">${t('admin.fin.periodStart')}</label><input id="st-start" name="periodStart" placeholder="2026-12-01" /></div>
+        <div class="field"><label for="st-end">${t('admin.fin.periodEnd')}</label><input id="st-end" name="periodEnd" placeholder="2026-12-31" /></div>
+        <button class="btn btn-gold" type="submit">${t('admin.finance.record')}</button>
+      </form></div>` : ''}
 
-    <div class="section-title"><h2>${t('admin.finance.recent')}</h2></div>
-    <div class="list">
-      ${(f.reserveMovements || []).map((m) => `<div class="item"><div>
-        <div class="title">${m.direction === 'in' ? '+' : '−'} ${moneyHtml(m.amount_cents)}</div>
-        <div class="sub">${esc(m.reason)}${m.ref ? ` · ${esc(m.ref)}` : ''} · ${shortDate(m.created_at)}</div></div></div>`).join('')}
-      ${(f.settlements || []).map((x) => `<div class="item"><div>
-        <div class="title">${esc(x.provider)} · ${moneyHtml(x.amount_cents)}</div>
-        <div class="sub">${esc(x.reference)} · ${esc(x.source)} · ${shortDate(x.received_at)}</div></div></div>`).join('')}
-    </div>`);
+    <div class="card mt"><h3>${t('admin.finance.reserveTitle')}</h3>
+      <div class="scroll-x"><table class="table"><thead><tr><th>${t('admin.when')}</th><th>${t('admin.finance.direction')}</th><th>${t('admin.amount')}</th><th>${t('admin.finance.reason')}</th></tr></thead>
+        <tbody>${(f.reserveMovements || []).map((m) => `<tr><td class="tiny muted">${esc((m.created_at || '').slice(0, 10))}</td>
+          <td>${esc(m.direction)}</td><td>${moneyHtml(m.amount_cents)}</td><td class="tiny muted">${esc(m.reason || '')}</td></tr>`).join('')
+          || `<tr><td colspan="4" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody></table></div></div>
+
+    <div class="card mt"><h3>${t('admin.finance.settlementTitle')}</h3>
+      <div class="scroll-x"><table class="table"><thead><tr><th>${t('admin.when')}</th><th>${t('admin.fin.provider')}</th><th>${t('admin.amount')}</th><th>${t('admin.finance.reference')}</th></tr></thead>
+        <tbody>${(f.settlements || []).map((m) => `<tr><td class="tiny muted">${esc((m.received_at || '').slice(0, 10))}</td>
+          <td>${esc(m.provider)}</td><td>${moneyHtml(m.amount_cents)}</td><td class="tiny muted">${esc(m.reference || '')}</td></tr>`).join('')
+          || `<tr><td colspan="4" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody></table></div></div>`);
 }
 
 async function adminFraud(draw) {
@@ -1636,6 +1668,11 @@ async function handleAction(action, node, form, submitter = null) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-fin-range') {
+      state.adminFinanceRange = node.dataset.range;
+      render();
+      return;
+    }
     if (action === 'admin-wd-filter') {
       state.adminWithdrawalFilters = {
         status: node.querySelector('#aw-status').value,
