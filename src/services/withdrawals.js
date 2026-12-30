@@ -1,4 +1,5 @@
 import { errors } from '../core/errors.js';
+import { methodServesCountry, validateCryptoDestination } from './withdrawal-methods.js';
 import { newId } from '../core/ids.js';
 import {
   insertWithdrawal, getBalanceCents, getWithdrawal, setWithdrawalDecision, nowIso,
@@ -36,6 +37,22 @@ export async function createWithdrawal(ctx, user, input) {
   const destination = String(input.destination || '').trim();
   if (method.length < 3 || destination.length < 4) {
     throw errors.badRequest('Payout method and destination are required');
+  }
+
+  // Once any method is live, a request must name one that is actually live for
+  // this user's country. Before that, nothing is offered and the free-text
+  // method is only ever a staging artefact.
+  const live = await db.all("SELECT * FROM withdrawal_methods WHERE state = 'live'");
+  if (live.length) {
+    const chosen = live.find((m) => m.id === method && methodServesCountry(m, user.country));
+    if (!chosen) {
+      throw errors.conflict('METHOD_NOT_AVAILABLE',
+        'That withdrawal method is not available for your country. Choose one of the offered methods.',
+        { offered: live.filter((m) => methodServesCountry(m, user.country)).map((m) => m.id) });
+    }
+    if (chosen.requires_network) {
+      validateCryptoDestination(input.network, input.destination);
+    }
   }
 
   // One open request at a time: a second request while one is waiting is a
