@@ -72,6 +72,8 @@ export function loadConfig(overrides = {}) {
       // The secret is a Worker secret (wrangler secret put OFFERWALLGG_SECRET),
       // never a value in this repository.
       enabled: bool(env.OFFERWALLGG_ENABLED, false),
+      // live: the placement is approved and users may be sent to the wall.
+      live: bool(env.OFFERWALLGG_LIVE, false),
       secret: env.OFFERWALLGG_SECRET || '',
     },
     email: {
