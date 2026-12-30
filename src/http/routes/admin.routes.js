@@ -21,6 +21,7 @@ import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
   listActivity, adminStats, listProviderEvents, listWithdrawalPayments, nowIso,
+  withdrawalStatusTotals, getWithdrawalDetail,
   listAllLedgerEntries, listActivityFiltered, getLedgerEntryById, getLedgerEntryByKey,
 } from '../../db/repo.js';
 
@@ -187,11 +188,36 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/withdrawals', async (request, { auth }) => {
     requireCapability(auth, 'withdrawals.read');
     const url = new URL(request.url);
-    const status = url.searchParams.get('status');
+    const status = ['requested', 'approved', 'rejected', 'paid', 'cancelled'].includes(url.searchParams.get('status'))
+      ? url.searchParams.get('status') : null;
+    const search = (url.searchParams.get('search') || '').trim().slice(0, 120);
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 50)));
+    const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
+    const [rows, totals] = await Promise.all([
+      listWithdrawals(ctx.db, { status, search, limit, offset }),
+      withdrawalStatusTotals(ctx.db),
+    ]);
     return json({
       enabled: ctx.config.withdrawalsEnabled,
-      withdrawals: await listWithdrawals(ctx.db, { status }),
+      status,
+      search,
+      limit,
+      offset,
+      withdrawals: rows,
+      totals: Object.fromEntries(totals.map((row) => [row.status, { count: Number(row.count), cents: Number(row.cents) }])),
     });
+  });
+
+  router.get('/api/admin/withdrawals/payments', async (request, { auth }) => {
+    requireCapability(auth, 'withdrawals.read');
+    return json({ payments: await listWithdrawalPayments(ctx.db) });
+  });
+
+  router.get('/api/admin/withdrawals/:id', async (request, { auth, params }) => {
+    requireCapability(auth, 'withdrawals.read');
+    const detail = await getWithdrawalDetail(ctx.db, params.id);
+    if (!detail) throw errors.notFound('Withdrawal request not found');
+    return json(detail);
   });
 
   router.post('/api/admin/withdrawals/:id/decision', async (request, { auth, params }) => {
@@ -232,10 +258,6 @@ export function registerAdminRoutes(router, ctx) {
     return json(result);
   });
 
-  router.get('/api/admin/withdrawals/payments', async (request, { auth }) => {
-    requireCapability(auth, 'withdrawals.read');
-    return json({ payments: await listWithdrawalPayments(ctx.db) });
-  });
 
   /* ------------------------------- MFA -------------------------------- */
 

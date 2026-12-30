@@ -363,14 +363,42 @@ export async function listWithdrawalsForUser(db, userId) {
   );
 }
 
-export async function listWithdrawals(db, { status = null, limit = 100 } = {}) {
+export async function listWithdrawals(db, { status = null, limit = 100, search = '', offset = 0 } = {}) {
+  const like = `%${String(search || '').toLowerCase()}%`;
   return db.all(
-    `SELECT w.*, u.email AS user_email, u.display_name AS user_name
-       FROM withdrawal_requests w JOIN users u ON u.id = w.user_id
+    `SELECT w.*, u.email AS user_email, u.display_name AS user_name,
+            p.provider_ref AS paid_reference, p.proof_type AS paid_proof_type,
+            p.proof_ref AS paid_proof_ref, p.paid_at AS paid_recorded_at
+       FROM withdrawal_requests w
+       JOIN users u ON u.id = w.user_id
+       LEFT JOIN withdrawal_payments p ON p.withdrawal_id = w.id
       WHERE (? IS NULL OR w.status = ?)
-      ORDER BY w.created_at DESC LIMIT ?`,
-    [status, status, limit],
+        AND (? = '' OR LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ? OR w.id LIKE ?)
+      ORDER BY w.created_at DESC LIMIT ? OFFSET ?`,
+    [status, status, search, like, like, like, limit, Math.max(0, Number(offset) || 0)],
   );
+}
+
+export async function withdrawalStatusTotals(db) {
+  return db.all(
+    `SELECT status, COUNT(*) AS count, COALESCE(SUM(amount_cents), 0) AS cents
+       FROM withdrawal_requests GROUP BY status`,
+  );
+}
+
+export async function getWithdrawalDetail(db, id) {
+  const request = await db.get(
+    `SELECT w.*, u.email AS user_email, u.display_name AS user_name, u.country AS user_country
+       FROM withdrawal_requests w JOIN users u ON u.id = w.user_id WHERE w.id = ?`,
+    [id],
+  );
+  if (!request) return null;
+  const payment = await db.get('SELECT * FROM withdrawal_payments WHERE withdrawal_id = ?', [id]);
+  const entries = await db.all(
+    'SELECT id, kind, amount_cents, memo, created_at FROM ledger_entries WHERE ref_type = ? AND ref_id = ? ORDER BY created_at ASC',
+    ['withdrawal', id],
+  );
+  return { request, payment: payment ?? null, entries };
 }
 
 export async function countOpenWithdrawals(db, userId) {
