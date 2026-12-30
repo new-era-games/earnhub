@@ -522,6 +522,7 @@ async function renderOffers() {
 async function renderWallet() {
   const data = await api('/api/wallet');
   const w = data.wallet;
+  const methods = await api('/api/withdrawal-methods').catch(() => ({ country: null, methods: [] }));
   const b = w.balances || { availableCents: w.balanceCents, pendingCents: 0, reservedCents: 0, paidCents: 0 };
   view.innerHTML = `
     <div class="card gold">
@@ -546,10 +547,44 @@ async function renderWallet() {
       </div>
     </div>
     <button class="btn btn-block mt" disabled>${t('wallet.requestBtn')}</button>
+    ${withdrawalMethodsHtml(methods)}
 
     <div class="section-title"><h2>${t('wallet.history')}</h2><span class="chip">${data.entries.length}</span></div>
     ${data.entries.length ? `<div class="list">${data.entries.map(txRow).join('')}</div>`
       : `<div class="card"><div class="empty">${t('wallet.noEntries')}</div></div>`}`;
+}
+
+
+/* Withdrawal methods: what the server says serves this user's country, with the
+ * state spelled out. Nothing here decides availability: the server sends
+ * `selectable` only for a method an admin switched on after a real test. */
+function withdrawalMethodsHtml(data) {
+  const list = (data && data.methods) || [];
+  const head = `<div class="section-title"><h2>${t('wm.title')}</h2><span class="chip">${list.length}</span></div>`;
+  if (!list.length) {
+    const note = data && data.country ? t('wm.none') : t('wm.countryMissing');
+    return `${head}<div class="card"><div class="empty">${note}</div></div>`;
+  }
+  return `${head}
+    <p class="tiny muted">${t('wm.lede')}</p>
+    <div class="list mt-sm">${list.map((m) => {
+      const stateChip = m.state === 'live'
+        ? `<span class="chip ok">${t('wm.state.live')}</span>`
+        : `<span class="chip off">${t('wm.state.untested')}</span>`;
+      const fee = m.feeFlatCents == null ? '—' : (m.feeFlatCents === 0 ? t('wm.feeNone') : money(m.feeFlatCents));
+      const eta = (m.etaDaysMin == null || m.etaDaysMax == null)
+        ? '—'
+        : (m.etaDaysMax === 0 ? t('wm.etaInstant') : t('wm.etaValue', { min: m.etaDaysMin, max: m.etaDaysMax }));
+      const networks = m.requiresNetwork && m.networks.length
+        ? `<div class="tiny muted mt-sm">${t('wm.network')}: ${m.networks.map((n) => esc(n.label)).join(' · ')}</div>`
+        : '';
+      return `<div class="item"><div><div class="title">${esc(m.label)}</div>
+        <div class="sub">${t('wm.fee')}: ${fee} · ${t('wm.min')}: ${m.minCents == null ? '—' : money(m.minCents)} · ${t('wm.eta')}: ${eta}</div>
+        ${networks}
+        <div class="tiny muted mt-sm">${esc(m.instructions || '')}</div></div>
+        <div style="text-align:end">${stateChip}
+          <div class="tiny muted mt-sm">${m.selectable ? t('wm.select') : t('wm.notSelectable')}</div></div></div>`;
+    }).join('')}</div>`;
 }
 
 async function renderReferrals() {
