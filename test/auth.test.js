@@ -141,3 +141,37 @@ describe('registration and login', () => {
     assert.equal(res.status, 403);
   });
 });
+
+describe('session rotation and revocation', () => {
+  it('a password change kills every other session, and the new one still works', async () => {
+    const ctx = await makeApp({});
+    const user = await ctx.register('rotate@test.local');
+    const first = user.body.token;
+    const second = (await ctx.request('/api/auth/login', {
+      method: 'POST', body: { email: 'rotate@test.local', password: 'TestPassword123' },
+    })).body.token;
+
+    const changed = await ctx.request('/api/me/password', {
+      method: 'POST', token: second,
+      body: { currentPassword: 'TestPassword123', newPassword: 'An0ther!Passw0rd' },
+    });
+    assert.equal(changed.status, 200);
+
+    const oldSession = await ctx.request('/api/auth/me', { token: first });
+    assert.equal(oldSession.status, 401, 'the older session is revoked');
+    const newLogin = await ctx.request('/api/auth/login', {
+      method: 'POST', body: { email: 'rotate@test.local', password: 'An0ther!Passw0rd' },
+    });
+    assert.equal(newLogin.status, 200);
+    const fresh = await ctx.request('/api/auth/me', { token: newLogin.body.token });
+    assert.equal(fresh.status, 200);
+  });
+
+  it('a token cannot be replayed after logout', async () => {
+    const ctx = await makeApp({});
+    const user = await ctx.register('replay@test.local');
+    await ctx.request('/api/auth/logout', { method: 'POST', token: user.body.token });
+    const after = await ctx.request('/api/auth/me', { token: user.body.token });
+    assert.equal(after.status, 401);
+  });
+});
