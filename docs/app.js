@@ -689,7 +689,11 @@ function refreshWithdrawForm(form) {
         <div class="sub">${m.minCents == null ? '—' : money(m.minCents)}</div></div></div>
       <div class="item"><div><div class="title">${t('wd.net')}</div>
         <div class="sub">${money(net)}${egp == null ? '' : ` · ≈ ${egp.toLocaleString()} EGP`}</div></div></div>
-      ${rate ? `<div class="tiny muted">${t('wd.fxNote', { rate, date: (meta.fx.updatedAt || '').slice(0, 10) })}</div>`
+      ${rate ? `<div class="tiny muted">${t('wd.fxNote', {
+          rate,
+          date: (meta.fx.updatedAt || '').slice(0, 10),
+          source: meta.fx.source === 'manual' ? t('wd.fxManual') : (meta.fx.source || '—'),
+        })}${meta.fx.stale ? ` · ${t('wd.fxStale')}` : ''}</div>`
         : `<div class="tiny muted">${t('wd.fxNone')}</div>`}
     </div>`;
 

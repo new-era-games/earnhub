@@ -1,6 +1,7 @@
 import { nowIso } from '../db/repo.js';
 import { notify } from './notifications.js';
 import { platformCoverage } from './coverage.js';
+import { refreshFxRate, fxRefreshDue } from './platform-settings.js';
 
 /**
  * The periodic sweep. It never moves money and never pays anything: it only
@@ -37,10 +38,16 @@ async function alertOnce(db, adminUserIds, { kind, title, body, link, dedupeKey 
   }
 }
 
-export async function runScheduledSweep(db, { now = new Date() } = {}) {
+export async function runScheduledSweep(db, { now = new Date(), fetchImpl } = {}) {
   const at = now.toISOString();
   const admins = await adminIds(db);
-  const result = { dueWithdrawals: 0, coverageAlert: false, openClaims: 0, admins: admins.length };
+  const result = { dueWithdrawals: 0, coverageAlert: false, openClaims: 0, admins: admins.length, fx: null };
+
+  // The display rate refreshes once a day, not on every sweep. A failure never
+  // overwrites the stored rate: it only marks it stale.
+  if (await fxRefreshDue(db, { now })) {
+    result.fx = await refreshFxRate(db, { fetchImpl: fetchImpl ?? globalThis.fetch, now });
+  }
 
   if (!admins.length) return result;
 
