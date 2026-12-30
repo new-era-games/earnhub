@@ -14,12 +14,31 @@ import { reverseRewardSafely } from '../../services/rewards.js';
 import { listMethods, getMethod, updateMethodConfig, setMethodState, methodEvents } from '../../services/withdrawal-methods.js';
 import { getPlatformSettings, updatePlatformSettings } from '../../services/platform-settings.js';
 import { recordReserveMovement, recordSettlement, financeOverview } from '../../services/finance.js';
+import {
+  generateTotpSecret, otpauthUri, verifyTotp, generateRecoveryCodes, hashRecoveryCode, consumeRecoveryCode,
+} from '../../services/mfa.js';
 import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
   listActivity, adminStats, listProviderEvents, listWithdrawalPayments, nowIso,
   listAllLedgerEntries, listActivityFiltered, getLedgerEntryById, getLedgerEntryByKey,
 } from '../../db/repo.js';
+
+/**
+ * Sensitive financial actions need a second factor once the admin has enrolled.
+ * The code arrives in `x-mfa-code`; a recovery code works once and is then dead.
+ */
+async function requireMfa(ctx, admin, request) {
+  const row = await ctx.db.get('SELECT totp_secret, totp_enabled FROM users WHERE id = ?', [admin.id]);
+  if (!row || !Number(row.totp_enabled)) return true; // not enrolled yet
+  const code = String(request.headers.get('x-mfa-code') ?? '').trim();
+  if (!code) {
+    throw errors.unauthorized('This action needs your authenticator code in x-mfa-code');
+  }
+  if (await verifyTotp(row.totp_secret, code)) return true;
+  if (await consumeRecoveryCode(ctx.db, admin.id, code, nowIso())) return true;
+  throw errors.unauthorized('Invalid authenticator code');
+}
 
 function requireAdmin(auth) {
   if (!auth) throw errors.unauthorized();
@@ -151,6 +170,7 @@ export function registerAdminRoutes(router, ctx) {
   // record, not a payment: no provider is called and no balance moves.
   router.post('/api/admin/withdrawals/:id/payment', async (request, { auth, params }) => {
     const admin = requireAdmin(auth);
+    await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const result = await recordPayout({ ...ctx, ip: clientIp(request) }, admin, params.id, body);
     if (!result.duplicate) {
@@ -169,6 +189,69 @@ export function registerAdminRoutes(router, ctx) {
     return json({ payments: await listWithdrawalPayments(ctx.db) });
   });
 
+  /* ------------------------------- MFA -------------------------------- */
+
+  router.get('/api/admin/mfa/status', async (request, { auth }) => {
+    const admin = requireAdmin(auth);
+    const row = await ctx.db.get('SELECT totp_enabled, totp_confirmed_at FROM users WHERE id = ?', [admin.id]);
+    const codes = await ctx.db.get('SELECT COUNT(*) AS c FROM admin_recovery_codes WHERE user_id = ? AND used_at IS NULL', [admin.id]);
+    return json({
+      enabled: Boolean(Number(row?.totp_enabled)),
+      confirmedAt: row?.totp_confirmed_at ?? null,
+      unusedRecoveryCodes: Number(codes?.c ?? 0),
+    });
+  });
+
+  // Enrolment: returns the secret and the otpauth URI once. Nothing is enabled
+  // until the admin proves the app works by sending back a valid code.
+  router.post('/api/admin/mfa/enrol', async (request, { auth }) => {
+    const admin = requireAdmin(auth);
+    const secret = generateTotpSecret();
+    await ctx.db.run('UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?', [secret, admin.id]);
+    const codes = await generateRecoveryCodes(8);
+    await ctx.db.run('DELETE FROM admin_recovery_codes WHERE user_id = ?', [admin.id]);
+    for (const code of codes) {
+      await ctx.db.run(
+        'INSERT INTO admin_recovery_codes (id, user_id, code_hash, created_at) VALUES (?,?,?,?)',
+        [newId('rcv'), admin.id, await hashRecoveryCode(code), nowIso()],
+      );
+    }
+    return json({
+      secret,
+      otpauthUri: otpauthUri({ secret, account: admin.email }),
+      recoveryCodes: codes,
+      note: 'Add the secret to an authenticator app, then confirm with a code. Recovery codes are shown once.',
+    });
+  });
+
+  router.post('/api/admin/mfa/confirm', async (request, { auth }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const row = await ctx.db.get('SELECT totp_secret FROM users WHERE id = ?', [admin.id]);
+    if (!row?.totp_secret) throw errors.conflict('MFA_NOT_STARTED', 'Start enrolment first');
+    if (!(await verifyTotp(row.totp_secret, body.code))) {
+      throw errors.unauthorized('That code is not valid for this secret');
+    }
+    await ctx.db.run('UPDATE users SET totp_enabled = 1, totp_confirmed_at = ? WHERE id = ?', [nowIso(), admin.id]);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'admin.mfa_enabled',
+      targetType: 'user', targetId: admin.id, details: null, ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ enabled: true });
+  });
+
+  router.post('/api/admin/mfa/disable', async (request, { auth }) => {
+    const admin = requireAdmin(auth);
+    await requireMfa(ctx, admin, request);
+    await ctx.db.run('UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_confirmed_at = NULL WHERE id = ?', [admin.id]);
+    await ctx.db.run('DELETE FROM admin_recovery_codes WHERE user_id = ?', [admin.id]);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'admin.mfa_disabled',
+      targetType: 'user', targetId: admin.id, details: null, ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ enabled: false });
+  });
+
   // Reserve and settlements: the two records that turn expected money into money.
   router.get('/api/admin/finance/overview', async (request, { auth }) => {
     requireAdmin(auth);
@@ -177,6 +260,7 @@ export function registerAdminRoutes(router, ctx) {
 
   router.post('/api/admin/finance/reserve', async (request, { auth }) => {
     const admin = requireAdmin(auth);
+    await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const movement = await recordReserveMovement(ctx.db, admin, body);
     await insertAudit(ctx.db, {
@@ -190,6 +274,7 @@ export function registerAdminRoutes(router, ctx) {
 
   router.post('/api/admin/finance/settlements', async (request, { auth }) => {
     const admin = requireAdmin(auth);
+    await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const result = await recordSettlement(ctx.db, admin, body);
     if (!result.duplicate) {
@@ -211,6 +296,7 @@ export function registerAdminRoutes(router, ctx) {
 
   router.post('/api/admin/settings', async (request, { auth }) => {
     const admin = requireAdmin(auth);
+    await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const settings = await updatePlatformSettings(ctx.db, admin, body);
     await insertAudit(ctx.db, {
@@ -247,6 +333,7 @@ export function registerAdminRoutes(router, ctx) {
 
   router.post('/api/admin/withdrawal-methods/:id/state', async (request, { auth, params }) => {
     const admin = requireAdmin(auth);
+    await requireMfa(ctx, admin, request);
     const body = await readJson(request);
     const method = await setMethodState(ctx.db, admin, params.id, body);
     await insertAudit(ctx.db, {

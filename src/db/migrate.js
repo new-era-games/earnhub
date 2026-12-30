@@ -185,6 +185,31 @@ async function migrateFeeAndFx(db) {
   }
 }
 
+/**
+ * Admin MFA: a TOTP secret per admin plus single-use recovery codes.
+ *
+ * Off until the admin enrols. Once enabled, a sensitive financial action needs a
+ * valid code; a lost phone falls back to a recovery code, each usable once.
+ */
+async function migrateAdminMfa(db) {
+  const add = async (sql) => {
+    try { await db.exec(sql); } catch (err) {
+      if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+    }
+  };
+  await add('ALTER TABLE users ADD COLUMN totp_secret TEXT');
+  await add('ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0');
+  await add('ALTER TABLE users ADD COLUMN totp_confirmed_at TEXT');
+  await db.exec(`CREATE TABLE IF NOT EXISTS admin_recovery_codes (
+    id        TEXT PRIMARY KEY,
+    user_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    used_at   TEXT,
+    created_at TEXT NOT NULL
+  )`);
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_recovery_user ON admin_recovery_codes(user_id)');
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -209,6 +234,7 @@ export const MIGRATIONS = [
   { version: 11, name: 'withdrawal_methods', up: migrateWithdrawalMethods },
   { version: 12, name: 'network_and_method_guards', up: migrateNetworkGuards },
   { version: 13, name: 'withdrawal_fee_and_fx', up: migrateFeeAndFx },
+  { version: 14, name: 'admin_mfa', up: migrateAdminMfa },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid
