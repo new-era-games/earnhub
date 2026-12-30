@@ -1,0 +1,166 @@
+import { errors } from '../core/errors.js';
+import { newId } from '../core/ids.js';
+import {
+  getUserById, insertProviderEventIfAbsent, markProviderEventProcessed,
+  getLedgerEntryByKey, nowIso,
+} from '../db/repo.js';
+import { postLedgerEntry } from './ledger.js';
+import { flagActivity } from './fraud.js';
+import {
+  offerwallggPostbackAdapter, OFFERWALLGG_REQUIRED_FIELDS, OFFERWALLGG_STATUSES,
+} from '../providers/offerwallgg-postback.js';
+
+/**
+ * Offerwall.GG server-to-server postbacks.
+ *
+ * Source: https://offerwall.gg/developers/postbacks (checked 2026-12-30)
+ *
+ *   credited -> the conversion is real: hold the reward in the pending bucket.
+ *   reversed -> the same transaction id comes back with a negative amount:
+ *               take the same reward back out of pending.
+ *
+ * The provider settles NET30 after the month closes, and offers on longer terms
+ * are held up to 62 days after the month ends. A reward is therefore NOT
+ * spendable when it arrives: it sits in pending until the provider settlement
+ * it depends on, and only then can be released to available.
+ *
+ * Every callback is verified before a single field is read, every
+ * (transactionId, status) pair is stored once, and every ledger movement has
+ * its own idempotency key. An invalid callback moves no money at all.
+ */
+export const OFFERWALLGG_MAX_CENTS = 10000;
+
+export async function handleOfferwallGgPostback(ctx, { query, ip = null }) {
+  const { db, config } = ctx;
+  const settings = config.offerwallgg || {};
+
+  if (!settings.enabled) {
+    throw errors.unavailable(
+      'PROVIDER_DISABLED',
+      'Offerwall.GG is disabled (OFFERWALLGG_ENABLED=false). No credit can be posted.',
+      { provider: 'offerwallgg' },
+    );
+  }
+  if (!settings.secret) {
+    throw errors.unavailable(
+      'PROVIDER_NOT_CONFIGURED',
+      'Offerwall.GG is not configured. Add OFFERWALLGG_SECRET as a Worker secret to enable this callback.',
+      { provider: 'offerwallgg' },
+    );
+  }
+
+  const verdict = offerwallggPostbackAdapter.verify({ config, query });
+  if (!verdict.ok) {
+    await flagActivity(db, {
+      kind: 'offerwallgg_bad_signature', severity: 'high',
+      details: { reason: verdict.reason }, ip,
+    });
+    throw errors.unauthorized(`Invalid Offerwall.GG callback: ${verdict.reason}`);
+  }
+
+  const missing = OFFERWALLGG_REQUIRED_FIELDS.filter((f) => !String(query?.[f] ?? '').trim());
+  if (missing.length) {
+    throw errors.badRequest('Offerwall.GG callback is missing required fields', { missing });
+  }
+
+  const parsed = offerwallggPostbackAdapter.parse({ query });
+  if (!OFFERWALLGG_STATUSES.includes(parsed.status)) {
+    throw errors.badRequest('Offerwall.GG status must be "credited" or "reversed"', { status: parsed.status });
+  }
+  if (parsed.amountCents === null) {
+    throw errors.badRequest('Offerwall.GG currencyAmount is not a valid decimal');
+  }
+  if (parsed.status === 'credited' && parsed.amountCents <= 0) {
+    throw errors.badRequest('A credited conversion must carry a positive amount');
+  }
+  if (parsed.status === 'reversed' && parsed.amountCents >= 0) {
+    throw errors.badRequest('A reversed conversion must carry a negative amount');
+  }
+
+  const payload = JSON.stringify({ ...query, _status: parsed.status, _signed: true });
+
+  // The dashboard test button sends a real, correctly signed callback with
+  // test=1. It exercises verification and parsing and never moves money.
+  if (parsed.test) {
+    await insertProviderEventIfAbsent(db, {
+      id: newId('pev'), provider: 'offerwallgg', providerEventId: `${parsed.eventId}:test`,
+      signatureValid: true, payload, receivedAt: nowIso(), processed: true, note: 'test-callback',
+    });
+    return { ok: true, credited: false, reversed: false, test: true, tx: parsed.tx };
+  }
+
+  // Idempotency is keyed on (transactionId, status): a reversal reuses the
+  // transaction id of the credit it cancels, so the id alone is not unique.
+  const inserted = await insertProviderEventIfAbsent(db, {
+    id: newId('pev'), provider: 'offerwallgg', providerEventId: parsed.eventId,
+    signatureValid: true, payload, receivedAt: nowIso(), processed: false,
+  });
+  if (inserted.changes === 0) {
+    return { ok: true, credited: false, reversed: false, duplicate: true, tx: parsed.tx };
+  }
+
+  const user = await getUserById(db, parsed.externalUserId);
+  if (!user) {
+    await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'unknown-user');
+    throw errors.notFound('Unknown user');
+  }
+  if (user.status === 'suspended') {
+    await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'suspended-user');
+    throw errors.forbidden('User is suspended');
+  }
+
+  if (parsed.status === 'reversed') return reverseReward(ctx, { parsed, user, ip });
+  return holdReward(ctx, { parsed, user, ip });
+}
+
+async function holdReward(ctx, { parsed, user }) {
+  const { db } = ctx;
+  if (parsed.amountCents > OFFERWALLGG_MAX_CENTS) {
+    await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'amount-above-cap');
+    throw errors.badRequest(`Offerwall.GG reward must be at most ${OFFERWALLGG_MAX_CENTS / 100} USD`);
+  }
+  const entry = await postLedgerEntry(db, {
+    userId: user.id,
+    kind: 'reward_pending',
+    amountCents: parsed.amountCents,
+    refType: 'provider_conversion',
+    refId: parsed.tx,
+    idempotencyKey: `offerwallgg:${parsed.tx}:credited`,
+    memo: `Offerwall.GG ${parsed.offerName || parsed.offerId || 'offer'}: pending until provider settlement`,
+    createdBy: 'offerwallgg',
+  });
+  await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'held-in-pending');
+  return {
+    ok: true, credited: false, pending: true, reversed: false,
+    tx: parsed.tx, amountCents: parsed.amountCents, entryId: entry?.id ?? null,
+  };
+}
+
+async function reverseReward(ctx, { parsed, user }) {
+  const { db } = ctx;
+  const credit = await getLedgerEntryByKey(db, `offerwallgg:${parsed.tx}:credited`);
+  if (!credit) {
+    // A reversal for something we never credited: record it, move nothing.
+    await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'no-credit-to-reverse');
+    return { ok: true, credited: false, reversed: false, tx: parsed.tx, reason: 'NO_CREDIT_TO_REVERSE' };
+  }
+  const already = await getLedgerEntryByKey(db, `offerwallgg:${parsed.tx}:reversed`);
+  if (already) {
+    await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'already-reversed');
+    return { ok: true, credited: false, reversed: false, duplicate: true, tx: parsed.tx };
+  }
+  // Reverse the exact magnitude that was credited, so a fractional credit and
+  // its reversal always cancel out to zero.
+  const entry = await postLedgerEntry(db, {
+    userId: user.id,
+    kind: 'reward_pending',
+    amountCents: -Math.abs(credit.amount_cents ?? credit.amountCents),
+    refType: 'provider_reversal',
+    refId: parsed.tx,
+    idempotencyKey: `offerwallgg:${parsed.tx}:reversed`,
+    memo: `Offerwall.GG reversal ${parsed.offerName || parsed.offerId || 'offer'}`,
+    createdBy: 'offerwallgg',
+  });
+  await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'reversed');
+  return { ok: true, credited: false, reversed: true, tx: parsed.tx, entryId: entry?.id ?? null };
+}

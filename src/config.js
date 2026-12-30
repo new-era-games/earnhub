@@ -66,6 +66,14 @@ export function loadConfig(overrides = {}) {
         || '20.76.54.40/29,18.199.243.90,18.157.62.114,18.193.24.206')
         .split(',').map((s) => s.trim()).filter(Boolean),
     },
+    offerwallgg: {
+      // Offerwall.GG stays off until a publisher account exists and the owner
+      // turns it on. OFFERWALLGG_ENABLED must be true AND the secret present.
+      // The secret is a Worker secret (wrangler secret put OFFERWALLGG_SECRET),
+      // never a value in this repository.
+      enabled: bool(env.OFFERWALLGG_ENABLED, false),
+      secret: env.OFFERWALLGG_SECRET || '',
+    },
     email: {
       // 'none' until a real provider (API key + verified sender) is configured.
       transport: env.EMAIL_TRANSPORT || 'none',
