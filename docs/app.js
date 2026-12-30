@@ -1006,27 +1006,134 @@ async function adminOverview(draw) {
 }
 
 async function adminUsers(draw) {
-  const users = await api('/api/admin/users');
-  draw(`<div class="card"><div class="scroll-x"><table class="table">
-      <thead><tr><th>${t('th.user')}</th><th>${t('th.role')}</th><th>${t('th.status')}</th><th>${t('th.balance')}</th><th>${t('th.risk')}</th><th></th></tr></thead>
-      <tbody>${users.users.map((u) => `
-        <tr><td><div class="title">${esc(u.displayName)}</div><div class="tiny muted">${esc(u.email)}</div></td>
-          <td>${esc(u.role)}</td><td>${esc(u.status)}</td><td>${moneyHtml(u.balanceCents)}</td><td>${u.riskScore}</td>
-          <td>${u.status === 'active'
-            ? `<button class="btn btn-sm" data-action="suspend" data-id="${esc(u.id)}">${t('admin.suspend')}</button>`
-            : `<button class="btn btn-sm" data-action="activate" data-id="${esc(u.id)}">${t('admin.activate')}</button>`}</td></tr>`).join('')}
-      </tbody></table></div></div>
-
-    <div class="card mt">
-      <h3>${t('admin.adjust')}</h3>
-      <p class="tiny muted">${t('admin.adjustNote')}</p>
-      <form id="adjust-form" data-action="adjust" class="mt-sm">
-        <div class="field"><label for="userId">${t('field.userId')}</label><input id="userId" name="userId" placeholder="usr_…" dir="ltr" /></div>
-        <div class="field"><label for="amount">${t('field.amount')}</label>
-          <input id="amount" name="amount" inputmode="numeric" placeholder="${esc(t('field.amountPlaceholder'))}" dir="ltr" /></div>
-        <div class="field"><label for="reason">${t('field.reason')}</label><input id="reason" name="reason" placeholder="${esc(t('field.reasonPlaceholder'))}" /></div>
-        <button class="btn btn-primary btn-block" type="submit">${t('admin.postAdjustment')}</button>
+  const focusId = location.hash.split('/')[3];
+  if (focusId) return adminUserProfile(draw, focusId);
+  const f = state.adminUserFilters || { search: '', status: '', role: '', country: '', sort: 'newest', offset: 0 };
+  const qs = new URLSearchParams({ limit: '25' });
+  for (const [key, value] of Object.entries(f)) if (value) qs.set(key, value);
+  const data = await api(`/api/admin/users?${qs.toString()}`);
+  const canWrite = adminCan('users.write');
+  const countries = data.countries || [];
+  draw(`
+    <div class="card">
+      <form data-action="admin-users-filter" class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div class="field" style="flex:2 1 220px"><label for="au-search">${t('admin.users.search')}</label>
+          <input id="au-search" name="search" value="${esc(f.search)}" placeholder="${esc(t('admin.users.searchPlaceholder'))}" /></div>
+        <div class="field"><label for="au-status">${t('admin.users.status')}</label>
+          <select id="au-status" name="status" class="input">
+            <option value="">${t('admin.users.any')}</option>
+            <option value="active" ${f.status === 'active' ? 'selected' : ''}>${t('admin.users.active')}</option>
+            <option value="suspended" ${f.status === 'suspended' ? 'selected' : ''}>${t('admin.users.suspended')}</option>
+          </select></div>
+        <div class="field"><label for="au-role">${t('th.role')}</label>
+          <select id="au-role" name="role" class="input">
+            <option value="">${t('admin.users.any')}</option>
+            <option value="user" ${f.role === 'user' ? 'selected' : ''}>${t('admin.users.plainUser')}</option>
+            <option value="admin" ${f.role === 'admin' ? 'selected' : ''}>${t('admin.users.admin')}</option>
+          </select></div>
+        <div class="field"><label for="au-country">${t('admin.users.country')}</label>
+          <select id="au-country" name="country" class="input">
+            <option value="">${t('admin.users.any')}</option>
+            ${countries.map((c) => `<option value="${esc(c)}" ${f.country === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+          </select></div>
+        <div class="field"><label for="au-sort">${t('admin.users.sort')}</label>
+          <select id="au-sort" name="sort" class="input">
+            ${['newest', 'oldest', 'email', 'balance'].map((k) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${t(`admin.users.sort.${k}`)}</option>`).join('')}
+          </select></div>
+        <button class="btn btn-gold" type="submit">${t('admin.users.apply')}</button>
       </form>
+      <p class="tiny muted mt-sm">${t('admin.users.count', { n: data.total, shown: data.users.length })}</p>
+    </div>
+
+    <div class="card mt"><div class="scroll-x"><table class="table">
+      <thead><tr><th>${t('th.user')}</th><th>${t('th.role')}</th><th>${t('th.status')}</th>
+        <th>${t('admin.users.available')}</th><th>${t('admin.users.earned')}</th><th>${t('th.risk')}</th><th>${t('admin.users.joined')}</th><th></th></tr></thead>
+      <tbody>${data.users.map((u) => `
+        <tr><td><a href="#/admin/users/${esc(u.id)}"><div class="title">${esc(u.displayName)}</div>
+          <div class="tiny muted">${esc(u.email)}</div></a></td>
+          <td>${u.adminRole ? `<span class="chip gold">${esc(u.adminRole)}</span>` : esc(u.role)}</td>
+          <td><span class="chip ${u.status === 'active' ? 'on' : 'off'}">${esc(u.status)}</span></td>
+          <td>${moneyHtml(u.balances.availableCents)}</td>
+          <td>${moneyHtml(u.balances.earnedCents)}</td>
+          <td>${u.riskScore}</td>
+          <td class="tiny muted">${esc((u.createdAt || '').slice(0, 10))}</td>
+          <td class="row" style="gap:6px;flex-wrap:nowrap">
+            <a class="btn btn-sm" href="#/admin/users/${esc(u.id)}">${t('admin.users.open')}</a>
+            ${canWrite ? (u.status === 'active'
+              ? `<button class="btn btn-sm" data-action="suspend" data-id="${esc(u.id)}">${t('admin.suspend')}</button>`
+              : `<button class="btn btn-sm btn-gold" data-action="activate" data-id="${esc(u.id)}">${t('admin.activate')}</button>`) : ''}
+          </td></tr>`).join('')}
+      </tbody></table></div>
+      ${data.total > data.users.length ? `<div class="row between mt-sm">
+        <button class="btn btn-sm" data-action="admin-users-page" data-offset="${Math.max(0, f.offset - 25)}" ${f.offset === 0 ? 'disabled' : ''}>${t('admin.prev')}</button>
+        <span class="tiny muted">${f.offset + 1}–${f.offset + data.users.length} / ${data.total}</span>
+        <button class="btn btn-sm" data-action="admin-users-page" data-offset="${f.offset + 25}" ${f.offset + 25 >= data.total ? 'disabled' : ''}>${t('admin.next')}</button>
+      </div>` : ''}
+    </div>`);
+}
+
+async function adminUserProfile(draw, userId) {
+  const p = await api(`/api/admin/users/${encodeURIComponent(userId)}`);
+  const u = p.user;
+  const b = p.balances;
+  const canWrite = adminCan('users.write');
+  draw(`
+    <div class="card">
+      <div class="row between" style="align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <div>
+          <a class="tiny muted" href="#/admin/users">← ${t('admin.users.back')}</a>
+          <h3 class="mt-sm">${esc(u.displayName)}</h3>
+          <div class="tiny muted">${esc(u.email)} · ${esc(u.country || '—')} · ${t('admin.users.joined')} ${esc((u.createdAt || '').slice(0, 10))}</div>
+        </div>
+        <div class="row" style="gap:8px">
+          <span class="chip ${u.status === 'active' ? 'on' : 'off'}">${esc(u.status)}</span>
+          ${canWrite ? (u.status === 'active'
+            ? `<button class="btn btn-sm" data-action="suspend" data-id="${esc(u.id)}">${t('admin.suspend')}</button>`
+            : `<button class="btn btn-sm btn-gold" data-action="activate" data-id="${esc(u.id)}">${t('admin.activate')}</button>`) : ''}
+        </div>
+      </div>
+      <div class="grid three mt">
+        <div class="stat"><span class="k">${t('admin.users.available')}</span><span class="v">${moneyHtml(b.availableCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.users.pending')}</span><span class="v">${moneyHtml(b.pendingCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.users.reserved')}</span><span class="v">${moneyHtml(b.reservedCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.users.paid')}</span><span class="v">${moneyHtml(b.paidCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.users.earned')}</span><span class="v">${moneyHtml(b.earnedCents)}</span></div>
+        <div class="stat"><span class="k">${t('th.risk')}</span><span class="v">${u.riskScore}</span></div>
+      </div>
+      <p class="tiny muted mt-sm">${t('admin.users.counts', { c: p.counts.completions, r: p.counts.referrals, tk: p.counts.tickets })}</p>
+    </div>
+
+    <div class="card mt"><h3>${t('admin.users.entries')}</h3>
+      <div class="scroll-x"><table class="table">
+        <thead><tr><th>${t('admin.when')}</th><th>${t('admin.kind')}</th><th>${t('admin.amount')}</th><th>${t('admin.memo')}</th></tr></thead>
+        <tbody>${p.entries.length ? p.entries.map((e) => `<tr>
+          <td class="tiny muted">${esc((e.created_at || '').replace('T', ' ').slice(0, 16))}</td>
+          <td>${esc(e.kind)}</td><td>${moneyHtml(e.amount_cents)}</td><td class="tiny muted">${esc(e.memo || '—')}</td></tr>`).join('')
+          : `<tr><td colspan="4" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody>
+      </table></div></div>
+
+    <div class="card mt"><h3>${t('admin.users.withdrawals')}</h3>
+      <div class="scroll-x"><table class="table">
+        <thead><tr><th>${t('admin.when')}</th><th>${t('admin.amount')}</th><th>${t('admin.method')}</th><th>${t('th.status')}</th></tr></thead>
+        <tbody>${p.withdrawals.length ? p.withdrawals.map((w) => `<tr>
+          <td class="tiny muted">${esc((w.created_at || '').slice(0, 10))}</td><td>${moneyHtml(w.amount_cents)}</td>
+          <td>${esc(w.method)}</td><td>${esc(w.status)}</td></tr>`).join('')
+          : `<tr><td colspan="4" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody>
+      </table></div></div>
+
+    <div class="card mt"><h3>${t('admin.users.referrals')} (${p.referrals.count})</h3>
+      <div class="tiny muted">${t('admin.users.referralsRewarded', { n: p.referrals.rewarded })}</div>
+      ${p.referrals.users.length ? `<div class="scroll-x mt-sm"><table class="table"><tbody>${p.referrals.users.map((r) => `<tr>
+        <td>${esc(r.display_name)}</td><td class="tiny muted">${esc((r.created_at || '').slice(0, 10))}</td>
+        <td class="tiny muted">${r.referral_rewarded_at ? t('admin.users.rewarded') : t('admin.users.notRewarded')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    </div>
+
+    <div class="card mt"><h3>${t('admin.users.activity')}</h3>
+      ${p.activity.length ? `<div class="scroll-x"><table class="table"><tbody>${p.activity.map((a) => `<tr>
+        <td class="tiny muted">${esc((a.created_at || '').replace('T', ' ').slice(0, 16))}</td>
+        <td>${esc(a.kind)}</td><td><span class="chip ${a.severity === 'info' ? 'off' : 'gold'}">${esc(a.severity)}</span></td>
+        <td class="tiny muted">${esc(String(a.details || '').slice(0, 80))}</td></tr>`).join('')}</tbody></table></div>`
+        : `<p class="tiny muted">${t('admin.empty')}</p>`}
     </div>`);
 }
 
@@ -1440,6 +1547,24 @@ async function handleAction(action, node, form) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-users-filter') {
+      const form = node;
+      state.adminUserFilters = {
+        search: form.querySelector('#au-search').value.trim(),
+        status: form.querySelector('#au-status').value,
+        role: form.querySelector('#au-role').value,
+        country: form.querySelector('#au-country').value,
+        sort: form.querySelector('#au-sort').value,
+        offset: 0,
+      };
+      render();
+      return;
+    }
+    if (action === 'admin-users-page') {
+      state.adminUserFilters = { ...(state.adminUserFilters || { search: '', status: '', role: '', country: '', sort: 'newest', offset: 0 }), offset: Number(node.dataset.offset) || 0 };
+      render();
+      return;
+    }
     if (action === 'admin-range') {
       state.adminRange = node.dataset.range;
       render();
