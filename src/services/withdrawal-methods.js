@@ -111,7 +111,7 @@ export async function listMethods(db) {
 export async function listMethodsForUser(db, user, config = {}) {
   const rows = await listMethods(db);
   const settings = await getPlatformSettings(db);
-  const platformMinCents = Number(config?.minWithdrawalCents) || null;
+  const platformMinCents = Number(settings.minWithdrawalCents ?? config?.minWithdrawalCents) || null;
   const country = normalizeCountry(user?.country);
   const visible = rows
     .filter((row) => row.state !== 'disabled' && methodServesCountry(row, user?.country))

@@ -16,6 +16,15 @@ import { errors } from '../core/errors.js';
 export const DEFAULTS = {
   withdrawalFeeBp: 300,
   fxEgpPerUsd: null,
+  // Null means "use the deployment value": the platform minimum and the reward
+  // hold are rules the owner set, and an override is a deliberate act.
+  minWithdrawalCents: null,
+  rewardHoldDays: null,
+};
+
+export const LIMITS = {
+  minWithdrawalCents: { min: 100, max: 100000 },
+  rewardHoldDays: { min: 0, max: 365 },
 };
 
 export async function getPlatformSettings(db) {
@@ -26,7 +35,15 @@ export async function getPlatformSettings(db) {
   const fx = fxRaw == null || fxRaw === '' ? null : Number(fxRaw);
   const source = map.fx_rate_source?.value ?? (fx != null ? 'manual' : null);
   const stale = map.fx_stale?.value === '1';
+  const minRaw = map.min_withdrawal_cents?.value ?? null;
+  const holdRaw = map.reward_hold_days?.value ?? null;
+  const minCents = minRaw == null || minRaw === '' ? null : Number(minRaw);
+  const holdDays = holdRaw == null || holdRaw === '' ? null : Number(holdRaw);
   return {
+    // An override lives in the settings table; null means the deployment value
+    // still decides, which is what every existing row gets.
+    minWithdrawalCents: Number.isInteger(minCents) && minCents > 0 ? minCents : null,
+    rewardHoldDays: Number.isInteger(holdDays) && holdDays >= 0 ? holdDays : null,
     withdrawalFeeBp: Number.isFinite(feeBp) ? feeBp : DEFAULTS.withdrawalFeeBp,
     withdrawalFeePercent: (Number.isFinite(feeBp) ? feeBp : DEFAULTS.withdrawalFeeBp) / 100,
     fxEgpPerUsd: fx != null && Number.isFinite(fx) && fx > 0 ? fx : null,
@@ -47,6 +64,19 @@ async function put(db, admin, key, value) {
 }
 
 export async function updatePlatformSettings(db, admin, patch = {}) {
+  for (const key of ['minWithdrawalCents', 'rewardHoldDays']) {
+    if (patch[key] === undefined) continue;
+    if (patch[key] === null || patch[key] === '') {
+      await put(db, admin, key === 'minWithdrawalCents' ? 'min_withdrawal_cents' : 'reward_hold_days', null);
+      continue;
+    }
+    const value = Number(patch[key]);
+    const { min, max } = LIMITS[key];
+    if (!Number.isInteger(value) || value < min || value > max) {
+      throw errors.badRequest(`${key} must be a whole number between ${min} and ${max}`);
+    }
+    await put(db, admin, key === 'minWithdrawalCents' ? 'min_withdrawal_cents' : 'reward_hold_days', value);
+  }
   if (patch.withdrawalFeeBp !== undefined) {
     const bp = Number(patch.withdrawalFeeBp);
     if (!Number.isInteger(bp) || bp < 0 || bp > 5000) {

@@ -32,8 +32,12 @@ export async function createWithdrawal(ctx, user, input) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) {
     throw errors.badRequest('amountCents must be a positive integer');
   }
-  if (amountCents < config.minWithdrawalCents) {
-    throw errors.badRequest(`Minimum withdrawal is ${config.minWithdrawalCents} cents`);
+  // The platform minimum is a setting an admin owns; the deployment value is
+  // the fallback, so an override is deliberate and visible.
+  const earlySettings = await getPlatformSettings(db);
+  const minWithdrawalCents = earlySettings.minWithdrawalCents ?? config.minWithdrawalCents;
+  if (amountCents < minWithdrawalCents) {
+    throw errors.badRequest(`Minimum withdrawal is ${minWithdrawalCents} cents`);
   }
   const method = String(input.method || '').trim();
   const destination = String(input.destination || '').trim();
@@ -98,7 +102,7 @@ export async function createWithdrawal(ctx, user, input) {
   // Only money backed by revenue we can point at is withdrawable: a reward the
   // provider has not confirmed yet is visible in the wallet but not payable.
   const balance = await getBalanceCents(db, user.id);
-  const maturityDays = Number(config.rewardMaturityDays ?? 60);
+  const maturityDays = Number(earlySettings.rewardHoldDays ?? config.rewardMaturityDays ?? 50);
   const withdrawable = await withdrawableCentsForUser(db, user.id, { maturityDays });
   if (amountCents > balance) {
     throw errors.conflict('INSUFFICIENT_FUNDS', 'Withdrawal is larger than the available balance', {
