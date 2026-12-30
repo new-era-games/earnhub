@@ -1,7 +1,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from './helpers.js';
-import { POLICY_DOCS } from '../src/content/policies.js';
+import { POLICY_DOCS, POLICY_REVIEW_ITEMS } from '../src/content/policies.js';
 import { readFileSync } from 'node:fs';
 
 describe('terms and policies: versions, consent, publication', () => {
@@ -33,12 +33,27 @@ describe('terms and policies: versions, consent, publication', () => {
     assert.match(ar.body.document.sections[0].heading, /[\u0600-\u06FF]/);
   });
 
-  it('never invents company details: the placeholder is visible', async () => {
-    const en = await ctx.request('/api/policies/terms?lang=en');
-    const text = en.body.document.sections.flatMap((s) => [s.heading, ...s.paragraphs]).join(' ');
-    assert.match(text, /OWNER TO PROVIDE/);
-    assert.match(text, /REQUIRES LEGAL REVIEW/);
-    assert.equal(/\b(LLC|Ltd\.?|S\.A\.E\.?)\b/.test(text), false);
+  it('publishes no placeholders and invents no company details', async () => {
+    for (const lang of ['en', 'ar']) {
+      for (const key of ['terms', 'privacy', 'support_appeals']) {
+        const res = await ctx.request(`/api/policies/${key}?lang=${lang}`);
+        const text = res.body.document.sections.flatMap((s) => [s.heading, ...s.paragraphs]).join(' ');
+        assert.equal(/OWNER TO PROVIDE|REQUIRES LEGAL REVIEW|مطلوب من المالك|محتاج مراجعة قانونية/.test(text), false, `${key}/${lang} still has a placeholder`);
+      }
+    }
+    const terms = await ctx.request('/api/policies/terms?lang=en');
+    const termsText = terms.body.document.sections.flatMap((s) => [s.heading, ...s.paragraphs]).join(' ');
+    assert.match(termsText, /individual publisher based in Egypt/);
+    // The operator is described as an individual. No company form is claimed for EarnHub
+    // itself (a provider name such as "Prodege, LLC" is a third party and is allowed).
+    const operatorSections = terms.body.document.sections.filter((x) => /who this agreement|controller/i.test(x.heading));
+    const operatorText = operatorSections.flatMap((x) => [x.heading, ...x.paragraphs]).join(' ');
+    assert.equal(/\b(LLC|Ltd\.?|S\.A\.E\.?|Inc\.?)\b/.test(operatorText), false, 'the operator is not described as a company');
+  });
+
+  it('keeps the lawyer notes in the internal review list, not in the published text', () => {
+    assert.ok(POLICY_REVIEW_ITEMS.length >= 5);
+    assert.ok(POLICY_REVIEW_ITEMS.some((i) => /lawyer|legal/i.test(i.note)));
   });
 
   it('refuses a sign-up without accepting the terms and privacy policy', async () => {
@@ -58,7 +73,8 @@ describe('terms and policies: versions, consent, publication', () => {
       [user.id],
     );
     assert.deepEqual(rows.map((r) => r.doc_key), ['privacy', 'terms']);
-    assert.ok(rows.every((r) => r.version === 1));
+    const expected = Object.fromEntries(POLICY_DOCS.map((d) => [d.key, d.version]));
+    assert.ok(rows.every((r) => r.version === expected[r.doc_key]), 'each acceptance records the current content version');
   });
 
   it('reports consent status for the signed-in user', async () => {
@@ -91,7 +107,8 @@ describe('terms and policies: versions, consent, publication', () => {
       body: { key: 'terms', lang: 'en', title: 'Terms of Service', body: 'Section\nUpdated text.', summary: 'v2' },
     });
     assert.equal(published.status, 201);
-    assert.equal(published.body.version, 2);
+    const baseVersion = POLICY_DOCS.find((d) => d.key === 'terms').version;
+    assert.equal(published.body.version, baseVersion + 1);
 
     const status = await ctx.request('/api/policies/status', { token: user.token });
     assert.deepEqual(status.body.needsAcceptance, ['terms']);
@@ -102,7 +119,7 @@ describe('terms and policies: versions, consent, publication', () => {
       method: 'POST', token: user.token, body: { keys: ['terms'] },
     });
     assert.equal(res.status, 200);
-    assert.equal(res.body.recorded[0].version, 2);
+    assert.equal(res.body.recorded[0].version, POLICY_DOCS.find((d) => d.key === 'terms').version + 1);
     assert.deepEqual(res.body.status.needsAcceptance, []);
   });
 
@@ -111,7 +128,8 @@ describe('terms and policies: versions, consent, publication', () => {
       'SELECT version FROM policy_acceptances WHERE user_id = ? AND doc_key = ? ORDER BY version',
       [user.id, 'terms'],
     );
-    assert.deepEqual(rows.map((r) => Number(r.version)), [1, 2]);
+    const base = POLICY_DOCS.find((d) => d.key === 'terms').version;
+    assert.deepEqual(rows.map((r) => Number(r.version)), [base, base + 1]);
   });
 
   it('lets an admin read the acceptance report and the review list', async () => {
