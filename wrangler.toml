@@ -24,3 +24,8 @@ COOKIE_SAMESITE = "Lax"
 binding = "DB"
 database_name = "earnhub-staging"
 database_id = "237a9e63-7a93-441c-8d59-d822612c936c"
+
+# The sweep only raises alerts for admins: due withdrawals, coverage shortfall,
+# and reversals after payout. It never moves money.
+[triggers]
+crons = ["*/15 * * * *"]

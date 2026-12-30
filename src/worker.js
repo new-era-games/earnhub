@@ -3,6 +3,7 @@
 import { loadConfig } from './config.js';
 import { D1Driver } from './db/d1-driver.js';
 import { migrate } from './db/migrate.js';
+import { runScheduledSweep } from './services/cron.js';
 import { seed } from './seed.js';
 import { createApp } from './http/app.js';
 import { CLIENT_HTML } from './client-html.js';
@@ -73,5 +74,18 @@ export default {
 
     const app = createApp({ config, db });
     return app.fetch(request);
+  },
+
+  // Cron: alerting only. It never approves, pays, or moves a balance.
+  async scheduled(event, env, ctx) {
+    const config = configFromEnv(env);
+    const db = new D1Driver(env.DB);
+    try {
+      await migrate(db);
+      const summary = await runScheduledSweep(db, { now: new Date(event.scheduledTime ?? Date.now()) });
+      console.log(JSON.stringify({ sweep: summary }));
+    } catch (err) {
+      console.log(JSON.stringify({ sweepError: String(err && err.message ? err.message : err) }));
+    }
   },
 };
