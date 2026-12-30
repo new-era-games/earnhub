@@ -241,6 +241,7 @@ export const DICT = {
   'wm.address': { en: 'Destination address', ar: 'عنوان الاستلام' },
   'wm.select': { en: 'Choose this method', ar: 'اختار الطريقة دى' },
   'wm.notSelectable': { en: 'Not selectable yet', ar: 'مش قابلة للاختيار لسه' },
+  'wm.routeUnconfirmed': { en: 'Route not confirmed by the provider yet', ar: 'المسار لسه محتاج تأكيد من المزوّد' },
   'wm.countryMissing': {
     en: 'Add your country in your profile so we can show the methods that work there.',
     ar: 'حدّد بلدك في البروفايل عشان نعرض الطرق اللى تشتغل هناك.',
