@@ -99,6 +99,24 @@ describe('admin finance report: five states, no double counting', () => {
     assert.equal(total, 1200, 'confirmed revenue appears once in the series');
   });
 
+  it('every query in the report binds exactly what its SQL asks for', async () => {
+    // D1 refuses a query whose parameter count does not match its placeholders;
+    // node:sqlite used to tolerate it, which let a mismatch reach staging. The
+    // local driver now refuses it too, so calling the report on a database with
+    // rows in every table is enough to catch it.
+    await ctx.db.run(
+      `INSERT INTO platform_reserve_movements (id, amount_cents, direction, reason, ref, created_by, created_at)
+       VALUES ('prv-bind-1', 100, 'in', 'binding test', NULL, 'test', ?)`,
+      [new Date().toISOString()],
+    );
+    const report = await financeReport(ctx.db, { range: 'weekly' });
+    assert.ok(report);
+    const monthly = await financeReport(ctx.db, { range: 'monthly' });
+    assert.ok(monthly);
+    const yearly = await financeReport(ctx.db, { range: 'yearly' });
+    assert.ok(yearly);
+  });
+
   it('the route answers and a non-finance role is refused', async () => {
     const ok = await ctx.request('/api/admin/finance/report?range=weekly', { token: admin.token });
     assert.equal(ok.status, 200);
