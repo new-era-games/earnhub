@@ -20,7 +20,7 @@ export const ALL_KINDS = ALL_KINDS_SHARED;
 export async function postLedgerEntry(db, input) {
   const {
     userId, kind, amountCents, currency = 'USD', refType = null, refId = null,
-    idempotencyKey, memo = null, createdBy = 'system',
+    idempotencyKey, memo = null, createdBy = 'system', revenueId = null,
   } = input;
 
   if (!Number.isInteger(amountCents)) throw errors.badRequest('amountCents must be an integer');
@@ -30,7 +30,7 @@ export async function postLedgerEntry(db, input) {
 
   const entry = {
     id: newId('le'), userId, kind, amountCents, currency, refType, refId,
-    idempotencyKey, memo, createdBy, createdAt: nowIso(),
+    idempotencyKey, memo, createdBy, createdAt: nowIso(), revenueId,
   };
 
   let result;

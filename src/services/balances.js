@@ -1,3 +1,4 @@
+import { platformCoverage, confirmedRevenueCents } from './coverage.js';
 import { BUCKETS } from '../core/ledger-kinds.js';
 import { formatMoney } from '../core/money.js';
 
@@ -64,8 +65,17 @@ export async function platformPosition(db) {
     paidCents: Number(row.paid),
   };
   liabilities.totalCents = liabilities.availableCents + liabilities.pendingCents + liabilities.reservedCents;
+  const coverage = await platformCoverage(db);
   return {
     liabilities,
+    // Real money only: a settlement row or the owner's own reserve. Expected
+    // provider revenue is reported separately and never as collected.
+    collectedCents: coverage.collectedCents,
+    reserveCents: coverage.reserveCents,
+    coveredCents: coverage.coveredCents,
+    confirmedRevenueCents: await confirmedRevenueCents(db),
+    shortfallCents: coverage.shortfallCents,
+    funded: coverage.funded,
     revenue: {
       confirmedCents: Number(revenue.confirmed),
       pendingCents: Number(revenue.pending),

@@ -16,6 +16,50 @@ async function migrateWithdrawalSchedule(db) {
   }
 }
 
+async function migrateMoneyStates(db) {
+  const add = async (sql) => {
+    try { await db.exec(sql); } catch (err) {
+      if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+    }
+  };
+  await add('ALTER TABLE ledger_entries ADD COLUMN revenue_id TEXT');
+  await db.exec(`CREATE TABLE IF NOT EXISTS provider_settlements (
+    id              TEXT PRIMARY KEY,
+    provider        TEXT NOT NULL,
+    period_start    TEXT,
+    period_end      TEXT,
+    amount_cents    INTEGER NOT NULL CHECK (amount_cents > 0),
+    received_at     TEXT NOT NULL,
+    reference       TEXT NOT NULL,
+    source          TEXT NOT NULL,
+    note            TEXT,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    created_by      TEXT NOT NULL,
+    created_at      TEXT NOT NULL
+  )`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS provider_claims (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider       TEXT NOT NULL,
+    transaction_id TEXT NOT NULL,
+    amount_cents   INTEGER NOT NULL CHECK (amount_cents > 0),
+    kind           TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','rejected')),
+    note           TEXT,
+    created_at     TEXT NOT NULL,
+    UNIQUE (provider, transaction_id, kind)
+  )`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS platform_reserve_movements (
+    id           TEXT PRIMARY KEY,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    direction    TEXT NOT NULL CHECK (direction IN ('in','out')),
+    reason       TEXT NOT NULL,
+    ref          TEXT,
+    created_by   TEXT NOT NULL,
+    created_at   TEXT NOT NULL
+  )`);
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -35,6 +79,8 @@ export const MIGRATIONS = [
   { version: 8, name: 'policy_versions_and_acceptances', up: migratePolicies },
   // Version 9: the payout schedule lives on the request (first 40 days, then 10).
   { version: 9, name: 'withdrawal_payout_schedule', up: migrateWithdrawalSchedule },
+  // Version 10: the five money states, provider settlements, claims and reserve.
+  { version: 10, name: 'money_states_and_settlements', up: migrateMoneyStates },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid

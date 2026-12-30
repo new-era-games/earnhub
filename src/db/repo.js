@@ -257,11 +257,11 @@ export async function getProviderRevenue(db, provider, eventId) {
 export async function insertLedgerEntryIfAbsent(db, e) {
   return db.run(
     `INSERT INTO ledger_entries (id, user_id, kind, amount_cents, currency, ref_type, ref_id,
-       idempotency_key, memo, created_by, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?)
+       idempotency_key, memo, created_by, created_at, revenue_id)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT (idempotency_key) DO NOTHING`,
     [e.id, e.userId, e.kind, e.amountCents, e.currency ?? 'USD', e.refType ?? null, e.refId ?? null,
-      e.idempotencyKey, e.memo ?? null, e.createdBy ?? 'system', e.createdAt],
+      e.idempotencyKey, e.memo ?? null, e.createdBy ?? 'system', e.createdAt, e.revenueId ?? null],
   );
 }
 
@@ -552,4 +552,12 @@ export async function getPasswordResetByHash(db, tokenHash) {
 
 export async function consumePasswordReset(db, id, at = nowIso()) {
   return db.run('UPDATE password_resets SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL', [at, id]);
+}
+
+export async function confirmProviderRevenue(db, { provider, from, to }) {
+  return db.run(
+    `UPDATE provider_revenue SET status = 'confirmed', updated_at = ?
+      WHERE provider = ? AND status = 'pending' AND created_at >= ? AND created_at <= ?`,
+    [nowIso(), provider, from, to],
+  );
 }

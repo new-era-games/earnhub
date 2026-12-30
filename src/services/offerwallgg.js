@@ -1,7 +1,7 @@
 import { errors } from '../core/errors.js';
 import { newId } from '../core/ids.js';
 import {
-  getUserById, insertProviderEventIfAbsent, markProviderEventProcessed,
+  getUserById, insertProviderEventIfAbsent, insertProviderRevenueIfAbsent, markProviderEventProcessed,
   getLedgerEntryByKey, nowIso,
 } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
@@ -120,8 +120,17 @@ async function creditReward(ctx, { parsed, user }) {
     await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'amount-above-cap');
     throw errors.badRequest(`Offerwall.GG reward must be at most ${OFFERWALLGG_MAX_CENTS / 100} USD`);
   }
+  // Every reward is linked to the provider revenue behind it, so coverage can
+  // be computed per reward and expected money is never mistaken for collected.
+  const revenueId = newId('prev');
+  await insertProviderRevenueIfAbsent(db, {
+    id: revenueId, provider: 'offerwallgg', eventId: parsed.tx,
+    grossCents: Math.max(0, Math.round(Number(parsed.payoutUsd || 0) * 100)) || parsed.amountCents,
+    status: 'pending', note: `Offerwall.GG ${parsed.offerName || parsed.offerId || ''}`.trim(), at: nowIso(),
+  });
   const entry = await postLedgerEntry(db, {
     userId: user.id,
+    revenueId,
     kind: 'offer_reward',
     amountCents: parsed.amountCents,
     refType: 'provider_conversion',
