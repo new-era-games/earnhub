@@ -635,6 +635,7 @@ function refreshWithdrawForm(form) {
   const hint = form.querySelector('#wd-address-hint');
   const submit = form.querySelector('#wd-submit');
   if (!m || !group) return;
+  const live = m.state === 'live';
 
   // Rebuild the network picker only when the method actually changes: rebuilding
   // it on every keystroke would wipe the network the user just picked.
@@ -681,7 +682,6 @@ function refreshWithdrawForm(form) {
         <div class="sub">${net == null ? '—' : money(net)}</div></div></div>
     </div>`;
 
-  const live = m.state === 'live';
   const ready = live && amount > 0 && (!m.requiresNetwork || Boolean(network))
     && String(form.querySelector('#wd-address')?.value || '').trim().length > 8
     && (m.feeFlatCents == null ? false : amount >= (m.minCents || 0))
