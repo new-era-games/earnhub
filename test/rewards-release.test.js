@@ -90,4 +90,15 @@ describe('pending -> available release', () => {
     assert.equal(Number(totals.pending), w.pendingCents);
     assert.equal(Number(totals.available), w.availableCents);
   });
+
+  test('the hold length comes from config, not the code', async () => {
+    const custom = await makeApp({ OFFERWALLGG_ENABLED: 'true', OFFERWALLGG_SECRET: SECRET, PENDING_HOLD_DAYS: '7' });
+    assert.equal(custom.config.pendingHoldDays, 7);
+    const reg = await custom.register('hold7@test.local');
+    await custom.request(signed({ userId: reg.body.user.id, transactionId: 'hold-7', currencyAmount: '1.00', status: 'credited' }));
+    const early = await releaseMatureRewards(custom.db, { olderThanDays: custom.config.pendingHoldDays, now: new Date(Date.now() + 6 * DAY) });
+    assert.equal(early.released.length, 0);
+    const later = await releaseMatureRewards(custom.db, { olderThanDays: custom.config.pendingHoldDays, now: new Date(Date.now() + 8 * DAY) });
+    assert.equal(later.released.length, 1);
+  });
 });

@@ -22,6 +22,8 @@ import { flagActivity } from './fraud.js';
  *     their own idempotency keys, so running the job twice releases once;
  *   - every release is an append-only entry: nothing is edited or deleted.
  */
+// Fallback only. The live value comes from config.pendingHoldDays
+// (PENDING_HOLD_DAYS), so the hold can change without touching this file.
 export const DEFAULT_HOLD_DAYS = 62;
 
 function cutoffIso(days, now = new Date()) {
@@ -67,12 +69,13 @@ async function moveToAvailable(db, entry, { createdBy }) {
     refType: 'reward_release',
     refId: entry.id,
     idempotencyKey: `release:${entry.id}:available`,
-    memo: `Reward available after the ${DEFAULT_HOLD_DAYS}-day provider hold`,
+    memo: 'Reward available after the pending hold',
     createdBy,
   });
 }
 
 export async function releaseMatureRewards(db, { now = new Date(), olderThanDays = DEFAULT_HOLD_DAYS, limit = 200, createdBy = 'scheduler' } = {}) {
+  if (!Number.isFinite(olderThanDays) || olderThanDays < 0) throw errors.badRequest('olderThanDays must be a non-negative number');
   const cutoff = cutoffIso(olderThanDays, now);
   const rows = await db.all(
     `SELECT * FROM ledger_entries

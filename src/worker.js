@@ -46,7 +46,7 @@ export default {
     const db = new D1Driver(env.DB);
     await migrate(db);
     await seed({ db, config, quiet: true });
-    const result = await releaseMatureRewards(db, { now: new Date(event.scheduledTime) });
+    const result = await releaseMatureRewards(db, { now: new Date(event.scheduledTime), olderThanDays: config.pendingHoldDays });
     console.log('[earnhub] reward release', JSON.stringify({
       cutoff: result.cutoff, examined: result.examined,
       released: result.released.length, skipped: result.skipped.length,
