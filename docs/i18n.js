@@ -78,8 +78,8 @@ export const DICT = {
   },
   'landing.row.providers.title': { en: 'Rewarded ads · surveys · offers', ar: 'إعلانات مكافأة · استبيانات · عروض' },
   'landing.row.providers.body': {
-    en: 'integration structure + signed callback; needs provider credentials',
-    ar: 'هيكل التكامل + callback موقّع؛ محتاج بيانات اعتماد المزوّد',
+    en: 'Earn from offers, surveys and rewarded ads. Every reward is recorded in your ledger the moment it is confirmed.',
+    ar: 'اكسب من العروض والاستبيانات والإعلانات. كل مكافأة بتتسجل في سجلك أول ما تتأكد.',
   },
   'landing.row.withdrawals.title': { en: 'Withdrawals', ar: 'السحب' },
   'landing.row.withdrawals.body': {
@@ -142,6 +142,8 @@ export const DICT = {
   'dash.invited': { en: 'Invited', ar: 'مدعوين' },
   'dash.rewarded': { en: 'Rewarded', ar: 'اتكافئوا' },
   'dash.providers': { en: 'Provider integrations', ar: 'تكاملات المزوّدين' },
+  'dash.earn': { en: 'Earn now', ar: 'اكسب دلوقتى' },
+  'dash.earnNote': { en: 'Offers are open. Rewards land in your available balance as soon as an offer is confirmed.', ar: 'العروض مفتوحة. المكافأة بتدخل رصيدك المتاح أول ما العرض يتأكد.' },
   'dash.providersNote': {
     en: 'Reward sources stay switched off until a real provider is connected.',
     ar: 'مصادر المكافآت بتفضل مقفولة لحد ما مزوّد حقيقى يتوصل.',
@@ -150,7 +152,7 @@ export const DICT = {
   'dash.noCredentials': { en: 'No provider credentials yet', ar: 'مفيش بيانات اعتماد للمزوّد لسه' },
   'dash.withdrawals': { en: 'Withdrawals', ar: 'السحب' },
   'dash.payoutConnected': { en: 'Payout provider connected', ar: 'مزوّد التحويل متوصل' },
-  'dash.noPayout': { en: 'No payout provider connected', ar: 'مفيش مزوّد تحويل متوصل' },
+  'dash.noPayout': { en: 'Withdrawals open soon', ar: 'السحب هيفتح قريب' },
   'dash.recent': { en: 'Recent activity', ar: 'آخر الحركة' },
   'dash.noTx': {
     en: 'No transactions yet. Complete a task to post the first ledger entry.',
@@ -216,10 +218,10 @@ export const DICT = {
   'wallet.notEnabled': { en: 'Not enabled', ar: 'غير مفعّل' },
   'wallet.minimum': { en: 'Minimum {amount}', ar: 'الحد الأدنى {amount}' },
   'wallet.noPayoutNote': {
-    en: 'No payout provider connected — the endpoint refuses and no money moves.',
-    ar: 'مفيش مزوّد تحويل متوصل — الـendpoint بيرفض ومفيش فلوس بتتحرك.',
+    en: 'Withdrawals are not open yet. Your balance is safe and every entry stays in your ledger.',
+    ar: 'السحب لسه مقفول. رصيدك محفوظ وكل حركة مسجلة في سجلك.',
   },
-  'wallet.requestBtn': { en: 'Request withdrawal (not enabled)', ar: 'طلب سحب (غير مفعّل)' },
+  'wallet.requestBtn': { en: 'Request withdrawal', ar: 'طلب سحب' },
   'wm.title': { en: 'Withdrawal methods', ar: 'طرق السحب' },
   'wm.lede': {
     en: 'Only the methods that serve your country are shown. A method is selectable only after a real transfer has been tested and the owner switched it on.',

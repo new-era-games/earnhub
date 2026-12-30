@@ -394,9 +394,15 @@ function renderRegister() {
 }
 
 async function renderDashboard() {
+  // Providers stay internal: the user only sees an entry point when a provider
+  // is actually live and can pay them. Which provider, and its state, is an
+  // admin concern and lives in the admin panel.
   const data = await api('/api/dashboard');
   state.user = data.user;
   const w = data.wallet;
+  // A provider only appears to the user when it is enabled and configured: an
+  // entry point that leads nowhere is worse than no entry point.
+  const anyProviderLive = (data.providers || []).some((p) => p.enabled && p.configured);
   const capPct = w.dailyCapCents ? Math.min(100, Math.round((w.earnedTodayCents / w.dailyCapCents) * 100)) : 0;
   view.innerHTML = `
     <div class="card gold">
@@ -431,23 +437,11 @@ async function renderDashboard() {
       </div>
     </div>
 
+    ${anyProviderLive ? `
     <div class="card mt">
-      <h3>${t('dash.providers')}</h3>
-      <p class="tiny muted">${t('dash.providersNote')}</p>
-      <div class="list mt-sm">
-        ${data.providers.map((p) => `
-          <div class="item">
-            <div><div class="title">${esc(p.label)}</div>
-              <div class="sub">${p.configured ? t('dash.secretConfigured') : t('dash.noCredentials')}</div></div>
-            <span class="chip ${p.enabled ? 'ok' : 'off'}">${p.enabled ? t('chip.ready') : t('chip.notActive')}</span>
-          </div>`).join('')}
-        <div class="item">
-          <div><div class="title">${t('dash.withdrawals')}</div>
-            <div class="sub">${w.withdrawalsEnabled ? t('dash.payoutConnected') : t('dash.noPayout')}</div></div>
-          <span class="chip ${w.withdrawalsEnabled ? 'ok' : 'off'}">${w.withdrawalsEnabled ? t('chip.ready') : t('chip.notEnabled')}</span>
-        </div>
-      </div>
-    </div>
+      <div class="row between"><h3>${t('dash.earn')}</h3><a class="small link" href="#/earn">${t('nav.earn')}</a></div>
+      <p class="tiny muted mt-sm">${t('dash.earnNote')}</p>
+    </div>` : ''}
 
     <div class="card mt">
       <div class="row between"><h3>${t('dash.recent')}</h3><a class="small link" href="#/wallet">${t('nav.wallet')}</a></div>
