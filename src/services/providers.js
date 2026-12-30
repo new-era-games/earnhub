@@ -93,9 +93,9 @@ export async function handleProviderCallback(ctx, providerKey, rawBody, signatur
   const eventId = String(parsed.eventId || '');
   const userId = String(parsed.externalUserId || '');
   const amountCents = Number(parsed.amountCents);
-  // Every reward source lands in pending: the hold applies to all of them and
-  // the release job moves them to available once the hold has passed.
-  const kind = 'reward_pending';
+  // Rewards are spendable as soon as the provider confirms them. The delay the
+  // owner asked for lives on the payout, not on the reward.
+  const kind = adapter?.creditKind || { ads: 'ad_reward', surveys: 'survey_reward', offers: 'offer_reward' }[providerKey];
 
   if (!eventId || !userId || !Number.isInteger(amountCents)) {
     throw errors.badRequest('event_id, user_id and integer amount_cents are required');

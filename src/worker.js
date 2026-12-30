@@ -7,7 +7,6 @@ import { seed } from './seed.js';
 import { createApp } from './http/app.js';
 import { CLIENT_HTML } from './client-html.js';
 import { CONTENT_SECURITY_POLICY } from './csp.js';
-import { releaseMatureRewards } from './services/rewards.js';
 
 let ready = null;
 
@@ -38,22 +37,6 @@ function configFromEnv(env) {
 }
 
 export default {
-  // Cron Trigger: release provider rewards whose hold has passed. Runs on the
-  // Worker the cron is attached to (staging only); nothing here touches money
-  // that is not already in the ledger as a pending credit.
-  async scheduled(event, env) {
-    const config = configFromEnv(env);
-    const db = new D1Driver(env.DB);
-    await migrate(db);
-    await seed({ db, config, quiet: true });
-    const result = await releaseMatureRewards(db, { now: new Date(event.scheduledTime), olderThanDays: config.pendingHoldDays });
-    console.log('[earnhub] reward release', JSON.stringify({
-      cutoff: result.cutoff, examined: result.examined,
-      released: result.released.length, skipped: result.skipped.length,
-    }));
-    return result;
-  },
-
   async fetch(request, env) {
     const config = configFromEnv(env);
     const db = new D1Driver(env.DB);

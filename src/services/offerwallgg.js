@@ -5,6 +5,7 @@ import {
   getLedgerEntryByKey, nowIso,
 } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
+import { reverseRewardSafely } from './rewards.js';
 import { flagActivity } from './fraud.js';
 import {
   offerwallggPostbackAdapter, OFFERWALLGG_REQUIRED_FIELDS, OFFERWALLGG_STATUSES,
@@ -110,10 +111,10 @@ export async function handleOfferwallGgPostback(ctx, { query, ip = null }) {
   }
 
   if (parsed.status === 'reversed') return reverseReward(ctx, { parsed, user, ip });
-  return holdReward(ctx, { parsed, user, ip });
+  return creditReward(ctx, { parsed, user, ip });
 }
 
-async function holdReward(ctx, { parsed, user }) {
+async function creditReward(ctx, { parsed, user }) {
   const { db } = ctx;
   if (parsed.amountCents > OFFERWALLGG_MAX_CENTS) {
     await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'amount-above-cap');
@@ -121,17 +122,17 @@ async function holdReward(ctx, { parsed, user }) {
   }
   const entry = await postLedgerEntry(db, {
     userId: user.id,
-    kind: 'reward_pending',
+    kind: 'offer_reward',
     amountCents: parsed.amountCents,
     refType: 'provider_conversion',
     refId: parsed.tx,
     idempotencyKey: `offerwallgg:${parsed.tx}:credited`,
-    memo: `Offerwall.GG ${parsed.offerName || parsed.offerId || 'offer'}: pending until provider settlement`,
+    memo: `Offerwall.GG ${parsed.offerName || parsed.offerId || 'offer'}`,
     createdBy: 'offerwallgg',
   });
   await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'held-in-pending');
   return {
-    ok: true, credited: false, pending: true, reversed: false,
+    ok: true, credited: true, pending: false, reversed: false,
     tx: parsed.tx, amountCents: parsed.amountCents, entryId: entry?.id ?? null,
   };
 }
@@ -140,7 +141,6 @@ async function reverseReward(ctx, { parsed, user }) {
   const { db } = ctx;
   const credit = await getLedgerEntryByKey(db, `offerwallgg:${parsed.tx}:credited`);
   if (!credit) {
-    // A reversal for something we never credited: record it, move nothing.
     await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'no-credit-to-reverse');
     return { ok: true, credited: false, reversed: false, tx: parsed.tx, reason: 'NO_CREDIT_TO_REVERSE' };
   }
@@ -149,18 +149,18 @@ async function reverseReward(ctx, { parsed, user }) {
     await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'already-reversed');
     return { ok: true, credited: false, reversed: false, duplicate: true, tx: parsed.tx };
   }
-  // Reverse the exact magnitude that was credited, so a fractional credit and
-  // its reversal always cancel out to zero.
-  const entry = await postLedgerEntry(db, {
+  // The reward is spendable, so a reversal has to make room: queued withdrawals
+  // that depend on it are reduced first, and the balance never goes silently
+  // negative.
+  const result = await reverseRewardSafely(db, {
     userId: user.id,
-    kind: 'reward_pending',
-    amountCents: -Math.abs(credit.amount_cents ?? credit.amountCents),
+    amountCents: Math.abs(credit.amount_cents ?? credit.amountCents),
+    idempotencyKey: `offerwallgg:${parsed.tx}:reversed`,
     refType: 'provider_reversal',
     refId: parsed.tx,
-    idempotencyKey: `offerwallgg:${parsed.tx}:reversed`,
     memo: `Offerwall.GG reversal ${parsed.offerName || parsed.offerId || 'offer'}`,
     createdBy: 'offerwallgg',
   });
   await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'reversed');
-  return { ok: true, credited: false, reversed: true, tx: parsed.tx, entryId: entry?.id ?? null };
+  return { ok: true, credited: false, reversed: true, tx: parsed.tx, debited: result.debited, shortfall: result.shortfall, withdrawalsReduced: result.room?.changes ?? [] };
 }

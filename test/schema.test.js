@@ -1,7 +1,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { SqliteDriver } from '../src/db/sqlite-driver.js';
-import { migrate } from '../src/db/migrate.js';
+import { migrate, MIGRATIONS } from '../src/db/migrate.js';
 
 describe('schema and migrations', () => {
   let db;
@@ -14,9 +14,9 @@ describe('schema and migrations', () => {
     const again = await migrate(db);
     assert.equal(again.length, 0);
     const rows = await db.all('SELECT * FROM schema_migrations');
-    assert.equal(rows.length, 8);
+    assert.equal(rows.length, MIGRATIONS.length);
     const versions = rows.map((r) => Number(r.version)).sort();
-    assert.deepEqual(versions, [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(versions, MIGRATIONS.map((m) => m.version).sort((a, b) => a - b));
   });
 
   it('has every required table', async () => {

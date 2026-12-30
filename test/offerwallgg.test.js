@@ -58,27 +58,27 @@ describe('offerwall.gg postbacks', () => {
     assert.equal(pos.status, 400);
   });
 
-  test('holds a credited conversion in pending, not in available', async () => {
+  test('credits a conversion straight to available', async () => {
     const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '0.2357', status: 'credited' }));
     assert.equal(res.status, 200);
-    assert.equal(res.body.pending, true);
+    assert.equal(res.body.credited, true);
     const w = await wallet();
-    assert.equal(w.pendingCents, 23);
-    assert.equal(w.availableCents, 0);
+    assert.equal(w.availableCents, 23);
+    assert.equal(w.pendingCents, 0);
   });
 
   test('a duplicate credit is a no-op', async () => {
     const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '0.2357', status: 'credited' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.duplicate, true);
-    assert.equal((await wallet()).pendingCents, 23);
+    assert.equal((await wallet()).availableCents, 23);
   });
 
   test('a test callback never credits', async () => {
     const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-test', currencyAmount: '5.00', status: 'credited', test: '1' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.test, true);
-    assert.equal((await wallet()).pendingCents, 23);
+    assert.equal((await wallet()).availableCents, 23);
   });
 
   test('a reversal takes back exactly the credited amount', async () => {
@@ -86,7 +86,6 @@ describe('offerwall.gg postbacks', () => {
     assert.equal(res.status, 200);
     assert.equal(res.body.reversed, true);
     const w = await wallet();
-    assert.equal(w.pendingCents, 0);
     assert.equal(w.availableCents, 0);
   });
 
@@ -94,14 +93,14 @@ describe('offerwall.gg postbacks', () => {
     const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '-0.2357', status: 'reversed' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.duplicate, true);
-    assert.equal((await wallet()).pendingCents, 0);
+    assert.equal((await wallet()).availableCents, 0);
   });
 
   test('a reversal for an unknown transaction moves nothing', async () => {
     const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-never', currencyAmount: '-1.00', status: 'reversed' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.reversed, false);
-    assert.equal((await wallet()).pendingCents, 0);
+    assert.equal((await wallet()).availableCents, 0);
   });
 
   test('an unknown user is refused after the signature check', async () => {

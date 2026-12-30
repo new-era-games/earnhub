@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, getPendingBalance } from './helpers.js';
+import { makeApp } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 import { computeBalances } from '../src/services/balances.js';
 
@@ -20,7 +20,7 @@ describe('admin panels: ledger, reversal, fraud, providers', () => {
       method: 'POST', token: user.token, body: { idempotencyKey: 'panel-claim-1' },
     });
     const ledger = await ctx.request('/api/admin/ledger', { token: admin.token });
-    rewardEntryId = ledger.body.entries.find((e) => e.kind === 'reward_pending').id;
+    rewardEntryId = ledger.body.entries.find((e) => e.kind === 'task_reward').id;
   });
 
   it('guards every admin panel endpoint on the server', async () => {
@@ -46,7 +46,7 @@ describe('admin panels: ledger, reversal, fraud, providers', () => {
       method: 'POST', token: admin.token, body: { reason: 'short' },
     });
     assert.equal(res.status, 400);
-    assert.equal(await getPendingBalance(ctx.db, user.id), 20);
+    assert.equal(await getBalance(ctx.db, user.id), 20);
   });
 
   it('reverses a reward, notifies the user and audits the action', async () => {
@@ -56,7 +56,7 @@ describe('admin panels: ledger, reversal, fraud, providers', () => {
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.reversed, true);
-    assert.equal(await getPendingBalance(ctx.db, user.id), 0);
+    assert.equal(await getBalance(ctx.db, user.id), 0);
 
     const balances = await computeBalances(ctx.db, user.id);
     assert.equal(balances.balanced, true);
@@ -73,7 +73,7 @@ describe('admin panels: ledger, reversal, fraud, providers', () => {
       body: { reason: 'Duplicate account confirmed by support' },
     });
     assert.equal(again.body.reversed, false);
-    assert.equal(await getPendingBalance(ctx.db, user.id), 0);
+    assert.equal(await getBalance(ctx.db, user.id), 0);
   });
 
   it('refuses to reverse a debit entry', async () => {

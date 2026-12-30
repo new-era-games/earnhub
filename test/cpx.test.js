@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, getPendingBalance } from './helpers.js';
+import { makeApp } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 import { cpxSignature } from '../src/services/cpx.js';
 
@@ -21,7 +21,7 @@ describe('CPX Research S2S postback', () => {
     const res = await unset.request(`/api/providers/cpx/postback?trans_id=t1&user_id=${u.body.user.id}&status=1&amount_usd=0.50&hash=abc`, { method: 'GET' });
     assert.equal(res.status, 503);
     assert.equal(res.body.error.code, 'PROVIDER_NOT_CONFIGURED');
-    assert.equal(await getPendingBalance(unset.db, u.body.user.id), 0);
+    assert.equal(await getBalance(unset.db, u.body.user.id), 0);
   });
 
   it('stays disabled by default even with a secret configured', async () => {
@@ -30,7 +30,7 @@ describe('CPX Research S2S postback', () => {
     const res = await gated.request(`/api/providers/cpx/postback?trans_id=g1&user_id=${u.body.user.id}&status=1&amount_local=0.50&hash=${cpxSignature(u.body.user.id, SECRET)}`, { method: 'GET' });
     assert.equal(res.status, 503);
     assert.equal(res.body.error.code, 'PROVIDER_DISABLED');
-    assert.equal(await getPendingBalance(gated.db, u.body.user.id), 0);
+    assert.equal(await getBalance(gated.db, u.body.user.id), 0);
   });
 
   it('rejects a forged hash', async () => {
@@ -38,7 +38,7 @@ describe('CPX Research S2S postback', () => {
       trans_id: 'trx-1', user_id: user.body.user.id, status: '1', amount_usd: '0.50', hash: 'deadbeef',
     });
     assert.equal(res.status, 401);
-    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 0);
+    assert.equal(await getBalance(ctx.db, user.body.user.id), 0);
   });
 
   it('logs a forged hash as a high severity flag', async () => {
@@ -55,7 +55,7 @@ describe('CPX Research S2S postback', () => {
     assert.equal(res.status, 200);
     assert.equal(res.body.credited, true);
     assert.equal(res.body.amountCents, 50);
-    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 50);
+    assert.equal(await getBalance(ctx.db, user.body.user.id), 50);
   });
 
   it('never credits the same transaction twice', async () => {
@@ -65,7 +65,7 @@ describe('CPX Research S2S postback', () => {
     });
     assert.equal(res.body.duplicate, true);
     assert.equal(res.body.credited, false);
-    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 50);
+    assert.equal(await getBalance(ctx.db, user.body.user.id), 50);
   });
 
   it('accepts a POST form-encoded postback', async () => {
@@ -79,7 +79,7 @@ describe('CPX Research S2S postback', () => {
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.amountCents, 125);
-    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 175);
+    assert.equal(await getBalance(ctx.db, user.body.user.id), 175);
   });
 
   it('rejects an invalid amount', async () => {
@@ -88,7 +88,7 @@ describe('CPX Research S2S postback', () => {
       hash: cpxSignature(user.body.user.id, SECRET),
     });
     assert.equal(res.status, 400);
-    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 175);
+    assert.equal(await getBalance(ctx.db, user.body.user.id), 175);
   });
 
   it('reverses a chargeback through the ledger', async () => {
@@ -98,7 +98,7 @@ describe('CPX Research S2S postback', () => {
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.chargeback, true);
-    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 50);
+    assert.equal(await getBalance(ctx.db, user.body.user.id), 50);
   });
 
   it('ignores a status that does not move money', async () => {
@@ -107,7 +107,7 @@ describe('CPX Research S2S postback', () => {
       hash: cpxSignature(user.body.user.id, SECRET),
     });
     assert.equal(res.body.ignored, true);
-    assert.equal(await getPendingBalance(ctx.db, user.body.user.id), 50);
+    assert.equal(await getBalance(ctx.db, user.body.user.id), 50);
   });
 
   it('supports the user_id hash template when configured', async () => {
@@ -116,7 +116,7 @@ describe('CPX Research S2S postback', () => {
     const ok = await other.request(`/api/providers/cpx/postback?trans_id=t-uid&user_id=${u.body.user.id}&status=1&amount_local=0.30&amount_usd=0.20&hash=${cpxSignature(u.body.user.id, SECRET)}`, { method: 'GET' });
     assert.equal(ok.status, 200);
     assert.equal(ok.body.amountCents, 30);
-    assert.equal(await getPendingBalance(other.db, u.body.user.id), 30);
+    assert.equal(await getBalance(other.db, u.body.user.id), 30);
     const bad = await other.request(`/api/providers/cpx/postback?trans_id=t-uid2&user_id=${u.body.user.id}&status=1&amount_local=0.30&hash=${cpxSignature('t-uid2', SECRET)}`, { method: 'GET' });
     assert.equal(bad.status, 401);
   });
