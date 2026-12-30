@@ -831,30 +831,84 @@ async function renderProfile() {
     </div>`;
 }
 
-const ADMIN_PANELS = ['overview', 'users', 'rewards', 'withdrawals', 'support', 'finance', 'fraud', 'providers', 'policies', 'audit'];
+// Each panel names the capability it needs. The nav is drawn from the role the
+// server reports, and the server refuses the route itself: this only decides
+// what is worth showing, never what is allowed.
+const ADMIN_PANELS = [
+  { key: 'overview', capability: 'dashboard.read' },
+  { key: 'users', capability: 'users.read' },
+  { key: 'rewards', capability: 'ledger.read' },
+  { key: 'withdrawals', capability: 'withdrawals.read' },
+  { key: 'finance', capability: 'finance.read' },
+  { key: 'providers', capability: 'providers.read' },
+  { key: 'support', capability: 'support.read' },
+  { key: 'roles', capability: 'roles.read' },
+  { key: 'policies', capability: 'policies.read' },
+  { key: 'fraud', capability: 'fraud.read' },
+  { key: 'audit', capability: 'audit.read' },
+];
+
+function adminCan(capability) {
+  return Boolean(state.adminMe && state.adminMe.capabilities.includes(capability));
+}
 
 function adminNav(active) {
-  return `<div class="admin-nav scroll-x">${ADMIN_PANELS.map((key) => `
-    <a class="chip ${active === key ? 'gold' : 'off'}" href="#/admin${key === 'overview' ? '' : `/${key}`}">${t(`admin.nav.${key}`)}</a>`).join('')}</div>`;
+  const items = ADMIN_PANELS.filter((p) => adminCan(p.capability));
+  return `<div class="admin-nav scroll-x">${items.map((p) => `
+    <a class="chip ${active === p.key ? 'gold' : 'off'}" href="#/admin${p.key === 'overview' ? '' : `/${p.key}`}">${t(`admin.nav.${p.key}`)}</a>`).join('')}</div>`;
 }
 
 async function renderAdmin() {
+  let me;
+  try {
+    me = await api('/api/admin/me');
+  } catch (err) {
+    view.innerHTML = `<div class="card"><h2>${t('admin.only.title')}</h2><p>${t('admin.only.body')}</p></div>`;
+    return;
+  }
+  state.adminMe = me;
   const panel = location.hash.split('/')[2] || 'overview';
-  const which = ADMIN_PANELS.includes(panel) ? panel : 'overview';
+  const allowed = ADMIN_PANELS.filter((p) => adminCan(p.capability)).map((p) => p.key);
+  const which = allowed.includes(panel) ? panel : allowed[0];
+  const roleLabel = (me.roleLabel && me.roleLabel[LANG]) || me.role;
   view.innerHTML = `<div class="section-title"><h2>${t('admin.title')}</h2>
-      <span class="chip gold">${t('admin.role')}</span></div>${adminNav(which)}<div id="admin-panel"></div>`;
+      <span class="chip gold">${esc(roleLabel)}</span></div>${adminNav(which)}<div id="admin-panel"></div>`;
   const target = el('admin-panel');
   const draw = (html) => { target.innerHTML = html; };
   if (which === 'overview') return adminOverview(draw);
   if (which === 'users') return adminUsers(draw);
   if (which === 'rewards') return adminRewards(draw);
   if (which === 'withdrawals') return adminWithdrawals(draw);
-  if (which === 'support') return adminSupport(draw);
   if (which === 'finance') return adminFinance(draw);
-  if (which === 'fraud') return adminFraud(draw);
   if (which === 'providers') return adminProviders(draw);
+  if (which === 'support') return adminSupport(draw);
+  if (which === 'roles') return adminRoles(draw);
   if (which === 'policies') return adminPolicies(draw);
+  if (which === 'fraud') return adminFraud(draw);
   return adminAudit(draw);
+}
+
+async function adminRoles(draw) {
+  const data = await api('/api/admin/roles');
+  const canWrite = adminCan('roles.write');
+  const label = (r) => {
+    const found = data.roles.find((x) => x.key === r);
+    return found ? (found.label[LANG] || found.label.en) : r;
+  };
+  draw(`<div class="card">
+    <h3>${t('admin.roles.title')}</h3>
+    <p class="tiny muted">${t('admin.roles.note')}</p>
+    <div class="scroll-x mt-sm"><table class="table">
+      <thead><tr><th>${t('th.user')}</th><th>${t('admin.roles.role')}</th><th>${t('th.status')}</th><th>${t('admin.roles.since')}</th></tr></thead>
+      <tbody>${data.admins.map((a) => `<tr>
+        <td><div class="title">${esc(a.displayName)}</div><div class="tiny muted">${esc(a.email)}</div></td>
+        <td>${canWrite && a.id !== (state.user && state.user.id)
+          ? `<select class="input" data-action="set-admin-role" data-id="${esc(a.id)}">${data.roles.map((r) => `<option value="${esc(r.key)}" ${r.key === a.adminRole ? 'selected' : ''}>${esc(r.label[LANG] || r.label.en)}</option>`).join('')}</select>`
+          : `<span class="chip off">${esc(label(a.adminRole))}</span>`}</td>
+        <td>${esc(a.status)}</td>
+        <td class="tiny muted">${esc((a.createdAt || '').slice(0, 10))}</td></tr>`).join('')}
+      </tbody></table></div>
+  </div>`);
 }
 
 async function adminOverview(draw) {
@@ -1319,6 +1373,13 @@ async function handleAction(action, node, form) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'set-admin-role') {
+      const role = node.value;
+      await api(`/api/admin/roles/${encodeURIComponent(node.dataset.id)}`, { method: 'POST', body: { role } });
+      toast(t('admin.roles.saved'));
+      render();
+      return;
+    }
     if (action === 'copy') {
       await navigator.clipboard.writeText(node.dataset.value || '');
       toast(t('toast.codeCopied'));
@@ -1525,6 +1586,12 @@ document.addEventListener('click', (event) => {
   if (node.tagName === 'FORM') return;
   event.preventDefault();
   handleAction(action, node, node.closest('form'));
+});
+
+document.addEventListener('change', (event) => {
+  const node = event.target.closest('select[data-action]');
+  if (!node) return;
+  handleAction(node.dataset.action, node, node.closest('form'));
 });
 
 document.addEventListener('submit', (event) => {

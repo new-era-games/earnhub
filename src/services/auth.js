@@ -18,6 +18,10 @@ export function publicUser(user) {
     displayName: user.display_name,
     country: user.country,
     role: user.role,
+    // The five admin roles live beside the coarse role: 'admin' says this is an
+    // admin, adminRole says which admin. A row with no admin_role is a super
+    // admin, which is what every admin created before roles existed became.
+    adminRole: user.role === 'admin' ? (user.admin_role || 'super_admin') : null,
     status: user.status,
     referralCode: user.referral_code,
     referredBy: user.referred_by,

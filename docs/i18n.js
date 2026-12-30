@@ -281,6 +281,15 @@ export const DICT = {
   'admin.finance.reserveSaved': { en: 'Reserve movement recorded', ar: 'حركة الاحتياطى اتسجلت' },
   'admin.finance.settlementSaved': { en: 'Settlement recorded', ar: 'التسوية اتسجلت' },
   'admin.finance.recent': { en: 'Recent movements and settlements', ar: 'آخر الحركات والتسويات' },
+  'admin.nav.roles': { en: 'Roles', ar: 'الأدوار' },
+  'admin.roles.title': { en: 'Admin roles', ar: 'أدوار الأدمن' },
+  'admin.roles.note': {
+    en: 'Each role is a fixed set of permissions the server checks on every request. Changing a role is written to the audit log.',
+    ar: 'كل دور مجموعة صلاحيات ثابتة السيرفر بيتحقق منها في كل طلب. تغيير الدور بيتسجل في سجل التعديلات.',
+  },
+  'admin.roles.role': { en: 'Role', ar: 'الدور' },
+  'admin.roles.since': { en: 'Added', ar: 'تاريخ الإضافة' },
+  'admin.roles.saved': { en: 'Role updated', ar: 'الدور اتحدّث' },
   'wd.platformFee': { en: 'EarnHub fee ({percent}%)', ar: 'رسوم EarnHub ({percent}%)' },
   'wd.providerFee': { en: 'Provider transfer fee', ar: 'رسوم التحويل عند المزوّد' },
   'wd.fxNote': {

@@ -210,6 +210,30 @@ async function migrateAdminMfa(db) {
   await db.exec('CREATE INDEX IF NOT EXISTS idx_recovery_user ON admin_recovery_codes(user_id)');
 }
 
+/**
+ * Version 15: five admin roles. The column is additive and nullable; an admin
+ * created before this migration is a super admin, so nobody loses access.
+ */
+async function migrateAdminRoles(db) {
+  const add = async (sql) => {
+    try { await db.exec(sql); } catch (err) {
+      if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+    }
+  };
+  await add('ALTER TABLE users ADD COLUMN admin_role TEXT');
+  await db.exec("UPDATE users SET admin_role = 'super_admin' WHERE role = 'admin' AND (admin_role IS NULL OR admin_role = '')");
+  await db.exec(`CREATE TABLE IF NOT EXISTS admin_role_events (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    from_role  TEXT,
+    to_role    TEXT NOT NULL,
+    actor_id   TEXT NOT NULL,
+    note       TEXT,
+    created_at TEXT NOT NULL
+  )`);
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_admin_role_events_user ON admin_role_events(user_id, created_at DESC)');
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -235,6 +259,7 @@ export const MIGRATIONS = [
   { version: 12, name: 'network_and_method_guards', up: migrateNetworkGuards },
   { version: 13, name: 'withdrawal_fee_and_fx', up: migrateFeeAndFx },
   { version: 14, name: 'admin_mfa', up: migrateAdminMfa },
+  { version: 15, name: 'admin_roles', up: migrateAdminRoles },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid
