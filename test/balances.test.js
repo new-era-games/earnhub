@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, fundReserve, makeDueNow } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow, noPlatformFee } from './helpers.js';
 import { computeBalances, platformPosition } from '../src/services/balances.js';
 import { postLedgerEntry } from '../src/services/ledger.js';
 
@@ -9,6 +9,7 @@ describe('four balances derived from the ledger', () => {
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const user = await ctx.register('buckets@test.local');
     token = user.body.token;

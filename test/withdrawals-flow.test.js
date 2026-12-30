@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, fundReserve, makeDueNow } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow, noPlatformFee } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 import { computeBalances } from '../src/services/balances.js';
 
@@ -14,6 +14,7 @@ describe('withdrawal cycle: request -> approve -> payout, and request -> reject'
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const reg = await ctx.register('cycle@test.local');
     user = { token: reg.body.token, id: reg.body.user.id };
@@ -154,6 +155,7 @@ describe('withdrawal cycle: request -> approve -> payout, and request -> reject'
 describe('withdrawals stay closed by default', () => {
   it('answers 409 and moves no money while the flag is off', async () => {
     const ctx = await makeApp();
+    await noPlatformFee(ctx.db);
     const reg = await ctx.register('closed@test.local');
     const res = await ctx.request('/api/withdrawals', {
       method: 'POST', token: reg.body.token,

@@ -315,7 +315,7 @@ export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
     // is paid the net amount, and the two entries together clear the hold.
     await postLedgerEntry(db, {
       userId: request.user_id,
-      kind: 'withdrawal_fee',
+      kind: 'withdrawal_reserved_release',
       amountCents: -feeCents,
       refType: 'withdrawal',
       refId: withdrawalId,

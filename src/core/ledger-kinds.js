@@ -7,7 +7,7 @@ export const BUCKETS = {
   available: ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward',
     'admin_adjustment', 'reward_released', 'reward_reversal', 'withdrawal_reversal', 'withdrawal_hold'],
   pending: ['reward_pending', 'reward_release'],
-  reserved: ['withdrawal_reserved', 'withdrawal_reserved_release', 'payout_paid', 'withdrawal_fee'],
+  reserved: ['withdrawal_reserved', 'withdrawal_reserved_release', 'payout_paid'],
   paid: ['payout_settled'],
 };
 

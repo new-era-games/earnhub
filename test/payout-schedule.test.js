@@ -1,6 +1,6 @@
 import { test, describe, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, fundReserve, makeDueNow } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow, noPlatformFee } from './helpers.js';
 import { offerwallggSignature } from '../src/providers/offerwallgg-postback.js';
 
 const SECRET = 'sched-secret';
@@ -19,6 +19,7 @@ describe('payout schedule and reversal safety', () => {
 
   before(async () => {
     ctx = await makeApp({ OFFERWALLGG_ENABLED: 'true', OFFERWALLGG_SECRET: SECRET, WITHDRAWALS_ENABLED: 'true' });
+    await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const reg = await ctx.register('sched@test.local');
     token = reg.body.token; userId = reg.body.user.id;
