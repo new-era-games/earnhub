@@ -1,5 +1,6 @@
 import { errors } from '../core/errors.js';
 import { newId } from '../core/ids.js';
+import { getPlatformSettings } from './platform-settings.js';
 
 /**
  * Withdrawal methods.
@@ -100,7 +101,16 @@ export async function listMethodsForUser(db, user) {
   const visible = rows
     .filter((row) => row.state !== 'disabled' && methodServesCountry(row, user?.country))
     .map(publicMethod);
-  return { country: normalizeCountry(user?.country), methods: visible };
+  const settings = await getPlatformSettings(db);
+  return {
+    country: normalizeCountry(user?.country),
+    methods: visible,
+    // The platform fee and the display-only rate travel with the list so the
+    // form can show the gross, the fee, the net and an EGP estimate before the
+    // user confirms anything.
+    fee: { percentBp: settings.withdrawalFeeBp, percent: settings.withdrawalFeePercent },
+    fx: { egpPerUsd: settings.fxEgpPerUsd, updatedAt: settings.fxUpdatedAt },
+  };
 }
 
 export async function getMethod(db, id) {

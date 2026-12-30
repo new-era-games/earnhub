@@ -12,6 +12,7 @@ import { listVersions, publishVersion, acceptanceReport, reviewItems } from '../
 import { postLedgerEntry } from '../../services/ledger.js';
 import { reverseRewardSafely } from '../../services/rewards.js';
 import { listMethods, getMethod, updateMethodConfig, setMethodState, methodEvents } from '../../services/withdrawal-methods.js';
+import { getPlatformSettings, updatePlatformSettings } from '../../services/platform-settings.js';
 import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
@@ -165,6 +166,24 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/withdrawals/payments', async (request, { auth }) => {
     requireAdmin(auth);
     return json({ payments: await listWithdrawalPayments(ctx.db) });
+  });
+
+  // Platform money settings: the withdrawal fee and the display-only FX rate.
+  router.get('/api/admin/settings', async (request, { auth }) => {
+    requireAdmin(auth);
+    return json({ settings: await getPlatformSettings(ctx.db) });
+  });
+
+  router.post('/api/admin/settings', async (request, { auth }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const settings = await updatePlatformSettings(ctx.db, admin, body);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'platform_settings.updated',
+      targetType: 'platform_settings', targetId: 'money',
+      details: { fields: Object.keys(body) }, ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ settings });
   });
 
   // Withdrawal methods: three states each, and only an admin moves one.

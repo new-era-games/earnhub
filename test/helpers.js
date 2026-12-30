@@ -92,3 +92,9 @@ export async function confirmRevenue(db, { provider = 'offerwallgg', transaction
 export async function makeDueNow(db, withdrawalId) {
   await db.run('UPDATE withdrawal_requests SET due_at = ? WHERE id = ?', [new Date(Date.now() - 86400000).toISOString(), withdrawalId]);
 }
+
+/** Suites that assert gross == paid turn the platform fee off explicitly; the
+ *  fee itself is covered by test/fees-fx.test.js. */
+export async function noPlatformFee(db) {
+  await db.run("INSERT INTO platform_settings (key, value, updated_at) VALUES ('withdrawal_fee_bp','0',?) ON CONFLICT (key) DO UPDATE SET value='0'", [new Date().toISOString()]);
+}

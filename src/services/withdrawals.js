@@ -1,5 +1,6 @@
 import { errors } from '../core/errors.js';
 import { methodServesCountry, validateCryptoDestination } from './withdrawal-methods.js';
+import { getPlatformSettings, feeForAmount, egpEstimate } from './platform-settings.js';
 import { newId } from '../core/ids.js';
 import {
   insertWithdrawal, getBalanceCents, getWithdrawal, setWithdrawalDecision, nowIso,
@@ -99,6 +100,13 @@ export async function createWithdrawal(ctx, user, input) {
       { withdrawableCents: withdrawable, balanceCents: balance });
   }
 
+  const settings = await getPlatformSettings(db);
+  const feeCents = feeForAmount(amountCents, settings.withdrawalFeeBp);
+  const netCents = amountCents - feeCents;
+  const fxRate = settings.fxEgpPerUsd;
+  const fxRateAt = settings.fxUpdatedAt;
+  const fxEstimate = egpEstimate(netCents, fxRate);
+
   const id = newId('wd');
   const createdAt = nowIso();
   // Reserve the funds immediately with an append-only debit.
@@ -133,6 +141,7 @@ export async function createWithdrawal(ctx, user, input) {
     id, userId: user.id, amountCents, method, destination,
     status: 'requested', holdEntryId: entry.id, createdAt, dueAt, sequence,
     network, networkConfirmed: Boolean(network), networkConfirmedAt,
+    feeCents, netCents, fxRate, fxRateAt, fxEstimate,
   });
   await flagActivity(db, {
     userId: user.id, kind: 'withdrawal_requested', severity: 'info',
@@ -271,10 +280,13 @@ export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
   }
   const paidAt = String(input.paidAt || nowIso());
 
+  const grossCents = Number(request.amount_cents);
+  const feeCents = Number(request.fee_cents ?? 0);
+  const netCents = request.net_cents == null ? grossCents - feeCents : Number(request.net_cents);
   const payment = {
     id: newId('wdp'),
     withdrawalId,
-    amountCents: Number(request.amount_cents),
+    amountCents: grossCents,
     method: request.method,
     providerRef,
     proofType: input.proofType ? String(input.proofType).slice(0, 40) : null,
@@ -291,17 +303,31 @@ export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
   await postLedgerEntry(db, {
     userId: request.user_id,
     kind: 'payout_paid',
-    amountCents: -payment.amountCents,
+    amountCents: -netCents,
     refType: 'withdrawal',
     refId: withdrawalId,
     idempotencyKey: `payout-paid:${idempotencyKey}`,
     memo: `Payout recorded, reference ${providerRef}`,
     createdBy: admin.id,
   });
+  if (feeCents > 0) {
+    // The platform fee leaves the reserved bucket as platform income; the user
+    // is paid the net amount, and the two entries together clear the hold.
+    await postLedgerEntry(db, {
+      userId: request.user_id,
+      kind: 'withdrawal_reserved_release',
+      amountCents: -feeCents,
+      refType: 'withdrawal',
+      refId: withdrawalId,
+      idempotencyKey: `payout-fee:${idempotencyKey}`,
+      memo: `Platform withdrawal fee (${feeCents} cents), reference ${providerRef}`,
+      createdBy: admin.id,
+    });
+  }
   await postLedgerEntry(db, {
     userId: request.user_id,
     kind: 'payout_settled',
-    amountCents: payment.amountCents,
+    amountCents: netCents,
     refType: 'withdrawal',
     refId: withdrawalId,
     idempotencyKey: `payout-settled:${idempotencyKey}`,

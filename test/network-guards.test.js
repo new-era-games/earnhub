@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, fundReserve, makeDueNow } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow, noPlatformFee } from './helpers.js';
 
 const EVM = '0x52908400098527886E0F7030069857D2E4169EE7';
 const TRON = 'TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf';
@@ -22,6 +22,7 @@ describe('crypto network guards: ERC20 and BEP20 cannot be guessed', () => {
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    await noPlatformFee(ctx.db);
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
     user = await ctx.register('netguard@test.local');
@@ -104,6 +105,7 @@ describe('a live method cannot be re-priced under the user', () => {
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    await noPlatformFee(ctx.db);
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
   });
@@ -141,6 +143,7 @@ describe('InstaPay to a local bank account stays untested', () => {
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    await noPlatformFee(ctx.db);
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
     user = await ctx.register('bankroute@test.local');
@@ -179,6 +182,7 @@ describe('the withdrawal form contract: network first, address checked, nothing 
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    await noPlatformFee(ctx.db);
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
     user = await ctx.register('formcontract@test.local');

@@ -154,6 +154,37 @@ async function migrateNetworkGuards(db) {
   );
 }
 
+/**
+ * Platform withdrawal fee and the display-only exchange rate.
+ *
+ * The fee is a setting, not a constant: an admin changes it and the next
+ * request uses the new number. The rate is only for showing an estimate in the
+ * user's currency; no live FX source is called anywhere.
+ */
+async function migrateFeeAndFx(db) {
+  const add = async (sql) => {
+    try { await db.exec(sql); } catch (err) {
+      if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+    }
+  };
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN fee_cents INTEGER NOT NULL DEFAULT 0');
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN net_cents INTEGER');
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN fx_rate TEXT');
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN fx_rate_at TEXT');
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN fx_estimate_cents INTEGER');
+  await db.exec(`CREATE TABLE IF NOT EXISTS platform_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL
+  )`);
+  const at = new Date().toISOString();
+  for (const [key, value] of [['withdrawal_fee_bp', '300'], ['fx_egp_per_usd', null]]) {
+    await db.run('INSERT INTO platform_settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT (key) DO NOTHING',
+      [key, value, at]);
+  }
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -177,6 +208,7 @@ export const MIGRATIONS = [
   { version: 10, name: 'money_states_and_settlements', up: migrateMoneyStates },
   { version: 11, name: 'withdrawal_methods', up: migrateWithdrawalMethods },
   { version: 12, name: 'network_and_method_guards', up: migrateNetworkGuards },
+  { version: 13, name: 'withdrawal_fee_and_fx', up: migrateFeeAndFx },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid

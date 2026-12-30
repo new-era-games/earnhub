@@ -66,10 +66,16 @@ export async function platformPosition(db) {
   };
   liabilities.totalCents = liabilities.availableCents + liabilities.pendingCents + liabilities.reservedCents;
   const coverage = await platformCoverage(db);
+  const fees = await db.get(
+    "SELECT COALESCE(SUM(fee_cents),0) AS c FROM withdrawal_requests WHERE status = 'paid'",
+  ).catch(() => ({ c: 0 }));
   return {
     liabilities,
     // Real money only: a settlement row or the owner's own reserve. Expected
     // provider revenue is reported separately and never as collected.
+    // Platform fee income: the fee stored on each paid withdrawal. It is not
+    // provider revenue and never counts as collected provider money.
+    withdrawalFeesCents: Number(fees.c),
     collectedCents: coverage.collectedCents,
     reserveCents: coverage.reserveCents,
     coveredCents: coverage.coveredCents,

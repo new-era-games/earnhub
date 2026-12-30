@@ -1,11 +1,12 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, fundReserve, makeDueNow } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow, noPlatformFee } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 
 describe('withdrawals: refused until a payout provider exists', () => {
   it('refuses when the feature is disabled and writes nothing', async () => {
     const ctx = await makeApp();
+    await noPlatformFee(ctx.db);
     const user = await ctx.register('nopay@test.local');
     const res = await ctx.request('/api/withdrawals', {
       method: 'POST', token: user.body.token,
@@ -23,6 +24,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const user = await ctx.register('payer@test.local');
     token = user.body.token;

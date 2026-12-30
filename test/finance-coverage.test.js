@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, fundReserve, makeDueNow } from './helpers.js';
+import { makeApp, fundReserve, makeDueNow, noPlatformFee } from './helpers.js';
 import { computeBalances, platformPosition } from '../src/services/balances.js';
 import { postLedgerEntry } from '../src/services/ledger.js';
 import { insertProviderRevenueIfAbsent, setProviderRevenueStatus } from '../src/db/repo.js';
@@ -18,6 +18,7 @@ describe('money coverage: five states, no uncovered payout', () => {
 
   before(async () => {
     ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    await noPlatformFee(ctx.db);
     admin = await ctx.makeAdmin();
   });
 
@@ -182,6 +183,7 @@ describe('money coverage: five states, no uncovered payout', () => {
 
   it('the platform refuses a payout when real money does not cover it', async () => {
     const bare = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    await noPlatformFee(bare.db);
     const u = await bare.register('cov7@test.local');
     const userId = u.body.user.id;
     await credit(bare, userId, { cents: 1000, key: 'c7', kind: 'admin_adjustment' });

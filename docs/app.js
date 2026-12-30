@@ -582,6 +582,8 @@ function withdrawFormHtml(methods) {
   const anyLive = list.some((m) => m.selectable);
   const options = list.map((m) => `<option value="${esc(m.id)}">
       ${esc(m.label)}${m.selectable ? '' : ` — ${t('wm.state.untested')}`}</option>`).join('');
+  const fee = methods.fee || { percentBp: 0, percent: 0 };
+  const fx = methods.fx || { egpPerUsd: null, updatedAt: null };
   const networkMap = JSON.stringify(Object.fromEntries(list.map((m) => [m.id, {
     state: m.state,
     requiresNetwork: m.requiresNetwork,
@@ -592,10 +594,11 @@ function withdrawFormHtml(methods) {
     etaDaysMin: m.etaDaysMin,
     etaDaysMax: m.etaDaysMax,
   }])));
+  const meta = JSON.stringify({ fee, fx });
 
   return `
   <div class="section-title"><h2>${t('wd.title')}</h2></div>
-  <form id="withdraw-form" data-action="withdraw" class="card" data-methods='${esc(networkMap)}'>
+  <form id="withdraw-form" data-action="withdraw" class="card" data-methods='${esc(networkMap)}' data-meta='${esc(meta)}'>
     <div class="field"><label for="wd-amount">${t('wd.amount')}</label>
       <input id="wd-amount" name="amount" inputmode="decimal" placeholder="5.00" />
       <span class="hint">${t('wd.amountHint')}</span></div>
@@ -668,18 +671,30 @@ function refreshWithdrawForm(form) {
     warning.insertAdjacentHTML('beforeend',
       `<div class="card" style="border-color:#888"><p class="tiny">${t('wd.notLive')}</p></div>`);
   }
+  const meta = JSON.parse(form.dataset.meta || '{}');
   const amount = Math.round(Number(form.querySelector('#wd-amount')?.value || 0) * 100);
-  const fee = m.feeFlatCents == null ? null : m.feeFlatCents + Math.round(amount * (m.feePercentBp || 0) / 10000);
-  const net = fee == null ? null : Math.max(0, amount - fee);
+  // Two separate costs: EarnHub's own fee, and whatever the provider charges for
+  // the transfer. They are never added together in one number.
+  const platformFee = Math.floor((amount * ((meta.fee && meta.fee.percentBp) || 0)) / 10000);
+  const providerFee = m.feeFlatCents == null ? null : m.feeFlatCents + Math.round(amount * (m.feePercentBp || 0) / 10000);
+  const net = Math.max(0, amount - platformFee - (providerFee || 0));
+  const rate = meta.fx && meta.fx.egpPerUsd;
+  const egp = rate ? Math.round((net / 100) * rate) : null;
   summary.innerHTML = `<div class="list">
       <div class="item"><div><div class="title">${t('wd.address')}</div>
         <div class="sub" dir="ltr">${esc(form.querySelector('#wd-address')?.value || '—')}</div></div></div>
-      <div class="item"><div><div class="title">${t('wm.fee')}</div>
-        <div class="sub">${fee == null ? '—' : (fee === 0 ? t('wm.feeNone') : money(fee))}</div></div></div>
+      <div class="item"><div><div class="title">${t('wd.gross')}</div>
+        <div class="sub">${money(amount)}</div></div></div>
+      <div class="item"><div><div class="title">${t('wd.platformFee', { percent: (meta.fee && meta.fee.percent) || 0 })}</div>
+        <div class="sub">${platformFee === 0 ? t('wm.feeNone') : '− ' + money(platformFee)}</div></div></div>
+      <div class="item"><div><div class="title">${t('wd.providerFee')}</div>
+        <div class="sub">${providerFee == null ? '—' : (providerFee === 0 ? t('wm.feeNone') : money(providerFee))}</div></div></div>
       <div class="item"><div><div class="title">${t('wm.min')}</div>
         <div class="sub">${m.minCents == null ? '—' : money(m.minCents)}</div></div></div>
       <div class="item"><div><div class="title">${t('wd.net')}</div>
-        <div class="sub">${net == null ? '—' : money(net)}</div></div></div>
+        <div class="sub">${money(net)}${egp == null ? '' : ` · ≈ ${egp.toLocaleString()} EGP`}</div></div></div>
+      ${rate ? `<div class="tiny muted">${t('wd.fxNote', { rate, date: (meta.fx.updatedAt || '').slice(0, 10) })}</div>`
+        : `<div class="tiny muted">${t('wd.fxNone')}</div>`}
     </div>`;
 
   const ready = live && amount > 0 && (!m.requiresNetwork || Boolean(network))
