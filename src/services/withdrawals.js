@@ -7,6 +7,10 @@ import {
 import { postLedgerEntry } from './ledger.js';
 import { flagActivity } from './fraud.js';
 
+// First payout per account is 40 days after the request; later ones 10 days.
+export const FIRST_PAYOUT_DAYS = 40;
+export const LATER_PAYOUT_DAYS = 10;
+
 /**
  * Withdrawals are gated behind an explicit feature flag AND a payout provider.
  * In Phase 1 no payout provider exists, so the endpoint refuses and writes
@@ -70,9 +74,16 @@ export async function createWithdrawal(ctx, user, input) {
     idempotencyKey: `withdrawal-reserve:${id}`,
     memo: 'Moved to reserved',
   });
+  // Payout schedule per account: the first request is paid 40 days after the
+  // request date, every later one 10 days after its own request date. The
+  // sequence is stored on the row so the rule is per account, not per balance.
+  const prior = await db.get('SELECT COUNT(*) AS c FROM withdrawal_requests WHERE user_id = ?', [user.id]);
+  const sequence = Number(prior?.c ?? 0) + 1;
+  const payoutDays = sequence === 1 ? FIRST_PAYOUT_DAYS : LATER_PAYOUT_DAYS;
+  const dueAt = new Date(Date.parse(createdAt) + payoutDays * 24 * 60 * 60 * 1000).toISOString();
   await insertWithdrawal(db, {
     id, userId: user.id, amountCents, method, destination,
-    status: 'requested', holdEntryId: entry.id, createdAt,
+    status: 'requested', holdEntryId: entry.id, createdAt, dueAt, sequence,
   });
   await flagActivity(db, {
     userId: user.id, kind: 'withdrawal_requested', severity: 'info',

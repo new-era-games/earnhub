@@ -10,7 +10,7 @@ import { notify } from '../../services/notifications.js';
 import { providerStatus } from '../../services/providers.js';
 import { listVersions, publishVersion, acceptanceReport, reviewItems } from '../../services/policies.js';
 import { postLedgerEntry } from '../../services/ledger.js';
-import { releaseMatureRewards, releaseOneReward, cancelReward, debitRewardCredit } from '../../services/rewards.js';
+import { reverseRewardSafely } from '../../services/rewards.js';
 import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
@@ -259,43 +259,6 @@ export function registerAdminRoutes(router, ctx) {
 
   /* ------------------------ reward management --------------------- */
 
-  /* ----------------------- pending reward release ------------------- */
-
-  router.post('/api/admin/rewards/release-mature', async (request, { auth }) => {
-    const admin = requireAdmin(auth);
-    const result = await releaseMatureRewards(ctx.db, { createdBy: admin.id, olderThanDays: ctx.config.pendingHoldDays });
-    await insertAudit(ctx.db, {
-      id: newId('aud'), adminUserId: admin.id, action: 'rewards.release_mature',
-      targetType: 'ledger', targetId: 'reward_pending',
-      details: { examined: result.examined, released: result.released.length, skipped: result.skipped.length },
-      ip: clientIp(request), createdAt: nowIso(),
-    });
-    return json(result);
-  });
-
-  router.post('/api/admin/rewards/:id/release', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
-    const result = await releaseOneReward(ctx.db, params.id, { createdBy: admin.id });
-    await insertAudit(ctx.db, {
-      id: newId('aud'), adminUserId: admin.id, action: 'reward.release',
-      targetType: 'ledger', targetId: params.id, details: result,
-      ip: clientIp(request), createdAt: nowIso(),
-    });
-    return json(result);
-  });
-
-  router.post('/api/admin/rewards/:id/cancel', async (request, { auth, params }) => {
-    const admin = requireAdmin(auth);
-    const body = await readJson(request).catch(() => ({}));
-    const result = await cancelReward(ctx.db, params.id, { createdBy: admin.id, reason: body?.reason ?? null });
-    await insertAudit(ctx.db, {
-      id: newId('aud'), adminUserId: admin.id, action: 'reward.cancel',
-      targetType: 'ledger', targetId: params.id, details: result,
-      ip: clientIp(request), createdAt: nowIso(),
-    });
-    return json(result);
-  });
-
   router.get('/api/admin/ledger', async (request, { auth }) => {
     requireAdmin(auth);
     const url = new URL(request.url);
@@ -321,7 +284,7 @@ export function registerAdminRoutes(router, ctx) {
 
     const entry = await getLedgerEntryById(ctx.db, params.id);
     if (!entry) throw errors.notFound('Ledger entry not found');
-    const reversible = ['reward_pending', 'task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'];
+    const reversible = ['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'];
     if (!reversible.includes(entry.kind)) throw errors.badRequest('Only a reward credit can be reversed here');
     if (Number(entry.amount_cents) <= 0) throw errors.badRequest('This entry is not a credit');
 
@@ -332,8 +295,8 @@ export function registerAdminRoutes(router, ctx) {
 
     let posted;
     try {
-      posted = await debitRewardCredit(ctx.db, {
-        creditEntry: entry,
+      posted = await reverseRewardSafely(ctx.db, {
+        userId: entry.user_id,
         amountCents: Number(entry.amount_cents),
         refType: 'admin_reversal',
         refId: entry.id,

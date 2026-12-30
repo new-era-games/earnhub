@@ -4,6 +4,18 @@ import { SCHEMA_SQL } from './schema-sql.js';
 // so migrations run identically on Node and on Cloudflare D1.
 // The embedded schema is the full, idempotent DDL (CREATE TABLE IF NOT EXISTS),
 // so a fresh database and an existing one both converge to the same shape.
+async function migrateWithdrawalSchedule(db) {
+  // D1 and node:sqlite differ in how they expose PRAGMA results, so the safe
+  // check is to try the ALTER and ignore "duplicate column".
+  for (const [column, type] of [['due_at', 'TEXT'], ['sequence', 'INTEGER'], ['updated_at', 'TEXT']]) {
+    try {
+      await db.exec(`ALTER TABLE withdrawal_requests ADD COLUMN ${column} ${type}`);
+    } catch (err) {
+      if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+    }
+  }
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -21,6 +33,8 @@ export const MIGRATIONS = [
   // Version 8 adds the terms and policies tables (versions, acceptances,
   // review items). Idempotent DDL: only what is missing gets created.
   { version: 8, name: 'policy_versions_and_acceptances', up: migratePolicies },
+  // Version 9: the payout schedule lives on the request (first 40 days, then 10).
+  { version: 9, name: 'withdrawal_payout_schedule', up: migrateWithdrawalSchedule },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid

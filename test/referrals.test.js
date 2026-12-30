@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp, getPendingBalance } from './helpers.js';
+import { makeApp } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 
 describe('referral rewards', () => {
@@ -15,17 +15,17 @@ describe('referral rewards', () => {
   });
 
   it('pays nothing at sign-up', async () => {
-    assert.equal(await getPendingBalance(ctx.db, referrer.body.user.id), 0);
+    assert.equal(await getBalance(ctx.db, referrer.body.user.id), 0);
   });
 
   it('pays the bonus only after the invited account earns once', async () => {
-    assert.equal(await getPendingBalance(ctx.db, referrer.body.user.id), 0);
+    assert.equal(await getBalance(ctx.db, referrer.body.user.id), 0);
     const claim = await ctx.request('/api/tasks/profile-country/claim', {
       method: 'POST', token: invited.body.token, headers: { 'idempotency-key': 'friend-claim-1' },
     });
     assert.equal(claim.status, 201);
-    assert.equal(await getPendingBalance(ctx.db, invited.body.user.id), 20);
-    assert.equal(await getPendingBalance(ctx.db, referrer.body.user.id), 50);
+    assert.equal(await getBalance(ctx.db, invited.body.user.id), 20);
+    assert.equal(await getBalance(ctx.db, referrer.body.user.id), 50);
   });
 
   it('pays the bonus only once per invited account', async () => {
