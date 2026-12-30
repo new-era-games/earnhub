@@ -39,6 +39,14 @@ export function providerStatus(config) {
       note: 'Survey wall. Not active until the postback template is confirmed.',
       status: config.cpx?.enabled && config.cpx?.secret ? 'ready' : 'not_active',
     },
+    {
+      key: 'offerwallgg',
+      label: 'Offerwall.GG',
+      configured: Boolean(config.offerwallgg?.secret),
+      enabled: Boolean(config.offerwallgg?.enabled && config.offerwallgg?.secret),
+      note: 'Offer wall. Not active until a publisher account exists.',
+      status: config.offerwallgg?.enabled && config.offerwallgg?.secret ? 'ready' : 'not_active',
+    },
   ];
   return [...real, ...legacy];
 }
