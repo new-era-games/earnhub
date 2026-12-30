@@ -692,7 +692,9 @@ function refreshWithdrawForm(form) {
       ${rate ? `<div class="tiny muted">${t('wd.fxNote', {
           rate,
           date: (meta.fx.updatedAt || '').slice(0, 10),
-          source: meta.fx.source === 'manual' ? t('wd.fxManual') : (meta.fx.source || '—'),
+          source: meta.fx.source === 'manual' ? t('wd.fxManual')
+            : meta.fx.source === 'auto' ? t('wd.fxAuto')
+            : (meta.fx.source || '—'),
         })}${meta.fx.stale ? ` · ${t('wd.fxStale')}` : ''}</div>`
         : `<div class="tiny muted">${t('wd.fxNone')}</div>`}
     </div>`;

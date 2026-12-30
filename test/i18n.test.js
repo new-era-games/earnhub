@@ -18,6 +18,15 @@ describe('interface strings (Arabic + English)', () => {
     assert.deepEqual(missing, []);
   });
 
+  it('names the exchange-rate source in the language the user is reading', () => {
+    // The API sends a machine word ('auto' or 'manual'); the screen must never
+    // show it raw in the Arabic interface.
+    assert.equal(translate('ar', 'wd.fxAuto'), 'تلقائى');
+    assert.equal(translate('ar', 'wd.fxManual'), 'محدد من الأدمن');
+    assert.equal(translate('en', 'wd.fxAuto'), 'automatic');
+    assert.match(appSource, /meta\.fx\.source === 'auto' \? t\('wd\.fxAuto'\)/);
+  });
+
   it('every key the interface asks for exists', () => {
     const missing = usedKeys.filter((key) => !DICT[key]);
     assert.deepEqual(missing, []);

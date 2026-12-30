@@ -288,6 +288,7 @@ export const DICT = {
     ar: 'الجنيه تقديرى بسعر {rate} جنيه للدولار (المصدر: {source})، آخر تحديث {date}.',
   },
   'wd.fxManual': { en: 'set by an admin', ar: 'محدد من الأدمن' },
+  'wd.fxAuto': { en: 'automatic', ar: 'تلقائى' },
   'wd.fxStale': { en: 'the rate could not be refreshed, so this is the last known one', ar: 'السعر مااتحدّثش، وده آخر سعر معروف' },
   'wd.fxNone': { en: 'No EGP rate has been set, so no estimate is shown.', ar: 'مفيش سعر صرف متسجل، فمفيش تقدير بالجنيه.' },
   'wd.pickNetworkFirst': { en: 'Choose the network before entering the address.', ar: 'اختار الشبكة قبل ما تدخل العنوان.' },
