@@ -109,7 +109,13 @@ export async function listMethodsForUser(db, user) {
     // form can show the gross, the fee, the net and an EGP estimate before the
     // user confirms anything.
     fee: { percentBp: settings.withdrawalFeeBp, percent: settings.withdrawalFeePercent },
-    fx: { egpPerUsd: settings.fxEgpPerUsd, updatedAt: settings.fxUpdatedAt },
+    fx: {
+      egpPerUsd: settings.fxEgpPerUsd,
+      updatedAt: settings.fxUpdatedAt,
+      source: settings.fxSource,
+      stale: settings.fxStale,
+      fetchedAt: settings.fxFetchedAt,
+    },
   };
 }
 

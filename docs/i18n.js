@@ -283,7 +283,12 @@ export const DICT = {
   'admin.finance.recent': { en: 'Recent movements and settlements', ar: 'آخر الحركات والتسويات' },
   'wd.platformFee': { en: 'EarnHub fee ({percent}%)', ar: 'رسوم EarnHub ({percent}%)' },
   'wd.providerFee': { en: 'Provider transfer fee', ar: 'رسوم التحويل عند المزوّد' },
-  'wd.fxNote': { en: 'EGP is an estimate at {rate} EGP per USD, rate last set {date}.', ar: 'الجنيه تقديرى بسعر {rate} جنيه للدولار، والسعر آخر تحديث {date}.' },
+  'wd.fxNote': {
+    en: 'EGP is an estimate at {rate} EGP per USD (source: {source}), last updated {date}.',
+    ar: 'الجنيه تقديرى بسعر {rate} جنيه للدولار (المصدر: {source})، آخر تحديث {date}.',
+  },
+  'wd.fxManual': { en: 'set by an admin', ar: 'محدد من الأدمن' },
+  'wd.fxStale': { en: 'the rate could not be refreshed, so this is the last known one', ar: 'السعر مااتحدّثش، وده آخر سعر معروف' },
   'wd.fxNone': { en: 'No EGP rate has been set, so no estimate is shown.', ar: 'مفيش سعر صرف متسجل، فمفيش تقدير بالجنيه.' },
   'wd.pickNetworkFirst': { en: 'Choose the network before entering the address.', ar: 'اختار الشبكة قبل ما تدخل العنوان.' },
   'wd.pickMethod': { en: 'Choose a withdrawal method.', ar: 'اختار طريقة السحب.' },

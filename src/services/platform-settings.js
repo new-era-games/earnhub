@@ -24,11 +24,16 @@ export async function getPlatformSettings(db) {
   const feeBp = Number(map.withdrawal_fee_bp?.value ?? DEFAULTS.withdrawalFeeBp);
   const fxRaw = map.fx_egp_per_usd?.value ?? null;
   const fx = fxRaw == null || fxRaw === '' ? null : Number(fxRaw);
+  const source = map.fx_rate_source?.value ?? (fx != null ? 'manual' : null);
+  const stale = map.fx_stale?.value === '1';
   return {
     withdrawalFeeBp: Number.isFinite(feeBp) ? feeBp : DEFAULTS.withdrawalFeeBp,
     withdrawalFeePercent: (Number.isFinite(feeBp) ? feeBp : DEFAULTS.withdrawalFeeBp) / 100,
     fxEgpPerUsd: fx != null && Number.isFinite(fx) && fx > 0 ? fx : null,
     fxUpdatedAt: fx != null ? (map.fx_egp_per_usd?.updated_at ?? null) : null,
+    fxSource: fx != null ? source : null,
+    fxStale: fx != null ? stale : false,
+    fxFetchedAt: map.fx_fetched_at?.value ?? null,
     updatedAt: rows.reduce((latest, r) => (!latest || r.updated_at > latest ? r.updated_at : latest), null),
   };
 }
@@ -58,6 +63,11 @@ export async function updatePlatformSettings(db, admin, patch = {}) {
         throw errors.badRequest('fxEgpPerUsd must be a positive number you set yourself; there is no live rate source');
       }
       await put(db, admin, 'fx_egp_per_usd', rate);
+      // A manual rate is labelled as manual: the interface must never present it
+      // as an automatic market rate.
+      await put(db, admin, 'fx_rate_source', 'manual');
+      await put(db, admin, 'fx_stale', '0');
+      await put(db, admin, 'fx_fetched_at', nowIso());
     }
   }
   return getPlatformSettings(db);
@@ -74,4 +84,78 @@ export function feeForAmount(amountCents, feeBp) {
 export function egpEstimate(netCents, fxEgpPerUsd) {
   if (!fxEgpPerUsd || !Number.isFinite(Number(fxEgpPerUsd))) return null;
   return Math.round((Number(netCents) / 100) * Number(fxEgpPerUsd) * 100);
+}
+
+/* ------------------------------ FX refresh ------------------------------ */
+
+/**
+ * Free, no-key rate sources, in order. Checked from this workspace on
+ * 2026-12-30: both answer with EGP and need no key. If one is down the next is
+ * tried; if all fail the last known rate is kept and marked stale.
+ */
+export const FX_SOURCES = [
+  {
+    name: 'open.er-api.com',
+    url: 'https://open.er-api.com/v6/latest/USD',
+    pick: (body) => body?.rates?.EGP,
+  },
+  {
+    name: 'fawazahmed0/currency-api',
+    url: 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json',
+    pick: (body) => body?.usd?.egp,
+  },
+];
+
+const SANE_MIN = 1;
+const SANE_MAX = 1000;
+
+/** Fetch one rate from the first source that answers with a sane EGP value. */
+export async function fetchEgpRate(fetchImpl = globalThis.fetch) {
+  for (const source of FX_SOURCES) {
+    try {
+      const res = await fetchImpl(source.url, { headers: { accept: 'application/json' } });
+      if (!res.ok) continue;
+      const body = await res.json();
+      const rate = Number(source.pick(body));
+      // A zero, a NaN or an absurd number is never written: a wrong rate is
+      // worse than a stale one.
+      if (Number.isFinite(rate) && rate >= SANE_MIN && rate <= SANE_MAX) {
+        return { rate, source: source.name };
+      }
+    } catch {
+      // try the next source
+    }
+  }
+  return null;
+}
+
+/**
+ * Daily refresh. Success writes the rate, its source and the fetch date and
+ * clears the stale flag. Failure keeps whatever is stored and marks it stale so
+ * the interface can say how old it is.
+ */
+export async function refreshFxRate(db, { fetchImpl = globalThis.fetch, now = new Date() } = {}) {
+  const fetched = await fetchEgpRate(fetchImpl);
+  if (!fetched) {
+    await db.run(
+      `INSERT INTO platform_settings (key, value, updated_at) VALUES ('fx_stale','1',?)
+       ON CONFLICT (key) DO UPDATE SET value='1', updated_at=excluded.updated_at`,
+      [now.toISOString()],
+    );
+    const current = await getPlatformSettings(db);
+    return { updated: false, stale: true, rate: current.fxEgpPerUsd, source: current.fxSource };
+  }
+  const at = now.toISOString();
+  await put(db, null, 'fx_egp_per_usd', fetched.rate);
+  await put(db, null, 'fx_rate_source', 'auto');
+  await put(db, null, 'fx_fetched_at', at);
+  await put(db, null, 'fx_stale', '0');
+  return { updated: true, stale: false, rate: fetched.rate, source: fetched.source };
+}
+
+/** True when the stored rate is old enough to refresh (default: once a day). */
+export async function fxRefreshDue(db, { hours = 20, now = new Date() } = {}) {
+  const row = await db.get("SELECT value FROM platform_settings WHERE key = 'fx_fetched_at'");
+  if (!row?.value) return true;
+  return now.getTime() - Date.parse(row.value) >= hours * 3600000;
 }
