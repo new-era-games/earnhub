@@ -1153,21 +1153,110 @@ async function adminRewards(draw) {
 }
 
 async function adminWithdrawals(draw) {
-  const [withdrawals, payments] = await Promise.all([
-    api('/api/admin/withdrawals'), api('/api/admin/withdrawals').catch(() => ({ withdrawals: [] })),
-  ]);
-  const list = withdrawals.withdrawals || [];
+  const focusId = location.hash.split('/')[3];
+  if (focusId) return adminWithdrawalDetail(draw, focusId);
+  const f = state.adminWithdrawalFilters || { status: '', search: '' };
+  const qs = new URLSearchParams({ limit: '50' });
+  if (f.status) qs.set('status', f.status);
+  if (f.search) qs.set('search', f.search);
+  const data = await api(`/api/admin/withdrawals?${qs.toString()}`);
+  const totals = data.totals || {};
+  const statuses = ['requested', 'approved', 'paid', 'rejected', 'cancelled'];
   draw(`
-    <div class="section-title"><h2>${t('admin.withdrawals')}</h2>
-      <span class="chip ${withdrawals.enabled ? 'ok' : 'off'}">${withdrawals.enabled ? t('admin.enabled') : t('chip.notEnabled')}</span></div>
-    <div class="card">${list.length ? `<div class="list">${list.map((w) => `
-      <div class="item"><div><div class="title">${moneyHtml(w.amount_cents)} · ${esc(w.user_name || w.user_id)}</div>
-        <div class="sub">${esc(w.status)} · ${shortDate(w.created_at)}</div></div>
-        ${w.status === 'requested' || w.status === 'pending_review' ? `<div class="row" style="gap:6px">
-          <button class="btn btn-sm btn-primary" data-action="wd-approve" data-id="${esc(w.id)}">${t('admin.approve')}</button>
-          <button class="btn btn-sm" data-action="wd-reject" data-id="${esc(w.id)}">${t('admin.reject')}</button></div>` : ''}</div>`).join('')}</div>`
-      : `<div class="empty">${t('admin.noWithdrawals')}</div>`}</div>
-    <div class="notice mt">${t('wallet.noPayoutNote')}</div>`);
+    <div class="card">
+      ${data.enabled ? '' : `<div class="card" style="border-color:#a35"><p class="tiny">${t('admin.wd.disabled')}</p></div>`}
+      <form data-action="admin-wd-filter" class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div class="field" style="flex:2 1 220px"><label for="aw-search">${t('admin.users.search')}</label>
+          <input id="aw-search" name="search" value="${esc(f.search)}" placeholder="${esc(t('admin.wd.searchPlaceholder'))}" /></div>
+        <div class="field"><label for="aw-status">${t('th.status')}</label>
+          <select id="aw-status" name="status" class="input">
+            <option value="">${t('admin.users.any')}</option>
+            ${statuses.map((st) => `<option value="${st}" ${f.status === st ? 'selected' : ''}>${t(`admin.wd.status.${st}`)} (${(totals[st] || {}).count || 0})</option>`).join('')}
+          </select></div>
+        <button class="btn btn-gold" type="submit">${t('admin.users.apply')}</button>
+      </form>
+      <div class="row mt-sm" style="gap:8px;flex-wrap:wrap">
+        ${statuses.map((st) => `<span class="chip off">${t(`admin.wd.status.${st}`)}: ${(totals[st] || {}).count || 0} · ${money((totals[st] || {}).cents || 0)}</span>`).join('')}
+      </div>
+    </div>
+
+    <div class="card mt"><div class="scroll-x"><table class="table">
+      <thead><tr><th>${t('admin.when')}</th><th>${t('th.user')}</th><th>${t('admin.amount')}</th><th>${t('admin.method')}</th>
+        <th>${t('admin.wd.due')}</th><th>${t('th.status')}</th><th>${t('admin.wd.reference')}</th><th></th></tr></thead>
+      <tbody>${data.withdrawals.length ? data.withdrawals.map((w) => `<tr>
+        <td class="tiny muted">${esc((w.created_at || '').slice(0, 10))}</td>
+        <td><div class="title">${esc(w.user_name || '')}</div><div class="tiny muted">${esc(w.user_email || '')}</div></td>
+        <td>${moneyHtml(w.amount_cents)}<div class="tiny muted">${t('admin.wd.net', { amount: money(w.net_cents == null ? w.amount_cents : w.net_cents) })}</div></td>
+        <td>${esc(w.method)}${w.network ? `<div class="tiny muted">${esc(w.network)}</div>` : ''}</td>
+        <td class="tiny muted">${esc((w.due_at || '—').slice(0, 10))}</td>
+        <td><span class="chip ${w.status === 'paid' ? 'on' : w.status === 'rejected' ? 'off' : 'gold'}">${esc(w.status)}</span></td>
+        <td class="tiny muted">${esc(w.paid_reference || '—')}</td>
+        <td><a class="btn btn-sm" href="#/admin/withdrawals/${esc(w.id)}">${t('admin.wd.review')}</a></td></tr>`).join('')
+        : `<tr><td colspan="8" class="tiny muted">${t('admin.empty')}</td></tr>`}</tbody>
+    </table></div></div>`);
+}
+
+async function adminWithdrawalDetail(draw, id) {
+  const d = await api(`/api/admin/withdrawals/${encodeURIComponent(id)}`);
+  const w = d.request;
+  const canDecide = adminCan('withdrawals.decide');
+  const canPay = adminCan('withdrawals.pay');
+  const net = w.net_cents == null ? w.amount_cents : w.net_cents;
+  draw(`
+    <div class="card">
+      <a class="tiny muted" href="#/admin/withdrawals">← ${t('admin.wd.back')}</a>
+      <div class="row between mt-sm" style="align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <div><h3>${moneyHtml(w.amount_cents)}</h3>
+          <div class="tiny muted">${esc(w.user_name || '')} · ${esc(w.user_email || '')} · ${esc(w.method)}${w.network ? ` · ${esc(w.network)}` : ''}</div></div>
+        <span class="chip ${w.status === 'paid' ? 'on' : w.status === 'rejected' ? 'off' : 'gold'}">${esc(w.status)}</span>
+      </div>
+      <div class="grid three mt">
+        <div class="stat"><span class="k">${t('admin.wd.fee')}</span><span class="v">${moneyHtml(w.fee_cents || 0)}</span></div>
+        <div class="stat"><span class="k">${t('admin.wd.netLabel')}</span><span class="v">${moneyHtml(net)}</span></div>
+        <div class="stat"><span class="k">${t('admin.wd.due')}</span><span class="v">${esc((w.due_at || '—').slice(0, 10))}</span></div>
+      </div>
+      <p class="tiny muted mt-sm" dir="ltr">${esc(w.destination || '')}</p>
+      <p class="tiny muted">${t('admin.wd.noAuto')}</p>
+    </div>
+
+    ${canDecide && ['requested'].includes(w.status) ? `<div class="card mt">
+      <h3>${t('admin.wd.decide')}</h3>
+      <form data-action="admin-wd-decision" data-id="${esc(w.id)}">
+        <div class="field"><label for="wd-note">${t('admin.wd.note')}</label>
+          <input id="wd-note" name="note" placeholder="${esc(t('admin.wd.notePlaceholder'))}" /></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn btn-gold" type="submit" name="decision" value="approve">${t('admin.wd.approve')}</button>
+          <button class="btn" type="submit" name="decision" value="reject">${t('admin.wd.reject')}</button>
+        </div>
+      </form></div>` : ''}
+
+    ${canPay && ['approved'].includes(w.status) ? `<div class="card mt">
+      <h3>${t('admin.wd.record')}</h3>
+      <p class="tiny muted">${t('admin.wd.recordNote')}</p>
+      <form data-action="admin-wd-payment" data-id="${esc(w.id)}">
+        <div class="field"><label for="wd-ref">${t('admin.wd.reference')}</label>
+          <input id="wd-ref" name="providerRef" required placeholder="${esc(t('admin.wd.referencePlaceholder'))}" /></div>
+        ${w.network ? `<div class="field"><label for="wd-network">${t('admin.wd.network')}</label>
+          <input id="wd-network" name="network" required placeholder="${esc(w.network)}" /></div>` : ''}
+        <div class="field"><label for="wd-proof-type">${t('admin.wd.proofType')}</label>
+          <input id="wd-proof-type" name="proofType" placeholder="txid / receipt" /></div>
+        <div class="field"><label for="wd-proof">${t('admin.wd.proof')}</label>
+          <input id="wd-proof" name="proofRef" placeholder="${esc(t('admin.wd.proofPlaceholder'))}" /></div>
+        <div class="field"><label for="wd-pay-note">${t('admin.wd.note')}</label>
+          <input id="wd-pay-note" name="note" /></div>
+        <button class="btn btn-gold" type="submit">${t('admin.wd.recordButton')}</button>
+      </form></div>` : ''}
+
+    <div class="card mt"><h3>${t('admin.users.entries')}</h3>
+      ${d.entries.length ? `<div class="scroll-x"><table class="table"><tbody>${d.entries.map((e) => `<tr>
+        <td class="tiny muted">${esc((e.created_at || '').replace('T', ' ').slice(0, 16))}</td>
+        <td>${esc(e.kind)}</td><td>${moneyHtml(e.amount_cents)}</td><td class="tiny muted">${esc(e.memo || '—')}</td></tr>`).join('')}</tbody></table></div>`
+        : `<p class="tiny muted">${t('admin.empty')}</p>`}</div>
+
+    ${d.payment ? `<div class="card mt"><h3>${t('admin.wd.paymentProof')}</h3>
+      <p class="tiny muted">${t('admin.wd.reference')}: <span dir="ltr">${esc(d.payment.provider_ref || '')}</span></p>
+      <p class="tiny muted">${esc(d.payment.proof_type || '')} ${esc(d.payment.proof_ref || '')}</p>
+      <p class="tiny muted">${esc((d.payment.created_at || '').replace('T', ' ').slice(0, 16))}</p></div>` : ''}`);
 }
 
 async function adminSupport(draw) {
@@ -1529,7 +1618,7 @@ async function renderSettings() {
 
 /* ------------------------------- actions -------------------------------- */
 
-async function handleAction(action, node, form) {
+async function handleAction(action, node, form, submitter = null) {
   if (action === 'toggle-lang') {
     setLang(LANG === 'ar' ? 'en' : 'ar');
     return;
@@ -1547,6 +1636,39 @@ async function handleAction(action, node, form) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-wd-filter') {
+      state.adminWithdrawalFilters = {
+        status: node.querySelector('#aw-status').value,
+        search: node.querySelector('#aw-search').value.trim(),
+      };
+      render();
+      return;
+    }
+    if (action === 'admin-wd-decision') {
+      const decision = (submitter && submitter.value) ? submitter.value : (node.dataset.decision || 'approve');
+      const note = (node.querySelector('#wd-note') || {}).value || '';
+      // The API takes the verb, not the resulting state: approve or reject.
+      const body = { decision: decision === 'approve' ? 'approve' : 'reject', note };
+      await api(`/api/admin/withdrawals/${encodeURIComponent(node.dataset.id)}/decision`, { method: 'POST', body });
+      toast(t('admin.wd.decided'));
+      render();
+      return;
+    }
+    if (action === 'admin-wd-payment') {
+      const val = (id) => { const el2 = node.querySelector(id); return el2 ? el2.value.trim() : ''; };
+      const body = {
+        providerRef: val('#wd-ref'),
+        proofType: val('#wd-proof-type') || undefined,
+        proofRef: val('#wd-proof') || undefined,
+        note: val('#wd-pay-note') || undefined,
+        network: val('#wd-network') || undefined,
+        idempotencyKey: `admin-pay:${node.dataset.id}:${val('#wd-ref')}`,
+      };
+      const res = await api(`/api/admin/withdrawals/${encodeURIComponent(node.dataset.id)}/payment`, { method: 'POST', body });
+      toast(res.duplicate ? t('admin.wd.duplicate') : t('admin.wd.recorded'));
+      render();
+      return;
+    }
     if (action === 'admin-users-filter') {
       const form = node;
       state.adminUserFilters = {
@@ -1782,7 +1904,7 @@ document.addEventListener('click', (event) => {
   const action = node.dataset.action;
   if (node.tagName === 'FORM') return;
   event.preventDefault();
-  handleAction(action, node, node.closest('form'));
+  handleAction(action, node, node.closest('form'), null);
 });
 
 document.addEventListener('change', (event) => {
@@ -1795,7 +1917,7 @@ document.addEventListener('submit', (event) => {
   const form = event.target.closest('form[data-action]');
   if (!form) return;
   event.preventDefault();
-  handleAction(form.dataset.action, form, form);
+  handleAction(form.dataset.action, form, form, event.submitter);
 });
 
 window.addEventListener('hashchange', render);
