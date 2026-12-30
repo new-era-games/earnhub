@@ -843,6 +843,7 @@ const ADMIN_PANELS = [
   { key: 'providers', capability: 'providers.read' },
   { key: 'support', capability: 'support.read' },
   { key: 'roles', capability: 'roles.read' },
+  { key: 'settings', capability: 'settings.read' },
   { key: 'policies', capability: 'policies.read' },
   { key: 'fraud', capability: 'fraud.read' },
   { key: 'audit', capability: 'audit.read' },
@@ -883,6 +884,7 @@ async function renderAdmin() {
   if (which === 'providers') return adminProviders(draw);
   if (which === 'support') return adminSupport(draw);
   if (which === 'roles') return adminRoles(draw);
+  if (which === 'settings') return adminSettings(draw);
   if (which === 'policies') return adminPolicies(draw);
   if (which === 'fraud') return adminFraud(draw);
   return adminAudit(draw);
@@ -1550,6 +1552,60 @@ async function adminPolicies(draw) {
     </div>`);
 }
 
+async function adminSettings(draw) {
+  const [settings, providers] = await Promise.all([
+    api('/api/admin/settings'),
+    api('/api/admin/providers/panel').catch(() => ({ providers: [] })),
+  ]);
+  const st = settings.settings || settings;
+  const canWrite = adminCan('settings.write');
+  draw(`
+    <div class="card">
+      <h3>${t('admin.set.money')}</h3>
+      <p class="tiny muted">${t('admin.set.moneyNote')}</p>
+      <div class="grid three mt-sm">
+        <div class="stat"><span class="k">${t('admin.set.fee')}</span><span class="v">${st.withdrawalFeePercent ?? 0}%</span></div>
+        <div class="stat"><span class="k">${t('admin.set.min')}</span><span class="v">${st.minWithdrawalCents == null ? t('admin.set.fromDeploy') : money(st.minWithdrawalCents)}</span></div>
+        <div class="stat"><span class="k">${t('admin.set.hold')}</span><span class="v">${st.rewardHoldDays == null ? t('admin.set.fromDeploy') : `${st.rewardHoldDays} ${t('admin.set.days')}`}</span></div>
+        <div class="stat"><span class="k">${t('admin.set.fx')}</span><span class="v">${st.fxEgpPerUsd == null ? '—' : st.fxEgpPerUsd}</span>
+          <div class="tiny muted">${esc(st.fxSource || '')} ${esc((st.fxUpdatedAt || '').slice(0, 10))}</div></div>
+      </div>
+    </div>
+
+    ${canWrite ? `<div class="card mt">
+      <h3>${t('admin.set.change')}</h3>
+      <form data-action="admin-settings" class="mt-sm">
+        <div class="field"><label for="se-fee">${t('admin.set.feeBp')}</label>
+          <input id="se-fee" name="withdrawalFeeBp" inputmode="numeric" value="${esc(String(st.withdrawalFeeBp ?? 300))}" /></div>
+        <div class="field"><label for="se-min">${t('admin.set.minCents')}</label>
+          <input id="se-min" name="minWithdrawalCents" inputmode="numeric" placeholder="${esc(String(st.minWithdrawalCents ?? ''))}" /></div>
+        <div class="field"><label for="se-hold">${t('admin.set.holdDays')}</label>
+          <input id="se-hold" name="rewardHoldDays" inputmode="numeric" placeholder="${esc(String(st.rewardHoldDays ?? ''))}" /></div>
+        <div class="field"><label for="se-fx">${t('admin.set.fxRate')}</label>
+          <input id="se-fx" name="fxEgpPerUsd" inputmode="decimal" placeholder="${esc(String(st.fxEgpPerUsd ?? ''))}" /></div>
+        <p class="tiny muted">${t('admin.set.emptyNote')}</p>
+        <button class="btn btn-gold" type="submit">${t('admin.set.save')}</button>
+      </form></div>` : ''}
+
+    <div class="card mt">
+      <h3>${t('admin.set.currencies')}</h3>
+      <p class="tiny muted">${t('admin.set.currenciesNote')}</p>
+    </div>
+
+    <div class="card mt">
+      <h3>${t('admin.set.notifications')}</h3>
+      <p class="tiny muted">${t('admin.set.notificationsNote')}</p>
+      <a class="btn btn-sm mt-sm" href="#/admin/support">${t('admin.nav.support')}</a>
+    </div>
+
+    <div class="card mt">
+      <h3>${t('admin.fin.provider')}</h3>
+      <div class="mt-sm">${(providers.providers || []).map((p) => `<div class="row between" style="gap:8px;flex-wrap:wrap">
+        <span>${esc(p.label)}</span>
+        <span class="chip ${p.canCredit ? 'on' : 'off'}">${p.canCredit ? t('admin.prov.crediting') : t('admin.prov.notCrediting')}</span></div>`).join('')}</div>
+    </div>`);
+}
+
 async function adminAudit(draw) {
   const audit = await api('/api/admin/audit-log');
   draw(`<div class="section-title"><h2>${t('admin.audit')}</h2><span class="chip">${audit.entries.length}</span></div>
@@ -1755,6 +1811,19 @@ async function handleAction(action, node, form, submitter = null) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-settings') {
+      const fd = Object.fromEntries(new FormData(node).entries());
+      const body = {};
+      for (const key of ['withdrawalFeeBp', 'minWithdrawalCents', 'rewardHoldDays', 'fxEgpPerUsd']) {
+        const value = String(fd[key] ?? '').trim();
+        if (value === '') continue;
+        body[key] = Number(value);
+      }
+      await api('/api/admin/settings', { method: 'POST', body });
+      toast(t('admin.set.saved'));
+      render();
+      return;
+    }
     if (action === 'admin-notify') {
       const fd = Object.fromEntries(new FormData(node).entries());
       const res = await api('/api/admin/notifications/send', { method: 'POST', body: fd });
