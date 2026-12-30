@@ -619,7 +619,7 @@ function withdrawFormHtml(methods) {
 
     <button class="btn btn-primary btn-block mt" type="submit" id="wd-submit" disabled>
       ${anyLive ? t('wd.submit') : t('wd.noneLive')}</button>
-    <p class="tiny muted mt-sm">${anyLive ? t('wd.manualNote') : t('wm.none')}</p>
+    <p class="tiny muted mt-sm">${anyLive ? t('wd.manualNote') : t('wd.noneLiveNote')}</p>
   </form>`;
 }
 
@@ -636,16 +636,16 @@ function refreshWithdrawForm(form) {
   const submit = form.querySelector('#wd-submit');
   if (!m || !group) return;
 
-  const chosen = form.querySelector('input[name="network"]:checked')?.value || '';
-  if (m.requiresNetwork) {
-    group.innerHTML = `<div class="field"><label>${t('wd.network')}</label>
+  // Rebuild the network picker only when the method actually changes: rebuilding
+  // it on every keystroke would wipe the network the user just picked.
+  if (group.dataset.for !== methodId) {
+    group.dataset.for = methodId;
+    group.innerHTML = m.requiresNetwork ? `<div class="field"><label>${t('wd.network')}</label>
       <div class="row" style="gap:10px;flex-wrap:wrap">
         ${m.networks.map((n) => `<label class="row" style="gap:6px"><input type="radio" name="network" value="${esc(n.code)}" />
           <span class="tiny">${esc(n.label)}</span></label>`).join('')}
       </div>
-      <span class="hint">${t('wd.networkHint')}</span></div>`;
-  } else {
-    group.innerHTML = '';
+      <span class="hint">${t('wd.networkHint')}</span></div>` : '';
   }
 
   const network = form.querySelector('input[name="network"]:checked')?.value || '';
