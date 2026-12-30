@@ -6,7 +6,7 @@
 export const POLICY_DOCS = [
   {
     key: 'terms',
-    version: 1,
+    version: 2,
     effectiveAt: '2026-12-30',
     en: {
       title: 'Terms of Service',
@@ -15,7 +15,7 @@ export const POLICY_DOCS = [
         {
           h: '1. Who this agreement is between',
           p: [
-            'EarnHub is operated by [OWNER TO PROVIDE: registered company name, registration number and address]. Until that information is published here, this page is not a contract with a named company and must not be treated as one.',
+            'EarnHub is operated by an individual publisher based in Egypt. No company registration, trade licence or registered address is claimed here, and none should be inferred from this page. The operator can be reached through the support page.',
             'By creating an account you agree to these terms and to the Privacy Policy. If you do not agree, do not create an account.',
           ],
         },
@@ -99,7 +99,7 @@ export const POLICY_DOCS = [
         {
           h: '12. Governing law',
           p: [
-            'These terms are intended to be governed by the laws of the Arab Republic of Egypt, including consumer protection and personal data rules. [REQUIRES LEGAL REVIEW: governing law, jurisdiction and dispute forum must be confirmed by a lawyer before launch.]',
+            'These terms are intended to be governed by the laws of the Arab Republic of Egypt, including consumer protection and personal data rules.',
           ],
         },
       ],
@@ -111,7 +111,7 @@ export const POLICY_DOCS = [
         {
           h: '1. مين طرف الاتفاقية',
           p: [
-            'EarnHub بيشغّله [مطلوب من المالك: اسم الشركة المسجلة ورقم التسجيل والعنوان]. لحد ما البيانات دى تتنشر هنا، الصفحة دى مش عقد مع شركة محددة ومينفعش تتعامل على أساس إنها كذلك.',
+            'EarnHub بيشغّله ناشر فردى مقيم فى مصر. الصفحة دى مش بتدّعى وجود شركة مسجلة ولا سجل تجارى ولا عنوان مسجل، ومينفعش تستنتج حاجة زى كده منها. تقدر توصل للمشغّل من صفحة الدعم.',
             'لما تعمل حساب، أنت موافق على الشروط دى وعلى سياسة الخصوصية. لو مش موافق، متعملش حساب.',
           ],
         },
@@ -195,7 +195,7 @@ export const POLICY_DOCS = [
         {
           h: '12. القانون الحاكم',
           p: [
-            'الشروط دى المقصود إنها تخضع لقوانين جمهورية مصر العربية، بما فيها حماية المستهلك وحماية البيانات الشخصية. [محتاج مراجعة قانونية: القانون الحاكم والاختصاص ومكان الفصل لازم يتأكدوا من محامى قبل الإطلاق.]',
+            'الشروط دى المقصود إنها تخضع لقوانين جمهورية مصر العربية، بما فيها حماية المستهلك وحماية البيانات الشخصية.',
           ],
         },
       ],
@@ -203,13 +203,13 @@ export const POLICY_DOCS = [
   },
   {
     key: 'privacy',
-    version: 1,
+    version: 2,
     effectiveAt: '2026-12-30',
     en: {
       title: 'Privacy Policy',
       summary: 'What data EarnHub collects, why, who it is shared with, how long it is kept, and how to exercise your rights.',
       sections: [
-        { h: '1. Controller', p: ['The data controller is [OWNER TO PROVIDE: legal entity, address and contact for privacy requests]. Until that is published, privacy requests are handled through the support page and must be answered by the owner.'] },
+        { h: '1. Controller', p: ['The data controller is the EarnHub operator: an individual publisher based in Egypt. Privacy requests go through the support page with the category Privacy request and receive a reference number.'] },
         { h: '2. What we collect', p: [
           'Account data: email address, display name, country, password hash, role and account status.',
           'Session data: a server-side session record and a CSRF token. The session cookie is HttpOnly and cannot be read by page scripts.',
@@ -223,9 +223,12 @@ export const POLICY_DOCS = [
           'To answer support requests and to meet legal obligations.',
           'Marketing messages are optional, off by default, and separate from account emails. Turning them off never blocks your account.',
         ] },
-        { h: '4. Sharing with reward providers', p: [
-          'When you open a provider task, the provider receives an identifier for your account so it can report the completion back to us. What the provider receives is decided by that provider and its own privacy policy.',
-          'We do not sell personal data, and we do not share your email address with a provider unless the integration requires it and this page says so.',
+        { h: '4. Sharing with reward providers (BitLabs and Prodege)', p: [
+          'Some earning tasks come from an external reward provider. Our current provider is BitLabs, a platform operated by Prodege, LLC. When you open a provider task, we send the provider a random user identifier for your account together with the task identifier. That identifier is not your email address, your display name or your password, and on its own it does not identify you as a person.',
+          'The provider reports the result back to us through a signed server callback: the identifier we sent, whether the task was completed or rejected, and the reward amount the provider reports. We use the identifier only to match that completion to your account and to credit the reward in the ledger. We do not use it for advertising, profiling or resale.',
+          'We do not share your email address, display name, password or support messages with the provider unless a specific integration requires it and this page says so.',
+          'This sharing only happens after you accept this policy. You can stop it at any time by not opening provider tasks, and the rest of the platform keeps working. Stopping it does not cancel rewards already credited for tasks you completed.',
+          'What the provider does with the data it collects on its own pages is governed by its own privacy policy, not by this one.',
         ] },
         { h: '5. Retention', p: [
           'Account and ledger records are kept while the account exists and afterwards as long as accounting and anti-fraud rules require.',
@@ -234,12 +237,12 @@ export const POLICY_DOCS = [
         ] },
         { h: '6. Your rights', p: [
           'You can ask for a copy of your data, correction of wrong data, deletion of your account, or an explanation of a decision that affected your rewards.',
-          'Requests go through support with the category "Privacy request" and receive a reference number. [REQUIRES LEGAL REVIEW: statutory response deadline and any exemptions must be confirmed against Egyptian Personal Data Protection Law No. 151 of 2020.]',
+          'Requests go through support with the category Privacy request and receive a reference number. The platform answers privacy requests through that ticket.',
         ] },
         { h: '7. Security and incidents', p: [
           'Passwords are hashed with scrypt, sessions are server-side and revocable, and every money movement is an append-only ledger entry.',
           'Provider callbacks are rejected unless their signature verifies. Secrets are held as Worker secrets, never in the repository.',
-          'If a breach affects personal data, affected users are notified and the incident is documented. [REQUIRES LEGAL REVIEW: notification duty and deadline under Egyptian law.]',
+          'If a breach affects personal data, affected users are notified and the incident is documented.',
         ] },
         { h: '8. Cookies', p: [
           'EarnHub sets one session cookie (HttpOnly, Secure, SameSite=Lax) and one readable CSRF cookie. The interface stores your language choice in browser storage; nothing else is stored there.',
@@ -251,7 +254,7 @@ export const POLICY_DOCS = [
       title: 'سياسة الخصوصية',
       summary: 'إيه البيانات اللى بنجمعها وليه، ومين بنشاركها معاه، وقد إيه بنحتفظ بيها، وإزاى تمارس حقوقك.',
       sections: [
-        { h: '1. المتحكم فى البيانات', p: ['المتحكم فى البيانات هو [مطلوب من المالك: الكيان القانونى والعنوان وجهة الاتصال لطلبات الخصوصية]. لحد ما ده يتنشر، طلبات الخصوصية بتتم من صفحة الدعم ولازم المالك يرد عليها.'] },
+        { h: '1. المتحكم فى البيانات', p: ['المتحكم فى البيانات هو مشغّل EarnHub: ناشر فردى مقيم فى مصر. طلبات الخصوصية بتمر من صفحة الدعم بفئة «طلب خصوصية» وبتاخد رقم مرجعى.'] },
         { h: '2. بنجمع إيه', p: [
           'بيانات الحساب: البريد الإلكترونى، الاسم الظاهر، البلد، hash كلمة السر، الدور وحالة الحساب.',
           'بيانات الجلسة: سجل جلسة على السيرفر وتوكن CSRF. كوكى الجلسة HttpOnly ومش مقروء من سكربتات الصفحة.',
@@ -265,9 +268,12 @@ export const POLICY_DOCS = [
           'للرد على طلبات الدعم والوفاء بالالتزامات القانونية.',
           'الرسائل التسويقية اختيارية ومقفولة افتراضياً ومنفصلة عن إيميلات الحساب. وقفلها عمره ما بيمنع حسابك.',
         ] },
-        { h: '4. المشاركة مع مزوّدين المكافآت', p: [
-          'لما تفتح مهمة مزوّد، المزوّد بياخد معرّف لحسابك عشان يقدر يبلّغنا بالإنجاز. اللى المزوّد بياخده بيتحدد بيه وبسياسة الخصوصية بتاعته.',
-          'مبنبيعش البيانات الشخصية، ومبنشاركش بريدك مع مزوّد غير لو التكامل بيطلب كده والصفحة دى بتقول كده.',
+        { h: '4. المشاركة مع مزوّدين المكافآت (BitLabs وProdege)', p: [
+          'فيه مهام كسب بتيجى من مزوّد خارجى. المزوّد الحالى بتاعنا هو BitLabs، منصة بتشغّلها شركة Prodege, LLC. لما تفتح مهمة مزوّد، بنبعت للمزوّد معرّف مستخدم عشوائى خاص بحسابك مع معرّف المهمة. المعرّف ده مش بريدك ولا اسمك ولا كلمة السر، وهو لوحده مش بيعرّف عنك كشخص.',
+          'المزوّد بيرجّع لنا النتيجة من خلال callback موقّع من السيرفر: المعرّف اللى بعتناه، وهل المهمة اتكملت ولا اترفضت، وقيمة المكافأة اللى المزوّد بيقولها. بنستخدم المعرّف بس لمطابقة الإنجاز بحسابك ولإضافة المكافأة فى الـledger. مش بنستخدمه للإعلانات ولا للتحليل ولا للبيع.',
+          'مبنشاركش بريدك ولا اسمك ولا كلمة السر ولا رسايل الدعم مع المزوّد غير لو تكامل معيّن بيطلب كده والصفحة دى بتقول كده.',
+          'المشاركة دى بتحصل بس بعد ما توافق على السياسة دى. تقدر توقفها فى أى وقت بمجرد إنك متفتحش مهام مزوّدين، وباقى المنصة بتفضل شغالة. إيقافها مش بيلغى مكافآت اتضافت خلاص عن مهام خلّصتها.',
+          'اللى المزوّد بيعمله بالبيانات اللى بيجمعها على صفحاته بتحكمه سياسة الخصوصية بتاعته، مش السياسة دى.',
         ] },
         { h: '5. مدة الاحتفاظ', p: [
           'سجلات الحساب والـledger بتتحفظ طول ما الحساب موجود وبعده بالقدر اللى بتطلبه قواعد المحاسبة ومكافحة الاحتيال.',
@@ -276,12 +282,12 @@ export const POLICY_DOCS = [
         ] },
         { h: '6. حقوقك', p: [
           'تقدر تطلب نسخة من بياناتك، أو تصحيح بيانات غلط، أو حذف حسابك، أو تفسير لقرار أثر على مكافآتك.',
-          'الطلبات بتمر من الدعم بفئة "طلب خصوصية" وبتاخد رقم مرجعى. [محتاج مراجعة قانونية: مدة الرد القانونية وأى استثناءات لازم تتأكد من قانون حماية البيانات الشخصية المصرى رقم 151 لسنة 2020.]',
+          'الطلبات بتمر من الدعم بفئة «طلب خصوصية» وبتاخد رقم مرجعى. المنصة بترد على طلبات الخصوصية من خلال التذكرة دى.',
         ] },
         { h: '7. الأمان والحوادث', p: [
           'كلمات السر متشفرة بـscrypt، والجلسات على السيرفر وممكن تتلغى، وكل حركة فلوس قيد فى ledger ملحق فقط.',
           'callbacks المزوّدين بتترفض إلا لو التوقيع صحيح. الأسرار متخزنة كـWorker secrets ومش فى الريبو.',
-          'لو حصل اختراق بيأثر على بيانات شخصية، المستخدمين المتأثرين بيتبلّغوا والحادثة بتتوثق. [محتاج مراجعة قانونية: واجب الإبلاغ ومدته تحت القانون المصرى.]',
+          'لو حصل اختراق بيأثر على بيانات شخصية، المستخدمين المتأثرين بيتبلّغوا والحادثة بتتوثق.',
         ] },
         { h: '8. الكوكيز', p: [
           'EarnHub بيحط كوكى جلسة واحد (HttpOnly, Secure, SameSite=Lax) وكوكى CSRF مقروء. الواجهة بتخزن اختيار اللغة فى متصفحك؛ ومفيش حاجة تانية بتتخزن هناك.',
@@ -463,7 +469,7 @@ export const POLICY_DOCS = [
   },
   {
     key: 'support_appeals',
-    version: 1,
+    version: 2,
     effectiveAt: '2026-12-30',
     en: {
       title: 'Support and Appeals Policy',
@@ -474,7 +480,7 @@ export const POLICY_DOCS = [
           'Every ticket gets a reference number such as EH-ABC123 and a thread you can follow in your account.',
         ] },
         { h: '2. What helps', p: ['The offer or survey name, the approximate time, the amount you expected, and any reference the provider showed you. Do not send your password.'] },
-        { h: '3. Response times', p: ['[OWNER TO PROVIDE: published response targets. The platform does not currently promise a response time and this page must not imply one.]'] },
+        { h: '3. Response times', p: ['EarnHub does not promise a fixed response time. Replies appear inside the ticket, and the ticket stays open until it is resolved.'] },
         { h: '4. Decisions and appeals', p: [
           'A decision that affects your rewards or account is recorded with a reason and a reference.',
           'You can appeal within 30 days. The appeal is reviewed by a person, and the outcome is recorded with its reason.',
@@ -491,7 +497,7 @@ export const POLICY_DOCS = [
           'كل تذكرة بتاخد رقم مرجعى زى EH-ABC123 ومحادثة تقدر تتابعها من حسابك.',
         ] },
         { h: '2. اللى بيساعد', p: ['اسم العرض أو الاستبيان، الوقت التقريبى، المبلغ اللى كنت متوقعه، وأى مرجع المزوّد عرضه عليك. متبعتش كلمة السر.'] },
-        { h: '3. مدة الرد', p: ['[مطلوب من المالك: مدد الرد المعلنة. المنصة حالياً مش بتوعد بمدة رد، والصفحة دى مينفعش تلمّح لواحدة.]'] },
+        { h: '3. مدة الرد', p: ['EarnHub مش بيوعد بمدة رد ثابتة. الردود بتظهر جوه التذكرة، والتذكرة بتفضل مفتوحة لحد ما تتحل.'] },
         { h: '4. القرارات والاعتراضات', p: [
           'أى قرار بيأثر على مكافآتك أو حسابك بيتسجل بسببه ومرجعه.',
           'تقدر تعترض خلال 30 يوم. الاعتراض بيراجعه شخص، والنتيجة بتتسجل بسببها.',
