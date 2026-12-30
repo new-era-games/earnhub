@@ -203,6 +203,7 @@ export function registerAdminRoutes(router, ctx) {
     const result = await publishVersion(ctx.db, {
       key: body.key, lang: body.lang, title: body.title, body: body.body,
       summary: body.summary ?? null, effectiveAt: body.effectiveAt, createdBy: admin.id,
+      version: body.version ?? null,
     });
     await insertAudit(ctx.db, {
       id: newId('aud'), adminUserId: admin.id, action: 'policy.publish',

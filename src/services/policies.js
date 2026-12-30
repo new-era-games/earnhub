@@ -118,14 +118,21 @@ export async function recordAcceptances(db, user, keys, { ip = null, userAgent =
 }
 
 /** Publish a new version of a document. Admin only, through the route. */
-export async function publishVersion(db, { key, lang, title, body, summary = null, effectiveAt, createdBy = 'system' }) {
+export async function publishVersion(db, { key, lang, title, body, summary = null, effectiveAt, createdBy = 'system', version: explicitVersion = null }) {
   if (!POLICY_KEYS.includes(key)) throw errors.badRequest(`Unknown policy document: ${key}`);
   if (!['en', 'ar'].includes(lang)) throw errors.badRequest('lang must be "en" or "ar"');
   if (!String(title || '').trim()) throw errors.badRequest('A title is required');
   if (!String(body || '').trim()) throw errors.badRequest('A body is required');
 
+  // One version number covers both languages: a document is published once per
+  // language under the same number, so an Arabic and an English user always see
+  // the same version. Callers may pass that number explicitly; otherwise the
+  // next number for the document is used.
   const row = await db.get('SELECT MAX(version) AS v FROM policy_versions WHERE doc_key = ?', [key]);
-  const version = Number(row?.v || 0) + 1;
+  const version = explicitVersion == null ? Number(row?.v || 0) + 1 : Number(explicitVersion);
+  if (!Number.isInteger(version) || version < 1) throw errors.badRequest('version must be a positive integer');
+  const already = await db.get('SELECT id FROM policy_versions WHERE doc_key = ? AND version = ? AND lang = ?', [key, version, lang]);
+  if (already) throw errors.conflict('VERSION_EXISTS', `Version ${version} already exists for ${key}/${lang}`);
   await db.run(
     `INSERT INTO policy_versions (id, doc_key, version, lang, title, body, summary, effective_at, published, created_by, created_at)
      VALUES (?,?,?,?,?,?,?,?,1,?,?)`,
