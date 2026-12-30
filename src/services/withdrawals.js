@@ -45,6 +45,17 @@ export async function createWithdrawal(ctx, user, input) {
   let network = null;
   let networkConfirmedAt = null;
   const live = await db.all("SELECT * FROM withdrawal_methods WHERE state = 'live'");
+  const named = await db.get('SELECT * FROM withdrawal_methods WHERE id = ?', [method]);
+  // A method we know about must be live and must serve this country. An unknown
+  // method is only tolerated while nothing at all is live (staging plumbing).
+  if (named) {
+    const usable = named.state === 'live' && methodServesCountry(named, user.country);
+    if (!usable) {
+      throw errors.conflict('METHOD_NOT_AVAILABLE',
+        'That withdrawal method is not available yet. Choose one of the offered methods.',
+        { state: named.state, offered: live.filter((m) => methodServesCountry(m, user.country)).map((m) => m.id) });
+    }
+  }
   if (live.length) {
     const chosen = live.find((m) => m.id === method && methodServesCountry(m, user.country));
     if (!chosen) {

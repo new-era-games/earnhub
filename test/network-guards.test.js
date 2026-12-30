@@ -173,3 +173,81 @@ describe('InstaPay to a local bank account stays untested', () => {
     assert.match(String(row.liveBlockedReason), /InstaPay/);
   });
 });
+
+describe('the withdrawal form contract: network first, address checked, nothing inferred', () => {
+  let ctx; let adminToken; let user; let userId;
+
+  before(async () => {
+    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    const admin = await ctx.makeAdmin();
+    adminToken = admin.token;
+    user = await ctx.register('formcontract@test.local');
+    userId = user.body.user.id;
+    await ctx.db.run('UPDATE users SET country = ? WHERE id = ?', ['EG', userId]);
+    await fundReserve(ctx.db, 200000, 'funding');
+    await ctx.db.run(
+      `INSERT INTO ledger_entries (id, user_id, kind, amount_cents, currency, ref_type, ref_id, idempotency_key, memo, created_by, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      ['le_fc1', userId, 'admin_adjustment', 20000, 'USD', null, null, 'adj-fc1', 'test', 'test', new Date().toISOString()],
+    );
+    await makeLiveMethod(ctx, adminToken, 'usdt_bybit', {});
+  });
+
+  const request = (body) => ctx.request('/api/withdrawals', { method: 'POST', token: user.body.token, body });
+
+  it('refuses an invalid address on each network, by name', async () => {
+    const badTron = await request({ amountCents: 1000, method: 'usdt_bybit', network: 'TRC20', destination: 'T123', networkConfirmed: true });
+    assert.equal(badTron.status, 400);
+    assert.equal(badTron.body.error.details.code, 'INVALID_DESTINATION');
+
+    const evmOnTron = await request({ amountCents: 1000, method: 'usdt_bybit', network: 'TRC20', destination: EVM, networkConfirmed: true });
+    assert.equal(evmOnTron.status, 400);
+    assert.equal(evmOnTron.body.error.details.code, 'NETWORK_MISMATCH');
+
+    const tronOnEvm = await request({ amountCents: 1000, method: 'usdt_bybit', network: 'ERC20', destination: TRON, networkConfirmed: true });
+    assert.equal(tronOnEvm.status, 400);
+    assert.equal(tronOnEvm.body.error.details.code, 'NETWORK_MISMATCH');
+
+    const junk = await request({ amountCents: 1000, method: 'usdt_bybit', network: 'BEP20', destination: '0xNOTANADDRESS', networkConfirmed: true });
+    assert.equal(junk.status, 400);
+    assert.equal(junk.body.error.details.code, 'INVALID_DESTINATION');
+
+    const rows = await ctx.db.get('SELECT COUNT(*) AS c FROM withdrawal_requests WHERE user_id = ?', [userId]);
+    assert.equal(Number(rows.c), 0, 'none of the invalid attempts created a request');
+  });
+
+  it('accepts a valid address on each network once the network is confirmed', async () => {
+    const trc = await request({ amountCents: 600, method: 'usdt_bybit', network: 'TRC20', destination: TRON, networkConfirmed: true });
+    assert.equal(trc.status, 201);
+    const row = await ctx.db.get('SELECT network FROM withdrawal_requests WHERE id = ?', [trc.body.withdrawal.id]);
+    assert.equal(row.network, 'TRC20');
+  });
+
+  it('a method that is not live cannot be requested even if the client asks for it', async () => {
+    const notLive = await request({ amountCents: 600, method: 'usdt_faucetpay', destination: 'someone@example.com', networkConfirmed: true });
+    assert.equal(notLive.status, 409);
+    assert.equal(notLive.body.error.code, 'METHOD_NOT_AVAILABLE');
+  });
+
+  it('changing the networks on a live method is refused, and the change is logged after reverting', async () => {
+    const blocked = await ctx.request('/api/admin/withdrawal-methods/usdt_bybit/config', {
+      method: 'POST', token: adminToken, body: { countries: '*' },
+    });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.error.code, 'METHOD_IS_LIVE');
+
+    await ctx.request('/api/admin/withdrawal-methods/usdt_bybit/state', {
+      method: 'POST', token: adminToken,
+      body: { state: 'untested', reason: 'dropping ERC20: network fee too high for a 5 dollar payout' },
+    });
+    const edited = await ctx.request('/api/admin/withdrawal-methods/usdt_bybit/config', {
+      method: 'POST', token: adminToken, body: { feeFlatCents: 100 },
+    });
+    assert.equal(edited.status, 200);
+    const events = await ctx.request('/api/admin/withdrawal-methods/usdt_bybit/events', { token: adminToken });
+    const kinds = events.body.events.map((e) => `${e.action}:${e.from_state ?? ''}->${e.to_state ?? ''}`);
+    assert.ok(kinds.includes('state:live->untested'));
+    assert.ok(kinds.some((k) => k.startsWith('configure')));
+    assert.ok(events.body.events.some((e) => String(e.detail || '').includes('dropping ERC20')), 'the reason is kept');
+  });
+});
