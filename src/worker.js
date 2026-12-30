@@ -23,7 +23,8 @@ function configFromEnv(env) {
     PROVIDER_SURVEYS_SECRET: env.PROVIDER_SURVEYS_SECRET || '',
     PROVIDER_OFFERS_SECRET: env.PROVIDER_OFFERS_SECRET || '',
     DAILY_EARNING_CAP_CENTS: env.DAILY_EARNING_CAP_CENTS || '500',
-    MIN_WITHDRAWAL_CENTS: env.MIN_WITHDRAWAL_CENTS || '500',
+    MIN_WITHDRAWAL_CENTS: env.MIN_WITHDRAWAL_CENTS || '600',
+    REWARD_MATURITY_DAYS: env.REWARD_MATURITY_DAYS || '50',
     PASSWORD_ITERATIONS: env.PASSWORD_ITERATIONS || '100000',
     // Provider switches must reach the config: without these keys the flags in
     // wrangler.toml never apply and every provider stays off whatever the
