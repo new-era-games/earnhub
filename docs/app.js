@@ -580,9 +580,10 @@ function withdrawMethodsData(methods) {
 function withdrawFormHtml(methods) {
   const { list } = withdrawMethodsData(methods);
   const anyLive = list.some((m) => m.selectable);
-  const options = list.map((m) => `<option value="${esc(m.id)}"${m.selectable ? '' : ' disabled'}>
+  const options = list.map((m) => `<option value="${esc(m.id)}">
       ${esc(m.label)}${m.selectable ? '' : ` — ${t('wm.state.untested')}`}</option>`).join('');
   const networkMap = JSON.stringify(Object.fromEntries(list.map((m) => [m.id, {
+    state: m.state,
     requiresNetwork: m.requiresNetwork,
     networks: m.networks,
     feeFlatCents: m.feeFlatCents,
@@ -662,6 +663,10 @@ function refreshWithdrawForm(form) {
   const confirmLabel = form.querySelector('#wd-confirm-label');
   if (confirmLabel) confirmLabel.textContent = network ? t('wd.confirm', { network }) : t('wd.confirmGeneric');
 
+  if (!live) {
+    warning.insertAdjacentHTML('beforeend',
+      `<div class="card" style="border-color:#888"><p class="tiny">${t('wd.notLive')}</p></div>`);
+  }
   const amount = Math.round(Number(form.querySelector('#wd-amount')?.value || 0) * 100);
   const fee = m.feeFlatCents == null ? null : m.feeFlatCents + Math.round(amount * (m.feePercentBp || 0) / 10000);
   const net = fee == null ? null : Math.max(0, amount - fee);
@@ -676,8 +681,7 @@ function refreshWithdrawForm(form) {
         <div class="sub">${net == null ? '—' : money(net)}</div></div></div>
     </div>`;
 
-  const picked = form.querySelector('#wd-method option:checked');
-  const live = Boolean(picked) && !picked.disabled;
+  const live = m.state === 'live';
   const ready = live && amount > 0 && (!m.requiresNetwork || Boolean(network))
     && String(form.querySelector('#wd-address')?.value || '').trim().length > 8
     && (m.feeFlatCents == null ? false : amount >= (m.minCents || 0))
@@ -1275,8 +1279,7 @@ async function handleAction(action, node, form) {
       const method = String(fd.get('method') || '');
       const network = String(fd.get('network') || '');
       const amountCents = Math.round(Number(fd.get('amount') || 0) * 100);
-      const opt = form.querySelector('#wd-method option:checked');
-      if (!method || !opt || opt.disabled) { toast(t('wd.pickMethod'), 'err'); return; }
+      if (!method) { toast(t('wd.pickMethod'), 'err'); return; }
       if (form.querySelector('input[name="network"]') && !network) { toast(t('wd.pickNetworkFirst'), 'err'); return; }
       if (!fd.get('confirm')) { toast(t('wd.confirmFirst'), 'err'); return; }
       const created = await api('/api/withdrawals', {

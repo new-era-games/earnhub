@@ -266,6 +266,10 @@ export const DICT = {
   'wd.confirmGeneric': { en: 'I confirm the details above are correct', ar: 'بأكد إن البيانات اللى فوق صح' },
   'wd.submit': { en: 'Send the request', ar: 'ابعت الطلب' },
   'wd.noneLive': { en: 'No method is available yet', ar: 'مفيش طريقة متاحة لسه' },
+  'wd.notLive': {
+    en: 'This method is configured but not available yet: it cannot be requested until it is tested with a real transfer and switched on.',
+    ar: 'الطريقة دى مجهّزة بس مش متاحة لسه: مش ممكن تطلبها غير بعد ما تتحرب بتحويل حقيقى وتتفعّل.',
+  },
   'wd.manualNote': {
     en: 'Requests are reviewed and paid by hand, with a transfer reference recorded for every payout.',
     ar: 'الطلبات بتراجع وبتتدفع بإيد، وكل دفعة بيتسجل لها مرجع تحويل.',
