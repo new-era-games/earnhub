@@ -44,6 +44,7 @@ async function requireMfa(ctx, admin, request) {
 import { adminOverview } from '../../services/admin-overview.js';
 import { searchUsers, userProfile } from '../../services/admin-users.js';
 import { financeReport } from '../../services/admin-finance.js';
+import { providerPanel } from '../../services/admin-providers.js';
 import { requireCapability, capabilitiesOf, adminRoleOf, ADMIN_ROLES, ROLE_LABELS, isAdminRole } from '../../services/admin-roles.js';
 
 export function registerAdminRoutes(router, ctx) {
@@ -430,6 +431,13 @@ export function registerAdminRoutes(router, ctx) {
   });
 
   // BitLabs reconciliation: revenue vs credited rewards, read-only.
+  // The provider panel: activation conditions, postback outcomes and the
+  // postback URL to hand a provider. Nothing here can switch a provider on.
+  router.get('/api/admin/providers/panel', async (request, { auth }) => {
+    requireCapability(auth, 'providers.read');
+    return json(await providerPanel(ctx.db, ctx.config));
+  });
+
   router.get('/api/admin/providers/bitlabs/reconciliation', async (request, { auth }) => {
     requireCapability(auth, 'providers.read');
     return json(await bitlabsReconciliation(ctx.db, ctx.config));
