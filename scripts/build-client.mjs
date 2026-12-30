@@ -69,6 +69,11 @@ writeFileSync(new URL('_headers', dist), [
   '  Referrer-Policy: no-referrer',
   '  X-Frame-Options: DENY',
   '  Permissions-Policy: geolocation=(), microphone=(), camera=()',
+  // HSTS: this site is only ever served over HTTPS. Two years, subdomains, no
+  // preload: preload is a decision for the owner, not a build flag.
+  '  Strict-Transport-Security: max-age=63072000; includeSubDomains',
+  '  Cross-Origin-Opener-Policy: same-origin',
+  '  Cross-Origin-Resource-Policy: same-origin',
   '',
 ].join('\n'));
 

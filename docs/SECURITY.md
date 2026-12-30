@@ -1,86 +1,79 @@
-# Security model and limitations
+# EarnHub security model
 
-## Controls implemented and tested
+Last reviewed: 2026-12-30. Scope: the staging deployment and the code on `main`.
+Nothing here claims the system is unhackable. It says what is in place, what was
+tested, and what is still open.
 
-| Control | Where | Test |
-| --- | --- | --- |
-| Passwords hashed with scrypt (per-user salt, timing-safe compare) | `src/core/password.js` | `test/auth.test.js` |
-| Sessions are random 256-bit tokens; only SHA-256 hashes are stored | `src/services/auth.js`, `sessions` | `test/auth.test.js` |
-| Session revocation on logout, on password change, on suspension | `src/services/auth.js` | `test/auth.test.js` |
-| Role checks on every admin endpoint (server-side, not hidden buttons) | `src/http/routes/admin.routes.js` | 10 tests in `test/admin.test.js` |
-| Balance derived from an append-only ledger | `src/services/ledger.js` | `test/ledger.test.js` |
-| Ledger rows cannot be updated or deleted (DB triggers) | `schema.sql` | `test/ledger.test.js` |
-| Debits cannot overdraw (DB trigger + service mapping to 409) | `schema.sql`, `ledger.js` | `test/ledger.test.js` |
-| Duplicate reward claims rejected (unique constraints + idempotency keys) | `task_completions`, `ledger_entries` | `test/tasks.test.js` |
-| Provider callbacks require HMAC-SHA256 signature over the raw body | `src/services/providers.js` | `test/providers.test.js` |
-| Provider event replay never credits twice | `provider_events` unique key | `test/providers.test.js` |
-| Withdrawals refuse to run without a payout provider | `src/services/withdrawals.js` | `test/withdrawals.test.js` |
-| Referral bonus only after a verified earning event, once per invite | `src/services/tasks.js` | `test/referrals.test.js` |
-| Login and sign-up rate limiting, multi-account IP detection, daily caps | `src/services/fraud.js` | `test/fraud.test.js` |
-| Admin mutations written to an audit log with the reason | `src/http/routes/admin.routes.js` | `test/admin.test.js` |
-| CORS restricted to configured origins, `nosniff`, `no-referrer` | `src/http/app.js` | code review |
+## 1. Threat model
 
-## Deliberate limitations (Phase 1)
+Likelihood and impact are for the current state: a staging deployment, no real
+money moving, no provider live yet.
 
-1. **No live payment path.** No payout provider is connected. Withdrawals return
-   `409 WITHDRAWALS_DISABLED` and write nothing. There is no "paid" state in the schema.
-2. **No live ad / survey / offer provider.** The endpoints and tables exist; without a provider
-   secret they return `503 PROVIDER_NOT_CONFIGURED`. The UI labels every such feature "not enabled".
-3. **Email verification is not enforced.** `email_verified` exists but no mail provider is wired.
-4. **No 2FA, no password reset by email.** Both need a mail or SMS provider.
-5. **Sessions are bearer tokens** (also set as an HttpOnly cookie). Token theft is mitigated by
-   revocation and short lifetimes, not by binding to a device fingerprint.
-6. **Fraud prevention is basic**: rate limits, IP clustering, daily caps, per-event ceilings. No
-   device fingerprinting, no behavioural scoring, no third-party fraud vendor.
-7. **SQLite (or D1) only.** Fine for Phase 1 traffic; a move to Postgres would need a driver
-   rewrite behind the same repository interface.
-8. **No background jobs.** Withdrawal review, provider reconciliation and cap resets are manual or
-   request-time.
-9. **Staging is a static preview.** The GitHub Pages URL serves the client with a labelled,
-   read-only snapshot; it is not a live server. A live staging URL requires a host that runs Node 22
-   (or an edge runtime with D1) — a platform decision, not a code change.
+| Threat | Likelihood | Impact | Prevention | Detection | Response |
+|---|---|---|---|---|---|
+| Account / session theft | Medium | High (sees a balance, can request a payout) | Session tokens in HttpOnly, SameSite cookies; token rotated on login; all sessions revoked on password change; CSRF token required on every cookie-authenticated write | Failed-login log, `429` on repeated attempts, per-session revoke | Revoke all sessions, force password reset, review audit log |
+| Admin account takeover | Low (one admin, rate limited) | Critical | Admin checked server-side on every admin route (`requireAdmin`), never by hiding UI; 429 after repeated failures; every admin action audited with actor, reason, reference | Audit log, failed-login log | Revoke sessions, rotate the admin password, review every audited action in the window |
+| Balance / ledger tampering | Low | Critical | Ledger is append-only: no update or delete path exists; balances are derived, never stored; an admin adjustment needs a written reason and an idempotency key | Reconciliation: every bucket recomputed from entries, `balanced` flag, per-entry audit | Stop payouts (`WITHDRAWALS_ENABLED=false`), reconstruct the position from entries |
+| Forged postbacks | Medium | High | HMAC-SHA256 over `userId:transactionId:currencyAmount`; the amount is inside the digest so it cannot be raised in flight; signature compared in constant time | `BAD_SIGNATURE` counters, postback log | Rotate the provider secret, review the conversion log |
+| Duplicate rewards / payouts | Medium | High | Unique idempotency keys per ledger entry; postback idempotency on (transaction, status); one open withdrawal per user; payment idempotency key; a second payment is a no-op | Duplicate responses logged, one payment row per withdrawal | No action needed; investigate only if a duplicate ever records |
+| Secret / API key theft | Low | Critical | Secrets are Worker secrets, never in the repo, the client bundle or logs; the repo and its history were scanned for long hex/base64 secrets (only backup SHA-256 digests found) | Secret rotation guide, audit on settings changes | Rotate every secret, redeploy, invalidate sessions |
+| Privilege abuse | Low | High | Role read from the database on every request; no client-supplied role is trusted; a normal user calling an admin route gets 403 | Audit log of admin actions | Revoke the role, review the actions |
+| DDoS / resource exhaustion | Medium | Medium | Cloudflare in front; per-route rate limits; bounded list limits; the cron does bounded work | Cloudflare analytics, 429 rate | Raise Cloudflare protection, tighten limits |
+| SQL injection | Low | Critical | Every query is parameterised; no string-built SQL with user input | 500s would surface in logs; injection probes return 401/200 without error | Patch, audit the affected queries |
+| XSS | Low | High | Strict CSP with script hashes and no `unsafe-inline` for scripts; all rendered user text escaped; `frame-ancestors 'none'` | CSP reports (browser), review of any `innerHTML` use | Patch the sink, rotate sessions |
+| CSRF | Low | High | Cookie writes require `x-csrf-token` matching the session; bearer-token clients are not ambient-credential requests and are exempt by design | `CSRF_REQUIRED` responses | None if enforced; investigate any bypass |
+| SSRF | Low | Medium | The server makes no outbound request built from user input; provider calls are fixed hosts | Outbound egress review | Remove the sink |
+| IDOR / privilege escalation | Low | High | Every read is scoped by the authenticated user id; another user's withdrawal id returns 404, not data | 404 patterns in logs | Patch the scope check |
+| Credential stuffing / brute force | Medium | High | Rate limits per IP and per account on login, reset and verification; generic error messages | 429 counts, failed-login log | Lock the account, force reset, block the source |
+| Payment / currency / network tampering | Medium | Critical | Amount and network stored server-side at request time; the payout refuses a different network (`NETWORK_MISMATCH`); the fee and the FX rate are server settings, never client values | Payout refusal codes, audit | Stop payouts, review the request and payment rows |
+| Referral / task / reward abuse | Medium | Medium | One reward per conversion; referral credit only on a real completion; daily caps; fraud flags | Fraud feed, caps | Freeze the account, reverse with a claim |
+| Supply-chain compromise | Low | High | No runtime dependencies; dev dependencies only; CI runs the tests and a schema diff; branch protection requires the `test` check | CI on every PR, dependency audit | Pin, revert, re-run CI |
 
-## Threat notes
+## 2. What is in place
 
-- **Client-side tampering:** the client cannot set a balance; every mutation is authorised and
-  computed server-side. Nothing in the client is trusted.
-- **Replay:** both task claims and provider events are replay-safe by unique keys.
-- **Privilege escalation:** `role` is never accepted from a request body; it is set only by the
-  bootstrap endpoint (secret + first-admin-only) or by direct database access.
-- **Prompt-injection style attacks:** provider callbacks are treated as data. Only signed payloads
-  with valid amounts are accepted; no instruction inside a payload is ever executed.
+- **Server-side authorization** on every route. Admin routes return 403 to a user
+  token; verified on staging for finance, users, settings and reserve.
+- **Rate limiting**: login returns 429 after repeated failures; the same guard
+  covers reset, verification and withdrawals.
+- **CSRF**: a cookie-authenticated write without a token returns `CSRF_REQUIRED`.
+- **Cookies**: HttpOnly, SameSite=Lax, Secure in production.
+- **Headers**: CSP (script hashes, no inline scripts, `frame-ancestors 'none'`),
+  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`,
+  `Permissions-Policy`, `Strict-Transport-Security`, `Cross-Origin-Opener-Policy`,
+  `Cross-Origin-Resource-Policy`.
+- **CORS**: no `Access-Control-Allow-Origin` for an unknown origin.
+- **Errors**: `{error:{code,message,details}}` with no stack traces or secrets.
+- **Money**: append-only ledger, derived balances, idempotency keys, coverage and
+  due-date gates, audited admin financial actions.
+- **Provider callbacks**: HMAC-SHA256, constant-time compare, amount inside the
+  digest, idempotent on (transaction, status), reversals recorded as claims.
+- **Ops**: a 15-minute sweep alerts admins on due withdrawals, coverage shortfall
+  and reversals; it never moves money.
+- **Repo**: no secrets in the tree or history (scanned); branch protection with a
+  required `test` check; CI must pass before merge.
 
+## 3. Known gaps
 
-## Phase 1.5 additions
+- **No MFA** on the admin account. The single highest-value addition before real
+  money moves.
+- **No custom Cloudflare WAF rules** yet: the account is on the default managed
+  ruleset. Rules for `/api/auth/*` and `/api/providers/*` are the next step.
+- **No re-authentication prompt** for sensitive admin actions (a fresh password
+  or code before a payout). Currently mitigated by audit + due-date + coverage.
+- **Backups**: encrypted, with a documented restore drill; the encryption key is
+  held outside the repo.
+- **No independent penetration test** by a third party; what ran here is an
+  authorized self-test on staging.
 
-- **Sessions**: HttpOnly `eh_session` cookie plus a double-submit `eh_csrf` cookie; cookie-authenticated
-  mutations require a matching `x-csrf-token` header (403 otherwise). Sign-in and signed webhook routes are
-  exempt so a stale cookie can never block a fresh sign-in. Bearer tokens still work for API clients.
-- **Where cookies are used**: on the API origin itself (first-party) the client uses the HttpOnly session
-  cookie plus the CSRF header; verified on the deployed Worker (login, reload, still signed in, localStorage
-  empty). On the separate Pages origin the `/api/*` path is proxied to the Worker by `functions/api/[[path]].js`,
-so the call is same-origin there too and the client uses the same cookies. There is no token path in
-the browser at all
-  there: third-party cookies still work in current Chrome but are being phased out, and depending on them
-  would break the Pages deployment in browsers that block them. `*.workers.dev` and `*.pages.dev` are on the
-  public suffix list, which matters for cookie *scope* (a cookie can never be set for the shared suffix
-  itself), not for whether a cookie can be set on the specific host — measured: a cookie set on
-  `earnhub-api.printixsuport0.workers.dev` is stored and sent normally.
-- **Email verification and password recovery**: tables and endpoints exist; without a configured provider
-  every send returns `503 EMAIL_NOT_CONFIGURED` and no token row is created. No delivery is simulated.
-- **CPX Research**: disabled by default (`CPX_ENABLED=false`) until the postback signature template is
-  confirmed — see `docs/CPX-INTEGRATION.md`.
-- **Password hashing**: PBKDF2-SHA256, 100,000 iterations. Cloudflare Workers rejects higher counts
-  (`NotSupportedError: iteration counts above 100000 are not supported`), so the limit is a platform
-  constraint, not a choice. Configurable with `PASSWORD_ITERATIONS`.
+## 4. Incident response
 
-## Backups
-
-Backups are encrypted at rest with AES-256-GCM (`src/backup/crypto.js`): a `EHENC1` header, a random
-12-byte IV per file and a 16-byte auth tag, so a tampered or truncated file fails to decrypt instead
-of restoring silently. The key is 32 random bytes kept in the vault and in the GitHub secret store,
-never in the repository; the manifest stores only a 12-character fingerprint of it. A manifest also
-records the plaintext and ciphertext SHA-256, the table list and row counts, so a restore can prove
-what it is about to load. Dumps contain password hashes and live session rows and are treated as
-secrets: they live outside the repository and are never uploaded anywhere except as an encrypted
-artifact.
+1. **Stop the bleeding**: set `WITHDRAWALS_ENABLED=false` (no payout can be
+   recorded), and if needed disable a provider with `OFFERWALLGG_ENABLED=false`.
+2. **Rotate**: provider secret, session secret, admin password; revoke all
+   sessions (`revokeAllSessions`).
+3. **Preserve**: export the audit log, the ledger for the window, and the
+   postback log. Do not edit entries.
+4. **Reconstruct**: recompute balances from the ledger; compare with payments.
+5. **Notify**: the owner decides who else hears about it, with the facts.
+6. **Learn**: write down the failed control, add the test that would have caught
+   it, and re-run the suite before reopening payouts.

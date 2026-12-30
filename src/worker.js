@@ -67,6 +67,9 @@ export default {
           'referrer-policy': 'no-referrer',
           'x-frame-options': 'DENY',
           'permissions-policy': 'geolocation=(), microphone=(), camera=()',
+          'strict-transport-security': 'max-age=63072000; includeSubDomains',
+          'cross-origin-opener-policy': 'same-origin',
+          'cross-origin-resource-policy': 'same-origin',
           'content-security-policy': CONTENT_SECURITY_POLICY,
         },
       });
