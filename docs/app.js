@@ -977,6 +977,63 @@ async function adminFinance(draw) {
         ? `<div class="stat mt-sm"><span class="v">${moneyHtml(f.margin.grossMarginCents)}</span></div>`
         : `<p class="small mt-sm">${t('admin.finance.noMargin')} — ${esc(f.margin.reason)}</p>`}
       <p class="tiny muted mt-sm">${t('admin.finance.basis', { basis: f.revenue.basis })}</p>
+    </div>
+    <div class="grid two mt">
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.collected')}</span><span class="v">${moneyHtml(f.collectedCents || 0)}</span></div>
+        <div class="tiny muted">${t('admin.finance.collectedNote')}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.reserve')}</span><span class="v">${moneyHtml(f.reserveCents || 0)}</span></div>
+        <div class="tiny muted">${t('admin.finance.reserveNote')}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.shortfall')}</span><span class="v">${moneyHtml(f.shortfallCents || 0)}</span></div>
+        <div class="tiny muted">${f.funded ? t('admin.finance.funded') : t('admin.finance.notFunded')}</div></div>
+      <div class="card"><div class="stat"><span class="k">${t('admin.finance.fees')}</span><span class="v">${moneyHtml(f.withdrawalFeesCents || 0)}</span></div>
+        <div class="tiny muted">${t('admin.finance.feesNote')}</div></div>
+    </div>
+
+    <div class="card mt">
+      <h3>${t('admin.finance.reserveTitle')}</h3>
+      <p class="tiny muted">${t('admin.finance.reserveLede')}</p>
+      <form data-action="admin-reserve" class="mt-sm">
+        <div class="field"><label for="rs-amount">${t('admin.finance.amount')}</label>
+          <input id="rs-amount" name="amount" inputmode="decimal" placeholder="100.00" /></div>
+        <div class="field"><label for="rs-dir">${t('admin.finance.direction')}</label>
+          <select id="rs-dir" name="direction"><option value="in">${t('admin.finance.in')}</option><option value="out">${t('admin.finance.out')}</option></select></div>
+        <div class="field"><label for="rs-reason">${t('admin.finance.reason')}</label>
+          <input id="rs-reason" name="reason" /></div>
+        <div class="field"><label for="rs-ref">${t('admin.finance.reference')}</label>
+          <input id="rs-ref" name="ref" dir="ltr" /></div>
+        <button class="btn btn-primary" type="submit">${t('admin.finance.saveReserve')}</button>
+      </form>
+    </div>
+
+    <div class="card mt">
+      <h3>${t('admin.finance.settlementTitle')}</h3>
+      <p class="tiny muted">${t('admin.finance.settlementLede')}</p>
+      <form data-action="admin-settlement" class="mt-sm">
+        <div class="field"><label for="st-provider">${t('admin.finance.provider')}</label>
+          <input id="st-provider" name="provider" value="offerwallgg" dir="ltr" /></div>
+        <div class="field"><label for="st-amount">${t('admin.finance.amount')}</label>
+          <input id="st-amount" name="amount" inputmode="decimal" placeholder="50.00" /></div>
+        <div class="field"><label for="st-ref">${t('admin.finance.reference')}</label>
+          <input id="st-ref" name="reference" dir="ltr" /></div>
+        <div class="field"><label for="st-source">${t('admin.finance.source')}</label>
+          <select id="st-source" name="source">
+            <option value="bank_transfer">bank_transfer</option><option value="wise">wise</option>
+            <option value="paypal">paypal</option><option value="crypto">crypto</option><option value="other">other</option>
+          </select></div>
+        <div class="field"><label for="st-note">${t('admin.finance.note')}</label>
+          <input id="st-note" name="note" /></div>
+        <button class="btn btn-primary" type="submit">${t('admin.finance.saveSettlement')}</button>
+      </form>
+    </div>
+
+    <div class="section-title"><h2>${t('admin.finance.recent')}</h2></div>
+    <div class="list">
+      ${(f.reserveMovements || []).map((m) => `<div class="item"><div>
+        <div class="title">${m.direction === 'in' ? '+' : '−'} ${moneyHtml(m.amount_cents)}</div>
+        <div class="sub">${esc(m.reason)}${m.ref ? ` · ${esc(m.ref)}` : ''} · ${shortDate(m.created_at)}</div></div></div>`).join('')}
+      ${(f.settlements || []).map((x) => `<div class="item"><div>
+        <div class="title">${esc(x.provider)} · ${moneyHtml(x.amount_cents)}</div>
+        <div class="sub">${esc(x.reference)} · ${esc(x.source)} · ${shortDate(x.received_at)}</div></div></div>`).join('')}
     </div>`);
 }
 
@@ -1286,6 +1343,25 @@ async function handleAction(action, node, form) {
       state.user = result.user;
       toast(action === 'login' ? t('toast.signedIn') : t('toast.accountCreated'));
       location.hash = '#/dashboard';
+      render();
+      return;
+    }
+    if (action === 'admin-reserve' || action === 'admin-settlement') {
+      const fd = Object.fromEntries(new FormData(form).entries());
+      const amountCents = Math.round(Number(fd.amount || 0) * 100);
+      if (action === 'admin-reserve') {
+        await api('/api/admin/finance/reserve', {
+          method: 'POST',
+          body: { amountCents, direction: fd.direction, reason: fd.reason, ref: fd.ref || null },
+        });
+        toast(t('admin.finance.reserveSaved'));
+      } else {
+        await api('/api/admin/finance/settlements', {
+          method: 'POST',
+          body: { provider: fd.provider, amountCents, reference: fd.reference, source: fd.source, note: fd.note || null },
+        });
+        toast(t('admin.finance.settlementSaved'));
+      }
       render();
       return;
     }

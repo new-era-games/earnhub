@@ -13,6 +13,7 @@ import { postLedgerEntry } from '../../services/ledger.js';
 import { reverseRewardSafely } from '../../services/rewards.js';
 import { listMethods, getMethod, updateMethodConfig, setMethodState, methodEvents } from '../../services/withdrawal-methods.js';
 import { getPlatformSettings, updatePlatformSettings } from '../../services/platform-settings.js';
+import { recordReserveMovement, recordSettlement, financeOverview } from '../../services/finance.js';
 import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
@@ -166,6 +167,40 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/withdrawals/payments', async (request, { auth }) => {
     requireAdmin(auth);
     return json({ payments: await listWithdrawalPayments(ctx.db) });
+  });
+
+  // Reserve and settlements: the two records that turn expected money into money.
+  router.get('/api/admin/finance/overview', async (request, { auth }) => {
+    requireAdmin(auth);
+    return json(await financeOverview(ctx.db));
+  });
+
+  router.post('/api/admin/finance/reserve', async (request, { auth }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const movement = await recordReserveMovement(ctx.db, admin, body);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'finance.reserve_movement',
+      targetType: 'reserve', targetId: movement.id,
+      details: { amountCents: movement.amountCents, direction: movement.direction, ref: movement.ref },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json(movement);
+  });
+
+  router.post('/api/admin/finance/settlements', async (request, { auth }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const result = await recordSettlement(ctx.db, admin, body);
+    if (!result.duplicate) {
+      await insertAudit(ctx.db, {
+        id: newId('aud'), adminUserId: admin.id, action: 'finance.settlement_recorded',
+        targetType: 'settlement', targetId: result.settlement.id,
+        details: { provider: result.settlement.provider, amountCents: result.settlement.amount_cents, reference: result.settlement.reference },
+        ip: clientIp(request), createdAt: nowIso(),
+      });
+    }
+    return json(result);
   });
 
   // Platform money settings: the withdrawal fee and the display-only FX rate.
