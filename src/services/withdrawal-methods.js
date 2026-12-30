@@ -82,6 +82,8 @@ export function publicMethod(row) {
     instructions: row.instructions ?? null,
     lastTestReference: row.last_test_reference ?? null,
     lastTestedAt: row.last_tested_at ?? null,
+    liveBlockedReason: row.live_blocked_reason ?? null,
+    canGoLive: !row.live_blocked_reason,
   };
 }
 
@@ -145,6 +147,13 @@ function intOrNull(value, field) {
 export async function updateMethodConfig(db, admin, id, input = {}) {
   const row = await getMethod(db, id);
   if (!row) throw errors.notFound('Withdrawal method not found');
+  // A live method charges what it charges: its numbers cannot move under a user
+  // who is mid-request. Move it back to untested first, with a written reason.
+  if (row.state === 'live') {
+    throw errors.conflict('METHOD_IS_LIVE',
+      'A live method cannot be edited. Move it back to untested with a written reason first, then change the numbers.',
+      { state: row.state });
+  }
 
   const sets = [];
   const params = [];
@@ -199,6 +208,11 @@ export async function setMethodState(db, admin, id, input = {}) {
   }
 
   if (state === 'live') {
+    if (row.live_blocked_reason) {
+      throw errors.conflict('ROUTE_NOT_CONFIRMED',
+        'This method cannot go live yet: the route itself is not confirmed',
+        { reason: row.live_blocked_reason });
+    }
     if (!testReference) {
       throw errors.conflict('TEST_REFERENCE_REQUIRED',
         'A method can only go live after a real transfer was sent and received, with its reference recorded');
@@ -262,7 +276,20 @@ export function validateCryptoDestination(network, address) {
       code: 'INVALID_DESTINATION', network: code, expected: rule.label,
     });
   }
-  return { network: code, networkLabel: rule.label, address: value };
+  // ERC20 and BEP20 are the same address shape: one 0x address can belong to
+  // either chain. That is exactly the mistake that cannot be undone, so the
+  // caller is told it is ambiguous and must ask for an explicit confirmation.
+  const ambiguous = rule.family === 'evm';
+  return {
+    network: code,
+    networkLabel: rule.label,
+    address: value,
+    ambiguous,
+    confirmRequired: ambiguous,
+    warning: ambiguous
+      ? 'The same 0x address can be an ERC20 (Ethereum) or a BEP20 (BNB Chain) address. Confirm the network before any transfer: sending on the wrong one cannot be recovered.'
+      : null,
+  };
 }
 
 /** Which method ids are live for this user's country right now. */

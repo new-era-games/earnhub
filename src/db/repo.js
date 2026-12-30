@@ -342,10 +342,11 @@ export async function ledgerTotals(db) {
 
 export async function insertWithdrawal(db, w) {
   await db.run(
-    `INSERT INTO withdrawal_requests (id, user_id, amount_cents, method, destination, status, hold_entry_id, created_at, due_at, sequence, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO withdrawal_requests (id, user_id, amount_cents, method, destination, status, hold_entry_id, created_at, due_at, sequence, updated_at, network, network_confirmed, network_confirmed_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [w.id, w.userId, w.amountCents, w.method, w.destination, w.status ?? 'requested', w.holdEntryId ?? null, w.createdAt,
-      w.dueAt ?? null, w.sequence ?? null, w.createdAt],
+      w.dueAt ?? null, w.sequence ?? null, w.createdAt,
+      w.network ?? null, w.networkConfirmed ? 1 : 0, w.networkConfirmedAt ?? null],
   );
 }
 

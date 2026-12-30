@@ -126,6 +126,34 @@ async function migrateWithdrawalMethods(db) {
   }
 }
 
+/**
+ * Network and method guards.
+ *
+ * ERC20 and BEP20 share one address shape, so an 0x address alone cannot say
+ * which chain it belongs to. A crypto withdrawal therefore stores the network
+ * the user explicitly confirmed, and a payout is refused when the network being
+ * paid does not match it: a wrong-network send cannot be undone.
+ *
+ * `live_blocked_reason` marks a method that must stay untested until an outside
+ * party confirms the route exists (InstaPay to a local bank account).
+ */
+async function migrateNetworkGuards(db) {
+  const add = async (sql) => {
+    try { await db.exec(sql); } catch (err) {
+      if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+    }
+  };
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN network TEXT');
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN network_confirmed INTEGER NOT NULL DEFAULT 0');
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN network_confirmed_at TEXT');
+  await add('ALTER TABLE withdrawal_methods ADD COLUMN live_blocked_reason TEXT');
+  await db.run(
+    `UPDATE withdrawal_methods SET live_blocked_reason = ?
+      WHERE id = 'eg_instapay_bank' AND live_blocked_reason IS NULL`,
+    ['Waiting for InstaPay to confirm that the bank-transfer route is supported'],
+  );
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -148,6 +176,7 @@ export const MIGRATIONS = [
   // Version 10: the five money states, provider settlements, claims and reserve.
   { version: 10, name: 'money_states_and_settlements', up: migrateMoneyStates },
   { version: 11, name: 'withdrawal_methods', up: migrateWithdrawalMethods },
+  { version: 12, name: 'network_and_method_guards', up: migrateNetworkGuards },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid
