@@ -60,6 +60,72 @@ async function migrateMoneyStates(db) {
   )`);
 }
 
+export 
+/**
+ * Withdrawal methods, with a three-state model per method.
+ *
+ *   disabled   not offered at all
+ *   untested   configured but never proven with a real send and receive
+ *   live       proven; only an admin can move a method here
+ *
+ * Nothing is live by default, and a method cannot reach live without a recorded
+ * test reference: the rule is "no method is shown as available before a real
+ * transfer has been tested".
+ */
+async function migrateWithdrawalMethods(db) {
+  await db.exec(`CREATE TABLE IF NOT EXISTS withdrawal_methods (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    countries TEXT NOT NULL DEFAULT '*',
+    currency TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'disabled',
+    requires_network INTEGER NOT NULL DEFAULT 0,
+    networks TEXT,
+    fee_flat_cents INTEGER,
+    fee_percent_bp INTEGER,
+    min_cents INTEGER,
+    max_cents INTEGER,
+    eta_days_min INTEGER,
+    eta_days_max INTEGER,
+    instructions TEXT,
+    last_test_reference TEXT,
+    last_tested_at TEXT,
+    state_reason TEXT,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS withdrawal_method_events (
+    id TEXT PRIMARY KEY,
+    method_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    from_state TEXT,
+    to_state TEXT,
+    detail TEXT,
+    actor_id TEXT,
+    created_at TEXT NOT NULL
+  )`);
+  const at = new Date().toISOString();
+  const defaults = [
+    ['eg_vodafone_cash', 'Vodafone Cash', 'mobile_wallet', 'EG', 'EGP', 0, null],
+    ['eg_instapay', 'InstaPay', 'instant_payment', 'EG', 'EGP', 0, null],
+    ['eg_instapay_bank', 'InstaPay to a local bank account', 'bank_transfer', 'EG', 'EGP', 0, null],
+    ['usdt_bybit', 'USDT via Bybit', 'crypto', '*', 'USDT', 1, 'TRC20,ERC20'],
+    ['usdt_faucetpay', 'USDT via FaucetPay', 'crypto', '*', 'USDT', 1, 'FAUCETPAY'],
+    ['usdt_binance', 'USDT via Binance', 'crypto', '*', 'USDT', 1, 'TRC20,ERC20,BEP20'],
+  ];
+  for (const [id, label, kind, countries, currency, requiresNetwork, networks] of defaults) {
+    await db.run(
+      `INSERT INTO withdrawal_methods
+         (id, label, kind, countries, currency, state, requires_network, networks, updated_at, created_at)
+       VALUES (?,?,?,?,?,'disabled',?,?,?,?)
+       ON CONFLICT (id) DO NOTHING`,
+      [id, label, kind, countries, currency, requiresNetwork, networks, at, at],
+    );
+  }
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -81,6 +147,7 @@ export const MIGRATIONS = [
   { version: 9, name: 'withdrawal_payout_schedule', up: migrateWithdrawalSchedule },
   // Version 10: the five money states, provider settlements, claims and reserve.
   { version: 10, name: 'money_states_and_settlements', up: migrateMoneyStates },
+  { version: 11, name: 'withdrawal_methods', up: migrateWithdrawalMethods },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid

@@ -11,6 +11,7 @@ import { providerStatus } from '../../services/providers.js';
 import { listVersions, publishVersion, acceptanceReport, reviewItems } from '../../services/policies.js';
 import { postLedgerEntry } from '../../services/ledger.js';
 import { reverseRewardSafely } from '../../services/rewards.js';
+import { listMethods, getMethod, updateMethodConfig, setMethodState, methodEvents } from '../../services/withdrawal-methods.js';
 import { newId } from '../../core/ids.js';
 import {
   listUsers, getUserById, setUserStatus, listWithdrawals, insertAudit, listAudit,
@@ -164,6 +165,43 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/withdrawals/payments', async (request, { auth }) => {
     requireAdmin(auth);
     return json({ payments: await listWithdrawalPayments(ctx.db) });
+  });
+
+  // Withdrawal methods: three states each, and only an admin moves one.
+  router.get('/api/admin/withdrawal-methods', async (request, { auth }) => {
+    requireAdmin(auth);
+    const rows = await listMethods(ctx.db);
+    return json({ methods: rows.map((r) => ({ ...r, events: undefined })) });
+  });
+
+  router.get('/api/admin/withdrawal-methods/:id/events', async (request, { auth, params }) => {
+    requireAdmin(auth);
+    return json({ events: await methodEvents(ctx.db, params.id) });
+  });
+
+  router.post('/api/admin/withdrawal-methods/:id/config', async (request, { auth, params }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const method = await updateMethodConfig(ctx.db, admin, params.id, body);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'withdrawal_method.configured',
+      targetType: 'withdrawal_method', targetId: params.id,
+      details: { fields: Object.keys(body) }, ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ method });
+  });
+
+  router.post('/api/admin/withdrawal-methods/:id/state', async (request, { auth, params }) => {
+    const admin = requireAdmin(auth);
+    const body = await readJson(request);
+    const method = await setMethodState(ctx.db, admin, params.id, body);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'withdrawal_method.state_changed',
+      targetType: 'withdrawal_method', targetId: params.id,
+      details: { state: body.state, testReference: body.testReference ?? null },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ method });
   });
 
   router.get('/api/admin/finance', async (request, { auth }) => {

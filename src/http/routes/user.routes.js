@@ -4,6 +4,7 @@ import { publicUser } from '../../services/auth.js';
 import { getWalletSummary, getStatement } from '../../services/ledger.js';
 import { listAvailableTasks, claimTask } from '../../services/tasks.js';
 import { createWithdrawal } from '../../services/withdrawals.js';
+import { listMethodsForUser } from '../../services/withdrawal-methods.js';
 import { providerStatus } from '../../services/providers.js';
 import { listOffers, listWithdrawalsForUser, listReferrals, listCompletions, updateUserProfile, getUserById } from '../../db/repo.js';
 import { hashPassword, verifyPassword, passwordProblems } from '../../core/password.js';
@@ -152,6 +153,13 @@ export function registerUserRoutes(router, ctx) {
   });
 
   router.get('/api/providers', async () => json({ providers: providerStatus(ctx.config) }));
+
+  // Withdrawal methods valid for this user's country. A method is listed only
+  // once an admin has configured it, and it is selectable only when it is live.
+  router.get('/api/withdrawal-methods', async (request, { auth }) => {
+    const user = requireUser(auth);
+    return json(await listMethodsForUser(ctx.db, user));
+  });
 
   router.patch('/api/me', async (request, { auth }) => {
     const user = requireUser(auth);
