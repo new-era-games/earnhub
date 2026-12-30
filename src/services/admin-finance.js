@@ -43,7 +43,7 @@ export async function financeReport(db, { range = 'daily', now = new Date() } = 
     db.get(`SELECT
         COALESCE(SUM(CASE WHEN amount_cents > 0 AND kind IN (${rewardPlaceholders}) THEN amount_cents ELSE 0 END), 0) AS earned,
         COALESCE(SUM(CASE WHEN amount_cents < 0 AND kind IN (${rewardPlaceholders}) THEN -amount_cents ELSE 0 END), 0) AS reversed
-      FROM ledger_entries`, REWARD_KINDS),
+      FROM ledger_entries`, [...REWARD_KINDS, ...REWARD_KINDS]),
     db.all(`SELECT ${revenueBucket} AS bucket, COALESCE(SUM(gross_cents), 0) AS cents
       FROM provider_revenue WHERE status = 'confirmed' GROUP BY bucket ORDER BY bucket DESC LIMIT 24`),
     db.all(`SELECT ${feeBucket} AS bucket, COALESCE(SUM(p.amount_cents), 0) AS cents
