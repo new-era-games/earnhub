@@ -58,7 +58,19 @@ export function methodServesCountry(row, country) {
   return splitList(list).includes(iso);
 }
 
-export function publicMethod(row) {
+/**
+ * The minimum a user may actually request for a method. The server refuses
+ * anything below the platform minimum, so a method can raise that floor but
+ * never lower it: a stored 500 with a 600 platform minimum must show 600, or
+ * the form invites a request the server will reject.
+ */
+export function effectiveMinCents(methodMinCents, platformMinCents) {
+  const floors = [Number(methodMinCents), Number(platformMinCents)]
+    .filter((value) => Number.isFinite(value) && value > 0);
+  return floors.length ? Math.max(...floors) : null;
+}
+
+export function publicMethod(row, { platformMinCents = null } = {}) {
   const networks = splitList(row.networks).map((code) => ({
     code,
     label: NETWORK_RULES[code]?.label ?? code,
@@ -76,7 +88,7 @@ export function publicMethod(row) {
     networks,
     feeFlatCents: row.fee_flat_cents ?? null,
     feePercentBp: row.fee_percent_bp ?? null,
-    minCents: row.min_cents ?? null,
+    minCents: effectiveMinCents(row.min_cents, platformMinCents),
     maxCents: row.max_cents ?? null,
     etaDaysMin: row.eta_days_min ?? null,
     etaDaysMax: row.eta_days_max ?? null,
@@ -96,12 +108,13 @@ export async function listMethods(db) {
  * What a user in this country may see. A disabled method is not listed at all;
  * an untested one is listed with its state so nobody mistakes it for available.
  */
-export async function listMethodsForUser(db, user) {
+export async function listMethodsForUser(db, user, config = {}) {
   const rows = await listMethods(db);
+  const settings = await getPlatformSettings(db);
+  const platformMinCents = Number(config?.minWithdrawalCents) || null;
   const visible = rows
     .filter((row) => row.state !== 'disabled' && methodServesCountry(row, user?.country))
-    .map(publicMethod);
-  const settings = await getPlatformSettings(db);
+    .map((row) => publicMethod(row, { platformMinCents }));
   return {
     country: normalizeCountry(user?.country),
     methods: visible,
