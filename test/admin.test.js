@@ -148,7 +148,9 @@ describe('admin access control and admin actions', () => {
   it('shows the user detail with ledger entries', async () => {
     const res = await ctx.request(`/api/admin/users/${userId}`, { token: adminToken });
     assert.equal(res.status, 200);
-    assert.equal(res.body.wallet.balanceCents, 250);
+    assert.equal(res.body.balances.balanceCents, 250);
+    assert.equal(res.body.balances.availableCents, 250);
     assert.ok(res.body.entries.length >= 1);
+    assert.ok(res.body.referrals && typeof res.body.counts.completions === 'number');
   });
 });

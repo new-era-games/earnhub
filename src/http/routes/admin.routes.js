@@ -41,6 +41,7 @@ async function requireMfa(ctx, admin, request) {
 }
 
 import { adminOverview } from '../../services/admin-overview.js';
+import { searchUsers, userProfile } from '../../services/admin-users.js';
 import { requireCapability, capabilitiesOf, adminRoleOf, ADMIN_ROLES, ROLE_LABELS, isAdminRole } from '../../services/admin-roles.js';
 
 export function registerAdminRoutes(router, ctx) {
@@ -123,29 +124,14 @@ export function registerAdminRoutes(router, ctx) {
   router.get('/api/admin/users', async (request, { auth }) => {
     requireCapability(auth, 'users.read');
     const url = new URL(request.url);
-    const search = url.searchParams.get('search') || '';
-    const limit = Math.min(100, Number(url.searchParams.get('limit') || 50));
-    const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
-    const users = await listUsers(ctx.db, { search, limit, offset });
-    const withBalances = [];
-    for (const u of users) {
-      const wallet = await getWalletSummary(ctx.db, u.id, ctx.config);
-      withBalances.push({ ...publicUser(u), riskScore: u.risk_score, balanceCents: wallet.balanceCents });
-    }
-    return json({ users: withBalances });
+    return json(await searchUsers(ctx.db, url.searchParams));
   });
 
   router.get('/api/admin/users/:id', async (request, { auth, params }) => {
     requireCapability(auth, 'users.read');
-    const user = await getUserById(ctx.db, params.id);
-    if (!user) throw errors.notFound('User not found');
-    const wallet = await getWalletSummary(ctx.db, user.id, ctx.config);
-    const statement = await getStatement(ctx.db, user.id, { limit: 100 });
-    return json({
-      user: { ...publicUser(user), riskScore: user.risk_score, signupIp: user.signup_ip },
-      wallet,
-      entries: statement.entries,
-    });
+    const profile = await userProfile(ctx.db, params.id);
+    if (!profile) throw errors.notFound('User not found');
+    return json(profile);
   });
 
   router.post('/api/admin/users/:id/status', async (request, { auth, params }) => {
