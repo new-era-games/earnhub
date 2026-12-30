@@ -112,23 +112,29 @@ export async function listMethodsForUser(db, user, config = {}) {
   const rows = await listMethods(db);
   const settings = await getPlatformSettings(db);
   const platformMinCents = Number(config?.minWithdrawalCents) || null;
+  const country = normalizeCountry(user?.country);
   const visible = rows
     .filter((row) => row.state !== 'disabled' && methodServesCountry(row, user?.country))
     .map((row) => publicMethod(row, { platformMinCents }));
+  // The EGP figure is an Egypt-only display. It is decided here, from the same
+  // country field that decides which methods a user sees, so a user outside
+  // Egypt is never sent a rate at all and the two can never disagree.
+  const fxEligible = country === 'EG';
   return {
-    country: normalizeCountry(user?.country),
+    country,
     methods: visible,
+    fxEligible,
     // The platform fee and the display-only rate travel with the list so the
     // form can show the gross, the fee, the net and an EGP estimate before the
     // user confirms anything.
     fee: { percentBp: settings.withdrawalFeeBp, percent: settings.withdrawalFeePercent },
-    fx: {
+    fx: fxEligible ? {
       egpPerUsd: settings.fxEgpPerUsd,
       updatedAt: settings.fxUpdatedAt,
       source: settings.fxSource,
       stale: settings.fxStale,
       fetchedAt: settings.fxFetchedAt,
-    },
+    } : null,
   };
 }
 
