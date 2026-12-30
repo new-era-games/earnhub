@@ -36,6 +36,10 @@ export function loadConfig(overrides = {}) {
     bootstrapSecret: env.BOOTSTRAP_SECRET || '',
     withdrawalsEnabled: bool(env.WITHDRAWALS_ENABLED, false),
     minWithdrawalCents: Number(env.MIN_WITHDRAWAL_CENTS || 500),
+    // A reward is withdrawable only after this many days. The provider pays us a
+    // month after the month closes, so a reward earned on the 1st can arrive as
+    // late as day 60; this is the user-facing equivalent of that.
+    rewardMaturityDays: Number(env.REWARD_MATURITY_DAYS || 60),
     dailyEarningCapCents: Number(env.DAILY_EARNING_CAP_CENTS || 500),
     maxLoginAttemptsPerWindow: Number(env.MAX_LOGIN_ATTEMPTS || 8),
     loginWindowMinutes: Number(env.LOGIN_WINDOW_MINUTES || 15),

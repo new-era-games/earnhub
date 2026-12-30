@@ -8,7 +8,7 @@ describe('platform withdrawal fee: 3% by default, a setting not a constant', () 
   let ctx; let adminToken; let user; let userId;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
     user = await ctx.register('fee@test.local');

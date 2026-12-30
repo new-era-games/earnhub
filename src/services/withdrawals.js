@@ -1,6 +1,7 @@
 import { errors } from '../core/errors.js';
 import { methodServesCountry, validateCryptoDestination } from './withdrawal-methods.js';
 import { getPlatformSettings, feeForAmount, egpEstimate } from './platform-settings.js';
+import { newestWithdrawableCreditAt } from './coverage.js';
 import { newId } from '../core/ids.js';
 import {
   insertWithdrawal, getBalanceCents, getWithdrawal, setWithdrawalDecision, nowIso,
@@ -88,7 +89,8 @@ export async function createWithdrawal(ctx, user, input) {
   // Only money backed by revenue we can point at is withdrawable: a reward the
   // provider has not confirmed yet is visible in the wallet but not payable.
   const balance = await getBalanceCents(db, user.id);
-  const withdrawable = await withdrawableCentsForUser(db, user.id);
+  const maturityDays = Number(config.rewardMaturityDays ?? 60);
+  const withdrawable = await withdrawableCentsForUser(db, user.id, { maturityDays });
   if (amountCents > balance) {
     throw errors.conflict('INSUFFICIENT_FUNDS', 'Withdrawal is larger than the available balance', {
       balanceCents: balance,
@@ -96,8 +98,8 @@ export async function createWithdrawal(ctx, user, input) {
   }
   if (amountCents > withdrawable) {
     throw errors.conflict('NOT_COVERED',
-      'Part of this balance is not backed by confirmed provider revenue yet. It becomes withdrawable once the provider settles it.',
-      { withdrawableCents: withdrawable, balanceCents: balance });
+      'Part of this balance is not withdrawable yet: either the reward has not aged enough or the provider has not confirmed the revenue behind it.',
+      { withdrawableCents: withdrawable, balanceCents: balance, maturityDays });
   }
 
   const settings = await getPlatformSettings(db);
@@ -136,7 +138,15 @@ export async function createWithdrawal(ctx, user, input) {
   const prior = await db.get('SELECT COUNT(*) AS c FROM withdrawal_requests WHERE user_id = ?', [user.id]);
   const sequence = Number(prior?.c ?? 0) + 1;
   const payoutDays = sequence === 1 ? FIRST_PAYOUT_DAYS : LATER_PAYOUT_DAYS;
-  const dueAt = new Date(Date.parse(createdAt) + payoutDays * 24 * 60 * 60 * 1000).toISOString();
+  // The payout is due at the later of two dates: the request-handling delay for
+  // this account, and the day the newest credit behind it has fully aged. The
+  // second one is a floor, never an earlier payout.
+  const scheduled = Date.parse(createdAt) + payoutDays * 24 * 60 * 60 * 1000;
+  const newestCredit = await newestWithdrawableCreditAt(db, user.id, { maturityDays });
+  const maturedFloor = newestCredit
+    ? Date.parse(newestCredit) + maturityDays * 24 * 60 * 60 * 1000
+    : 0;
+  const dueAt = new Date(Math.max(scheduled, maturedFloor)).toISOString();
   await insertWithdrawal(db, {
     id, userId: user.id, amountCents, method, destination,
     status: 'requested', holdEntryId: entry.id, createdAt, dueAt, sequence,

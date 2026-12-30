@@ -18,7 +18,7 @@ describe('payout schedule and reversal safety', () => {
   let ctx, admin, token, userId;
 
   before(async () => {
-    ctx = await makeApp({ OFFERWALLGG_ENABLED: 'true', OFFERWALLGG_SECRET: SECRET, WITHDRAWALS_ENABLED: 'true' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', OFFERWALLGG_ENABLED: 'true', OFFERWALLGG_SECRET: SECRET, WITHDRAWALS_ENABLED: 'true' });
     await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 1000000);
     const reg = await ctx.register('sched@test.local');

@@ -7,7 +7,7 @@ describe('withdrawal methods: three states, nothing live by default', () => {
   let ctx; let admin; let user; let adminToken;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     admin = await ctx.makeAdmin();
     adminToken = admin.token;
     user = await ctx.register('methods@test.local');

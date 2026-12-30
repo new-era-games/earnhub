@@ -17,7 +17,7 @@ describe('money coverage: five states, no uncovered payout', () => {
   let ctx; let admin;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     await noPlatformFee(ctx.db);
     admin = await ctx.makeAdmin();
   });
@@ -182,7 +182,7 @@ describe('money coverage: five states, no uncovered payout', () => {
   });
 
   it('the platform refuses a payout when real money does not cover it', async () => {
-    const bare = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    const bare = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     await noPlatformFee(bare.db);
     const u = await bare.register('cov7@test.local');
     const userId = u.body.user.id;

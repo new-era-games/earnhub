@@ -21,7 +21,7 @@ describe('crypto network guards: ERC20 and BEP20 cannot be guessed', () => {
   let ctx; let adminToken; let user; let userId;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     await noPlatformFee(ctx.db);
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
@@ -104,7 +104,7 @@ describe('a live method cannot be re-priced under the user', () => {
   let ctx; let adminToken;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     await noPlatformFee(ctx.db);
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
@@ -142,7 +142,7 @@ describe('InstaPay to a local bank account stays untested', () => {
   let ctx; let adminToken; let user;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     await noPlatformFee(ctx.db);
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;
@@ -181,7 +181,7 @@ describe('the withdrawal form contract: network first, address checked, nothing 
   let ctx; let adminToken; let user; let userId;
 
   before(async () => {
-    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
     await noPlatformFee(ctx.db);
     const admin = await ctx.makeAdmin();
     adminToken = admin.token;

@@ -74,29 +74,50 @@ export async function availableCentsForUser(db, userId) {
 }
 
 /** How much this user may request right now. */
-export async function withdrawableCentsForUser(db, userId) {
+export async function withdrawableCentsForUser(db, userId, { maturityDays = 0, now = new Date() } = {}) {
   const available = await availableCentsForUser(db, userId);
+  // A reward is only payable once it has aged: the provider pays us a month
+  // after the month closes, so a reward earned on the 1st can arrive on day 60.
+  const cutoff = new Date(now.getTime() - maturityDays * 86400000).toISOString();
   const row = await db.get(`
     SELECT COALESCE(SUM(CASE WHEN e.amount_cents > 0 AND e.revenue_id IS NOT NULL AND r.status = 'confirmed'
+                          AND e.created_at <= ?
                           THEN e.amount_cents ELSE 0 END),0) AS provider_covered,
            COALESCE(SUM(CASE WHEN e.amount_cents > 0 AND e.revenue_id IS NULL
                           AND e.kind IN (${PLATFORM_ISSUED_KINDS.map(() => '?').join(',')})
-                          THEN e.amount_cents ELSE 0 END),0) AS platform_issued
+                          AND e.created_at <= ?
+                          THEN e.amount_cents ELSE 0 END),0) AS platform_issued,
+           MAX(CASE WHEN e.amount_cents > 0 AND e.created_at <= ?
+                     AND (e.revenue_id IS NOT NULL OR e.kind IN (${PLATFORM_ISSUED_KINDS.map(() => '?').join(',')}))
+                    THEN e.created_at END) AS newest_credit
       FROM ledger_entries e LEFT JOIN provider_revenue r ON r.id = e.revenue_id
-     WHERE e.user_id = ?`, [...PLATFORM_ISSUED_KINDS, userId]);
-  // Provider money counts once the provider confirmed it; platform-issued
-  // rewards count up to what the owner has actually put in the reserve.
+     WHERE e.user_id = ?`, [cutoff, ...PLATFORM_ISSUED_KINDS, cutoff, cutoff, ...PLATFORM_ISSUED_KINDS, userId]);
   const reserve = Math.max(0, await reserveCents(db));
   const providerPending = await db.get(`
     SELECT COALESCE(SUM(CASE WHEN e.amount_cents > 0 AND e.revenue_id IS NOT NULL AND r.status <> 'confirmed'
+                          AND e.created_at <= ?
                           THEN e.amount_cents ELSE 0 END),0) AS c
       FROM ledger_entries e JOIN provider_revenue r ON r.id = e.revenue_id
-     WHERE e.user_id = ?`, [userId]);
+     WHERE e.user_id = ?`, [cutoff, userId]);
   // Money the owner has actually put in the reserve is what lets a reward be
   // paid before the provider settles it. Confirmed revenue covers itself.
   const ownerBacked = Math.min(Number(row.platform_issued) + Number(providerPending.c), reserve);
   const covered = Number(row.provider_covered) + ownerBacked;
   return Math.max(0, Math.min(available, covered));
+}
+
+/**
+ * The date a payout may never be due before: every credit behind this balance
+ * must have aged, so the newest one sets the floor.
+ */
+export async function newestWithdrawableCreditAt(db, userId, { maturityDays = 0, now = new Date() } = {}) {
+  const cutoff = new Date(now.getTime() - maturityDays * 86400000).toISOString();
+  const row = await db.get(
+    `SELECT MAX(created_at) AS at FROM ledger_entries
+      WHERE user_id = ? AND amount_cents > 0 AND created_at <= ?`,
+    [userId, cutoff],
+  );
+  return row?.at ?? null;
 }
 
 /** Platform-level position: can we pay what we promise? */
