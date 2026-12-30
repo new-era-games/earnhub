@@ -34,6 +34,9 @@ function configFromEnv(env) {
     CPX_SECRET: env.CPX_SECRET || '',
     OFFERWALLGG_ENABLED: env.OFFERWALLGG_ENABLED || 'false',
     OFFERWALLGG_SECRET: env.OFFERWALLGG_SECRET || '',
+    EMAIL_TRANSPORT: env.EMAIL_TRANSPORT || 'none',
+    EMAIL_API_KEY: env.EMAIL_API_KEY || '',
+    EMAIL_FROM: env.EMAIL_FROM || 'no-reply@earnhub.invalid',
   });
 }
 

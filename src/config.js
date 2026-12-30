@@ -77,6 +77,7 @@ export function loadConfig(overrides = {}) {
     email: {
       // 'none' until a real provider (API key + verified sender) is configured.
       transport: env.EMAIL_TRANSPORT || 'none',
+      apiKey: env.EMAIL_API_KEY || '',
       from: env.EMAIL_FROM || 'no-reply@earnhub.invalid',
       verifyTtlHours: Number(env.EMAIL_VERIFY_TTL_HOURS || 24),
       resetTtlMinutes: Number(env.PASSWORD_RESET_TTL_MINUTES || 30),
