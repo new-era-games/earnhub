@@ -546,7 +546,7 @@ async function renderWallet() {
           : t('wallet.noPayoutNote')}</div>
       </div>
     </div>
-    <button class="btn btn-block mt" disabled>${t('wallet.requestBtn')}</button>
+    ${withdrawFormHtml(methods)}
     ${withdrawalMethodsHtml(methods)}
 
     <div class="section-title"><h2>${t('wallet.history')}</h2><span class="chip">${data.entries.length}</span></div>
@@ -558,6 +558,142 @@ async function renderWallet() {
 /* Withdrawal methods: what the server says serves this user's country, with the
  * state spelled out. Nothing here decides availability: the server sends
  * `selectable` only for a method an admin switched on after a real test. */
+
+/* ------------------------------------------------------------------ */
+/* Withdrawal request form                                             */
+/*                                                                     */
+/* The form asks for the method first, then (for USDT) the network,    */
+/* then the address. The network choice is never inferred from the     */
+/* address: ERC20 and BEP20 share one 0x shape, so the user states it  */
+/* and confirms it. The server re-validates everything, including the  */
+/* confirmation flag, so nothing here is the only line of defence.     */
+/* ------------------------------------------------------------------ */
+
+function withdrawMethodsData(methods) {
+  const list = (methods && methods.methods) || [];
+  return {
+    list,
+    byId: Object.fromEntries(list.map((m) => [m.id, m])),
+  };
+}
+
+function withdrawFormHtml(methods) {
+  const { list } = withdrawMethodsData(methods);
+  const anyLive = list.some((m) => m.selectable);
+  const options = list.map((m) => `<option value="${esc(m.id)}"${m.selectable ? '' : ' disabled'}>
+      ${esc(m.label)}${m.selectable ? '' : ` — ${t('wm.state.untested')}`}</option>`).join('');
+  const networkMap = JSON.stringify(Object.fromEntries(list.map((m) => [m.id, {
+    requiresNetwork: m.requiresNetwork,
+    networks: m.networks,
+    feeFlatCents: m.feeFlatCents,
+    feePercentBp: m.feePercentBp,
+    minCents: m.minCents,
+    etaDaysMin: m.etaDaysMin,
+    etaDaysMax: m.etaDaysMax,
+  }])));
+
+  return `
+  <div class="section-title"><h2>${t('wd.title')}</h2></div>
+  <form id="withdraw-form" data-action="withdraw" class="card" data-methods='${esc(networkMap)}'>
+    <div class="field"><label for="wd-amount">${t('wd.amount')}</label>
+      <input id="wd-amount" name="amount" inputmode="decimal" placeholder="5.00" />
+      <span class="hint">${t('wd.amountHint')}</span></div>
+
+    <div class="field"><label for="wd-method">${t('wd.method')}</label>
+      <select id="wd-method" name="method">${options}</select></div>
+
+    <div id="wd-network-group"></div>
+
+    <div class="field"><label for="wd-address">${t('wd.address')}</label>
+      <input id="wd-address" name="destination" dir="ltr" autocomplete="off" spellcheck="false" />
+      <span class="hint" id="wd-address-hint"></span></div>
+
+    <div id="wd-warning"></div>
+    <div id="wd-summary" class="mt-sm"></div>
+
+    <label class="row mt-sm" style="gap:8px;align-items:flex-start">
+      <input type="checkbox" id="wd-confirm" name="confirm" />
+      <span class="tiny" id="wd-confirm-label">${t('wd.confirm')}</span>
+    </label>
+
+    <button class="btn btn-primary btn-block mt" type="submit" id="wd-submit" disabled>
+      ${anyLive ? t('wd.submit') : t('wd.noneLive')}</button>
+    <p class="tiny muted mt-sm">${anyLive ? t('wd.manualNote') : t('wm.none')}</p>
+  </form>`;
+}
+
+/** Recompute the network picker, the warning and the summary from the form. */
+function refreshWithdrawForm(form) {
+  if (!form) return;
+  const data = JSON.parse(form.dataset.methods || '{}');
+  const methodId = form.querySelector('#wd-method')?.value;
+  const m = data[methodId];
+  const group = form.querySelector('#wd-network-group');
+  const warning = form.querySelector('#wd-warning');
+  const summary = form.querySelector('#wd-summary');
+  const hint = form.querySelector('#wd-address-hint');
+  const submit = form.querySelector('#wd-submit');
+  if (!m || !group) return;
+
+  const chosen = form.querySelector('input[name="network"]:checked')?.value || '';
+  if (m.requiresNetwork) {
+    group.innerHTML = `<div class="field"><label>${t('wd.network')}</label>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        ${m.networks.map((n) => `<label class="row" style="gap:6px"><input type="radio" name="network" value="${esc(n.code)}" />
+          <span class="tiny">${esc(n.label)}</span></label>`).join('')}
+      </div>
+      <span class="hint">${t('wd.networkHint')}</span></div>`;
+  } else {
+    group.innerHTML = '';
+  }
+
+  const network = form.querySelector('input[name="network"]:checked')?.value || '';
+  const isEvm = network === 'ERC20' || network === 'BEP20';
+  if (!network && m.requiresNetwork) {
+    warning.innerHTML = `<div class="card" style="border-color:#a35"><p class="tiny">${t('wd.pickNetworkFirst')}</p></div>`;
+  } else if (isEvm) {
+    warning.innerHTML = `<div class="card" style="border-color:#a35"><p class="tiny">${t('wd.warningEvm', { network })}</p></div>`;
+  } else if (network) {
+    warning.innerHTML = `<div class="card" style="border-color:#a35"><p class="tiny">${t('wd.warningOne', { network })}</p></div>`;
+  } else {
+    warning.innerHTML = '';
+  }
+  if (hint) hint.textContent = network ? t('wd.addressHint', { network }) : '';
+  const confirmLabel = form.querySelector('#wd-confirm-label');
+  if (confirmLabel) confirmLabel.textContent = network ? t('wd.confirm', { network }) : t('wd.confirmGeneric');
+
+  const amount = Math.round(Number(form.querySelector('#wd-amount')?.value || 0) * 100);
+  const fee = m.feeFlatCents == null ? null : m.feeFlatCents + Math.round(amount * (m.feePercentBp || 0) / 10000);
+  const net = fee == null ? null : Math.max(0, amount - fee);
+  summary.innerHTML = `<div class="list">
+      <div class="item"><div><div class="title">${t('wd.address')}</div>
+        <div class="sub" dir="ltr">${esc(form.querySelector('#wd-address')?.value || '—')}</div></div></div>
+      <div class="item"><div><div class="title">${t('wm.fee')}</div>
+        <div class="sub">${fee == null ? '—' : (fee === 0 ? t('wm.feeNone') : money(fee))}</div></div></div>
+      <div class="item"><div><div class="title">${t('wm.min')}</div>
+        <div class="sub">${m.minCents == null ? '—' : money(m.minCents)}</div></div></div>
+      <div class="item"><div><div class="title">${t('wd.net')}</div>
+        <div class="sub">${net == null ? '—' : money(net)}</div></div></div>
+    </div>`;
+
+  const picked = form.querySelector('#wd-method option:checked');
+  const live = Boolean(picked) && !picked.disabled;
+  const ready = live && amount > 0 && (!m.requiresNetwork || Boolean(network))
+    && String(form.querySelector('#wd-address')?.value || '').trim().length > 8
+    && (m.feeFlatCents == null ? false : amount >= (m.minCents || 0))
+    && form.querySelector('#wd-confirm')?.checked;
+  if (submit) submit.disabled = !ready;
+}
+
+document.addEventListener('input', (event) => {
+  const form = event.target.closest('#withdraw-form');
+  if (form) refreshWithdrawForm(form);
+});
+document.addEventListener('change', (event) => {
+  const form = event.target.closest('#withdraw-form');
+  if (form) refreshWithdrawForm(form);
+});
+
 function withdrawalMethodsHtml(data) {
   const list = (data && data.methods) || [];
   const head = `<div class="section-title"><h2>${t('wm.title')}</h2><span class="chip">${list.length}</span></div>`;
@@ -1131,6 +1267,23 @@ async function handleAction(action, node, form) {
       state.user = result.user;
       toast(action === 'login' ? t('toast.signedIn') : t('toast.accountCreated'));
       location.hash = '#/dashboard';
+      render();
+      return;
+    }
+    if (action === 'withdraw') {
+      const fd = new FormData(form);
+      const method = String(fd.get('method') || '');
+      const network = String(fd.get('network') || '');
+      const amountCents = Math.round(Number(fd.get('amount') || 0) * 100);
+      const opt = form.querySelector('#wd-method option:checked');
+      if (!method || !opt || opt.disabled) { toast(t('wd.pickMethod'), 'err'); return; }
+      if (form.querySelector('input[name="network"]') && !network) { toast(t('wd.pickNetworkFirst'), 'err'); return; }
+      if (!fd.get('confirm')) { toast(t('wd.confirmFirst'), 'err'); return; }
+      const created = await api('/api/withdrawals', {
+        method: 'POST',
+        body: { amountCents, method, network: network || undefined, destination: String(fd.get('destination') || ''), networkConfirmed: true },
+      });
+      toast(t('wd.created', { amount: money(created.withdrawal.amount_cents) }));
       render();
       return;
     }
