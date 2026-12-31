@@ -80,6 +80,24 @@ export function loadConfig(overrides = {}) {
       live: bool(env.OFFERWALLGG_LIVE, false),
       secret: env.OFFERWALLGG_SECRET || '',
     },
+    moonetix: {
+      // Moonetix stays off until an offerwall exists and the owner turns it on.
+      // MOONETIX_ENABLED must be true AND the postback key present. The key is
+      // a Worker secret (wrangler secret put MOONETIX_POSTBACK_KEY) and is a
+      // different secret from the link hash salt that signs the offerwall link.
+      enabled: bool(env.MOONETIX_ENABLED, false),
+      live: bool(env.MOONETIX_LIVE, false),
+      secret: env.MOONETIX_POSTBACK_KEY || '',
+      linkSalt: env.MOONETIX_LINK_SALT || '',
+      appId: env.MOONETIX_APP_ID || '',
+      currency: env.MOONETIX_CURRENCY || 'USD',
+      // Macro names are chosen in the offerwall's Postback section; these are
+      // the documented defaults and MOONETIX_PARAM_MAP (JSON) overrides them.
+      params: parseParamMap(env.MOONETIX_PARAM_MAP),
+      enforceIpAllowlist: bool(env.MOONETIX_ENFORCE_IP_ALLOWLIST, false),
+      ipAllowlist: (env.MOONETIX_IP_ALLOWLIST || '187.124.177.111,2a02:4780:79:782c::1')
+        .split(',').map((s) => s.trim()).filter(Boolean),
+    },
     email: {
       // 'none' until a real provider (API key + verified sender) is configured.
       transport: env.EMAIL_TRANSPORT || 'none',

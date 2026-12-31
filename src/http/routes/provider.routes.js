@@ -3,6 +3,7 @@ import { handleProviderCallback } from '../../services/providers.js';
 import { handleCpxPostback } from '../../services/cpx.js';
 import { handleBitLabsPostback } from '../../services/bitlabs.js';
 import { handleOfferwallGgPostback } from '../../services/offerwallgg.js';
+import { handleMoonetixPostback } from '../../services/moonetix.js';
 
 export function registerProviderRoutes(router, ctx) {
   // CPX Research S2S postback: signed hash, idempotent per trans_id.
@@ -61,6 +62,28 @@ export function registerProviderRoutes(router, ctx) {
   };
   router.get('/api/providers/offerwallgg/postback', offerwallggHandler);
   router.post('/api/providers/offerwallgg/postback', offerwallggHandler);
+
+  // Moonetix: HMAC-SHA256 over tx:userId:reward:status, status 1 credits and
+  // 2 reverses. Documented as GET with query macros; POST is accepted for the
+  // same payload shape.
+  const moonetixHandler = async (request, { ip }) => {
+    const url = new URL(request.url);
+    const query = Object.fromEntries(url.searchParams.entries());
+    if (request.method === 'POST') {
+      const contentType = request.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        Object.assign(query, await request.json().catch(() => ({})));
+      } else {
+        const text = await request.text();
+        Object.assign(query, Object.fromEntries(new URLSearchParams(text).entries()));
+      }
+    }
+    return json(await handleMoonetixPostback(ctx, {
+      query, ip, userAgent: request.headers.get('user-agent') || '',
+    }));
+  };
+  router.get('/api/providers/moonetix/postback', moonetixHandler);
+  router.post('/api/providers/moonetix/postback', moonetixHandler);
 
   // Signed server-to-server callbacks only. No signature, no credit.
   router.post('/api/providers/:provider/callback', async (request, { params }) => {

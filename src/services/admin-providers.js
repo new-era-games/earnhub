@@ -14,6 +14,12 @@ const CONDITIONS = {
     { key: 'placement', label: { en: 'the placement is approved by Offerwall.GG', ar: 'الـplacement متوافق عليه من Offerwall.GG' } },
     { key: 'live', label: { en: 'OFFERWALLGG_LIVE is on', ar: 'OFFERWALLGG_LIVE مفتوح' } },
   ],
+  moonetix: [
+    { key: 'enabled', label: { en: 'MOONETIX_ENABLED is on', ar: 'MOONETIX_ENABLED مفتوح' } },
+    { key: 'secret', label: { en: 'the postback key is set on the Worker', ar: 'مفتاح الـpostback متسجل على الـWorker' } },
+    { key: 'placement', label: { en: 'an offerwall exists in the Moonetix panel', ar: 'فيه offerwall موجود فى لوحة Moonetix' } },
+    { key: 'live', label: { en: 'MOONETIX_LIVE is on', ar: 'MOONETIX_LIVE مفتوح' } },
+  ],
   bitlabs: [
     { key: 'enabled', label: { en: 'BITLABS_ENABLED is on', ar: 'BITLABS_ENABLED مفتوح' } },
     { key: 'secret', label: { en: 'the postback secret is set', ar: 'سر الـpostback متسجل' } },
