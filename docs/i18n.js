@@ -199,6 +199,24 @@ export const DICT = {
   'offers.notConnected': { en: 'provider not connected', ar: 'المزوّد مش متوصل' },
   'offers.payout': { en: 'payout {amount}', ar: 'العائد {amount}' },
   'offers.empty': { en: 'No offers published yet.', ar: 'مفيش عروض منشورة لسه.' },
+  'offers.notAvailable': { en: 'not available yet', ar: 'مش متاحة دلوقتى' },
+  'offers.emptyTitle': { en: 'Offers are not available right now', ar: 'العروض مش متاحة دلوقتى' },
+  'offers.emptyBody': {
+    en: 'Offers come from reward partners: offer walls, paid surveys and sponsored offers. No partner is connected right now, so there is nothing to complete on this page and nothing is being credited.',
+    ar: 'العروض بتيجى من شركاء مكافآت: جدران عروض، واستبيانات مدفوعة، وعروض مموّلة. مفيش شريك موصول دلوقتى، فمفيش حاجة تتخلص فى الصفحة دى ومفيش أى مكافأة بتتضاف.',
+  },
+  'offers.emptyWhen': {
+    en: 'When a partner goes live, its offers appear here with the reward for each one, and the reward is credited only after the partner confirms it with a signed callback.',
+    ar: 'لما شريك يشتغل، عروضه بتظهر هنا مع مكافأة كل عرض، والمكافأة بتتضاف بس بعد ما الشريك يأكدها بـcallback موقّع.',
+  },
+  'offers.emptyNoPromise': {
+    en: 'Nothing on this page is a promise of future earnings or of a date when offers will open.',
+    ar: 'مفيش حاجة فى الصفحة دى وعد بأرباح مستقبلية ولا بتاريخ تفتح فيه العروض.',
+  },
+  'offers.doNow': { en: 'What you can do now', ar: 'اللى تقدر تعمله دلوقتى' },
+  'offers.doNowSub': { en: 'The tasks the server verifies itself', ar: 'المهام اللى السيرفر بيتحقق منها بنفسه' },
+  'offers.why': { en: 'Why are providers not active?', ar: 'ليه المزوّدين مش مفعّلين؟' },
+  'offers.whySub': { en: 'The answer, in the FAQ', ar: 'الإجابة فى الأسئلة الشائعة' },
 
   /* ------------------------------ wallet ------------------------------ */
   'wallet.availableToWithdraw': { en: 'Available to withdraw', ar: 'متاح للسحب' },
