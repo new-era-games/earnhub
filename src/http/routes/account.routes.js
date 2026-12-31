@@ -4,6 +4,8 @@ import { newId, newToken, sha256 } from '../../core/ids.js';
 import { hashPassword, passwordProblems } from '../../core/password.js';
 import { publicUser } from '../../services/auth.js';
 import { createEmailService } from '../../services/email.js';
+import { verificationEmail, passwordResetEmail, langFromHeader, pickLang } from '../../services/email-templates.js';
+import { sendPasswordChanged } from '../../services/email-notifications.js';
 import { flagActivity } from '../../services/fraud.js';
 import {
   getUserById, getUserByEmail, insertEmailVerification, getEmailVerificationByHash,
@@ -22,7 +24,7 @@ const requireUser = (auth) => {
  * nothing is pretended to have been delivered.
  */
 export function registerAccountRoutes(router, ctx) {
-  const email = createEmailService(ctx.config);
+  const email = ctx.email || createEmailService(ctx.config);
   ctx.email = email;
 
   router.post('/api/auth/verify-email/request', async (request, { auth }) => {
@@ -42,11 +44,12 @@ export function registerAccountRoutes(router, ctx) {
       createdAt: nowIso(),
     });
     const link = `${new URL(request.url).origin}/#/verify-email?token=${token}`;
-    await email.send({
-      to: user.email,
-      subject: 'Verify your EarnHub email',
-      text: `Confirm your email address: ${link} (valid for ${ctx.config.email.verifyTtlHours} hours)`,
+    const message = verificationEmail({
+      lang: langFromHeader(request.headers.get('accept-language')),
+      link,
+      ttlHours: ctx.config.email.verifyTtlHours,
     });
+    await email.send({ to: user.email, subject: message.subject, text: message.text, html: message.html });
     return json({ ok: true, sent: true });
   });
 
@@ -84,11 +87,12 @@ export function registerAccountRoutes(router, ctx) {
         expiresAt: new Date(Date.now() + ctx.config.email.resetTtlMinutes * 60 * 1000).toISOString(),
         createdAt: nowIso(),
       });
-      await email.send({
-        to: user.email,
-        subject: 'Reset your EarnHub password',
-        text: `Reset link: ${new URL(request.url).origin}/#/reset-password?token=${token} (valid ${ctx.config.email.resetTtlMinutes} minutes)`,
+      const message = passwordResetEmail({
+        lang: langFromHeader(request.headers.get('accept-language')),
+        link: `${new URL(request.url).origin}/#/reset-password?token=${token}`,
+        ttlMinutes: ctx.config.email.resetTtlMinutes,
       });
+      await email.send({ to: user.email, subject: message.subject, text: message.text, html: message.html });
       await flagActivity(ctx.db, { userId: user.id, kind: 'password_reset_requested', severity: 'info', ip: clientIp(request) });
     }
     // Same response whether or not the account exists (no account enumeration).
@@ -113,6 +117,14 @@ export function registerAccountRoutes(router, ctx) {
       password_hash: await hashPassword(String(body.newPassword), ctx.config.passwordCost),
     });
     await revokeAllSessions(ctx.db, row.user_id);
-    return json({ ok: true, message: 'Password updated. Please sign in again.' });
+    // Tell the account owner, in their language, that this happened. A missing
+    // provider never turns a completed reset into an error.
+    const owner = await getUserById(ctx.db, row.user_id);
+    const notice = await sendPasswordChanged(ctx, {
+      user: owner,
+      lang: pickLang(body.lang || langFromHeader(request.headers.get('accept-language'))),
+      origin: new URL(request.url).origin,
+    });
+    return json({ ok: true, message: 'Password updated. Please sign in again.', email: notice });
   });
 }

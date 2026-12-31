@@ -10,6 +10,8 @@ import { listOffers, listWithdrawalsForUser, listReferrals, listCompletions, upd
 import { hashPassword, verifyPassword, passwordProblems } from '../../core/password.js';
 import { revokeAllSessions } from '../../db/repo.js';
 import { listNotifications, unreadCount, markRead, markAllRead, notify } from '../../services/notifications.js';
+import { sendTicketOpened } from '../../services/email-notifications.js';
+import { pickLang, langFromHeader } from '../../services/email-templates.js';
 import { createTicket, listTickets, getTicket, addMessage } from '../../services/support.js';
 import { getSettings, updateSettings } from '../../services/settings.js';
 import { faqFor } from '../../content/faq.js';
@@ -234,7 +236,15 @@ export function registerUserRoutes(router, ctx) {
     const user = requireUser(auth);
     const body = await readJson(request);
     const ticket = await createTicket(ctx.db, user, body);
-    return json({ ticket }, 201);
+    // A confirmation the moment a provider key exists; never a reason to fail
+    // the ticket itself.
+    const email = await sendTicketOpened(ctx, {
+      ticket: { id: ticket.id, reference: ticket.reference, subject: ticket.subject },
+      user,
+      lang: pickLang(body.lang || langFromHeader(request.headers.get('accept-language'))),
+      origin: new URL(request.url).origin,
+    });
+    return json({ ticket, email }, 201);
   });
 
   router.get('/api/support/tickets/:id', async (request, { auth, params }) => {

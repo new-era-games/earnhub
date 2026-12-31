@@ -18,7 +18,7 @@ export function createEmailService(config) {
     get outbox() {
       return sent;
     },
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, html = null }) {
       if (transport === 'none') {
         throw errors.unavailable(
           'EMAIL_NOT_CONFIGURED',
@@ -27,7 +27,7 @@ export function createEmailService(config) {
         );
       }
       if (transport === 'memory') {
-        sent.push({ to, subject, text, at: new Date().toISOString() });
+        sent.push({ to, subject, text, html, at: new Date().toISOString() });
         return { delivered: false, queued: true, transport };
       }
       if (transport === 'resend') {
@@ -41,14 +41,14 @@ export function createEmailService(config) {
         const res = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ from: config.email.from, to: [to], subject, text }),
+          body: JSON.stringify({ from: config.email.from, to: [to], subject, text, ...(html ? { html } : {}) }),
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw errors.unavailable('EMAIL_SEND_FAILED',
             'The email provider refused the message. Nothing was delivered.', { status: res.status });
         }
-        sent.push({ to, subject, text, at: new Date().toISOString(), id: body.id ?? null });
+        sent.push({ to, subject, text, html, at: new Date().toISOString(), id: body.id ?? null });
         return { delivered: true, transport, id: body.id ?? null };
       }
       throw errors.unavailable('EMAIL_TRANSPORT_UNKNOWN', `Unknown email transport: ${transport}`);

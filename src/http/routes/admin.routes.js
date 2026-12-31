@@ -1,5 +1,8 @@
 import { errors } from '../../core/errors.js';
 import { json, readJson, clientIp } from '../responses.js';
+import { sendTicketReply } from '../../services/email-notifications.js';
+import { pickLang, langFromHeader } from '../../services/email-templates.js';
+import { emailStatus } from '../../services/email-notifications.js';
 import { publicUser } from '../../services/auth.js';
 import { getWalletSummary, getStatement, getGlobalTotals } from '../../services/ledger.js';
 import { decideWithdrawal, recordPayout } from '../../services/withdrawals.js';
@@ -199,6 +202,9 @@ export function registerAdminRoutes(router, ctx) {
         fxUpdatedAt: settings.fxUpdatedAt,
       },
       withdrawalsEnabled: Boolean(ctx.config.withdrawalsEnabled),
+      // What an email provider would unlock, and whether one exists yet. The
+      // moment a key is set this flips with no other change.
+      email: emailStatus(ctx.config),
       providers,
     });
   });
@@ -641,12 +647,20 @@ export function registerAdminRoutes(router, ctx) {
       ticketId: params.id, authorRole: 'admin', authorId: admin.id,
       body: body.message, notifyUser: true,
     });
+    // The reply is stored and shown in the app whether or not an email could go
+    // out; the answer says which of the two happened.
+    const email = await sendTicketReply(ctx, {
+      ticketId: params.id,
+      reply: String(body.message || ''),
+      lang: pickLang(body.lang || langFromHeader(request.headers.get('accept-language'))),
+      origin: new URL(request.url).origin,
+    });
     await insertAudit(ctx.db, {
       id: newId('aud'), adminUserId: admin.id, action: 'support.reply',
       targetType: 'support_ticket', targetId: params.id, details: null,
       ip: clientIp(request), createdAt: nowIso(),
     });
-    return json(await getTicket(ctx.db, null, params.id, { admin: true }));
+    return json({ ...(await getTicket(ctx.db, null, params.id, { admin: true })), email });
   });
 
   router.post('/api/admin/support/tickets/:id/status', async (request, { auth, params }) => {
