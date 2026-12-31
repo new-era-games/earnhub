@@ -86,8 +86,8 @@ export const FAQ = [
     id: 'reward-size',
     q: { en: 'Why are the rewards so small?', ar: 'ليه المكافآت صغيرة كده؟' },
     a: {
-      en: 'A reward comes out of what an advertiser or a provider actually paid for that completion, minus the platform share. Most completions are worth cents, so most rewards are cents. A site quoting dollars per click is not describing this business.',
-      ar: 'المكافأة بتطلع من اللى المعلن أو المزوّد دفعه فعلاً عن الإنجاز، بعد نصيب المنصة. معظم الإنجازات بتساوى سنتات، فمعظم المكافآت سنتات. أى موقع بيقول دولارات على الضغطة مش بيوصف الشغلانة دى.',
+      en: 'A reward comes out of what an advertiser or a provider actually paid for that completion, minus the platform share. Most completions are worth a few Nova, so most rewards are small. A site quoting dollars per click is not describing this business.',
+      ar: 'المكافأة بتطلع من اللى المعلن أو المزوّد دفعه فعلاً عن الإنجاز، بعد نصيب المنصة. معظم الإنجازات بتساوى كام نوفا، فمعظم المكافآت صغيرة. أى موقع بيقول دولارات على الضغطة مش بيوصف الشغلانة دى.',
     },
   },
   {
@@ -110,8 +110,8 @@ export const FAQ = [
     id: 'minimum-amount',
     q: { en: 'Why is there a minimum withdrawal?', ar: 'ليه فيه حد أدنى للسحب؟' },
     a: {
-      en: 'The current minimum is $6.00 per request. A transfer costs the platform money on every hop, so a very small payout would be eaten by its own fees. The operator can change the minimum, and the wallet always shows the live figure.',
-      ar: 'الحد الأدنى الحالى ٦ دولار للطلب. التحويل بيكلّف المنصة فى كل خطوة، فالدفعة الصغيرة جداً بتتاكل فى رسومها. المشغّل يقدر يغيّر الحد الأدنى، والمحفظة بتعرض الرقم الحالى دايماً.',
+      en: 'The current minimum is 600 Nova per request (100 Nova = 1 US dollar). A transfer costs the platform money on every hop, so a very small payout would be eaten by its own fees. The operator can change the minimum, and the wallet always shows the live figure.',
+      ar: 'الحد الأدنى الحالى ٦٠٠ نوفا للطلب (١٠٠ نوفا = ١ دولار). التحويل بيكلّف المنصة فى كل خطوة، فالدفعة الصغيرة جداً بتتاكل فى رسومها. المشغّل يقدر يغيّر الحد الأدنى، والمحفظة بتعرض الرقم الحالى دايماً.',
     },
   },
   {

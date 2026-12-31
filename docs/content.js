@@ -163,19 +163,19 @@ export const CONTENT_PAGES = [
         {
           h: '6. Referrals',
           p: [
-            'A referral pays 50 cents once, when the invited account completes its first server-verified task. It pays once per invited account, a self-referral does not count, and duplicate accounts are closed rather than paid.',
+            'A referral pays 50 Nova once, when the invited account completes its first server-verified task. It pays once per invited account, a self-referral does not count, and duplicate accounts are closed rather than paid.',
           ],
         },
         {
           h: '7. From balance to withdrawal',
           p: [
-            'A reward becomes withdrawable 50 days after it was earned, the minimum request is $6.00, and only money the platform has actually collected can be paid out. The withdrawal page sets out each rule.',
+            'A reward becomes withdrawable 50 days after it was earned, the minimum request is 600 Nova, and only money the platform has actually collected can be paid out. The withdrawal page sets out each rule.',
           ],
         },
         {
           h: 'What a realistic amount looks like',
           p: [
-            'Rewards are small by design. A platform task pays cents. A survey or an offer can pay more, but it depends on a provider that is active for your country. A referral pays once.',
+            'Rewards are small by design. A platform task pays a few Nova. A survey or an offer can pay more, but it depends on a provider that is active for your country. A referral pays once.',
             'Nothing here promises a daily or monthly figure. A site that promises a fixed amount per day is not describing how this works.',
           ],
         },
@@ -222,19 +222,19 @@ export const CONTENT_PAGES = [
         {
           h: '٦. الدعوات',
           p: [
-            'الدعوة بتدفع ٥٠ سنت مرة واحدة، لما الحساب المدعو يخلّص أول مهمة متحقق منها على السيرفر. بتتدفع مرة واحدة لكل حساب مدعو، والدعوة الذاتية مش محسوبة، والحسابات المكررة بتتقفل مش بتتدفع.',
+            'الدعوة بتدفع ٥٠ نوفا مرة واحدة، لما الحساب المدعو يخلّص أول مهمة متحقق منها على السيرفر. بتتدفع مرة واحدة لكل حساب مدعو، والدعوة الذاتية مش محسوبة، والحسابات المكررة بتتقفل مش بتتدفع.',
           ],
         },
         {
           h: '٧. من الرصيد للسحب',
           p: [
-            'المكافأة بتبقى قابلة للسحب بعد ٥٠ يوم من كسبها، والحد الأدنى للطلب ٦ دولار، واللى بيتدفع هو الفلوس اللى المنصة حصّلتها فعلاً بس. صفحة السحب بتشرح كل قاعدة.',
+            'المكافأة بتبقى قابلة للسحب بعد ٥٠ يوم من كسبها، والحد الأدنى للطلب ٦٠٠ نوفا، واللى بيتدفع هو الفلوس اللى المنصة حصّلتها فعلاً بس. صفحة السحب بتشرح كل قاعدة.',
           ],
         },
         {
           h: 'المبلغ الواقعى شكله إيه',
           p: [
-            'المكافآت صغيرة بطبيعتها. مهمة المنصة بتدفع سنتات. الاستبيان أو العرض ممكن يدفع أكتر، بس بيعتمد على مزوّد نشط لبلدك. والدعوة بتدفع مرة واحدة.',
+            'المكافآت صغيرة بطبيعتها. مهمة المنصة بتدفع كام نوفا. الاستبيان أو العرض ممكن يدفع أكتر، بس بيعتمد على مزوّد نشط لبلدك. والدعوة بتدفع مرة واحدة.',
             'مفيش هنا وعد بمبلغ يومى أو شهرى. أى موقع بيوعدك بمبلغ ثابت فى اليوم مش بيوصف الطريقة دى.',
           ],
         },
@@ -269,7 +269,7 @@ export const CONTENT_PAGES = [
         {
           h: 'The rules',
           list: [
-            'Minimum: $6.00 per request. The operator can change it, and the wallet shows the current figure before you confirm.',
+            'Minimum: 600 Nova per request (100 Nova = 1 US dollar, so that is 6 US dollars). The operator can change it, and the wallet shows the current figure before you confirm.',
             'Hold: a reward becomes withdrawable 50 days after it was earned. The wait is what lets a provider reversal be caught before the money leaves.',
             'Coverage: only money the platform has actually collected can be paid out. If a provider has not paid the platform for a conversion, that amount is not withdrawable yet, and the wallet says so instead of letting the request through.',
             'Payout schedule: the first request on an account is due 40 days after the request date, and every later one is due 10 days after its own request date. The due date is the later of that and the day the newest reward behind it has aged 50 days.',
@@ -321,7 +321,7 @@ export const CONTENT_PAGES = [
         {
           h: 'القواعد',
           list: [
-            'الحد الأدنى: ٦ دولار للطلب. المشغّل يقدر يغيّره، والمحفظة بتعرض الرقم الحالى قبل ما تأكد.',
+            'الحد الأدنى: ٦٠٠ نوفا للطلب (١٠٠ نوفا = ١ دولار، يعنى ٦ دولار). المشغّل يقدر يغيّره، والمحفظة بتعرض الرقم الحالى قبل ما تأكد.',
             'الاحتفاظ: المكافأة بتبقى قابلة للسحب بعد ٥٠ يوم من كسبها. الانتظار ده هو اللى بيسمح إن إرجاع المزوّد يتلقط قبل ما الفلوس تخرج.',
             'التغطية: اللى بيتدفع هو الفلوس اللى المنصة حصّلتها فعلاً بس. لو المزوّد ما دفعش للمنصة عن تحويل، المبلغ ده مش قابل للسحب لسه، والمحفظة بتقول كده بدل ما تسيب الطلب يعدى.',
             'جدول الدفع: أول طلب على الحساب بيستحق بعد ٤٠ يوم من تاريخ الطلب، وكل طلب بعده بيستحق بعد ١٠ أيام من تاريخه. تاريخ الاستحقاق هو الأبعد بين ده وبين اليوم اللى أقدم مكافأة وراه بقيت ٥٠ يوم.',
