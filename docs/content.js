@@ -39,7 +39,7 @@ export const CONTENT_PAGES = [
         {
           h: 'The idea: money you can trace',
           p: [
-            'Most reward sites show a number that the site itself can change. EarnHub keeps no editable balance. Every cent in an account comes from a ledger entry with a reason, a reference and a time, and the database refuses to edit or delete an entry once it is written.',
+            'Most reward sites show a number that the site itself can change. EarnHub keeps no editable balance. Every Nova in an account comes from a ledger entry with a reason, a reference and a time, and the database refuses to edit or delete an entry once it is written.',
             'If the platform was not paid, the account is not credited. If a provider reverses a conversion, the reversal is recorded with the provider reference, it appears in the statement, and it can be disputed through support.',
           ],
         },
@@ -84,7 +84,7 @@ export const CONTENT_PAGES = [
         {
           h: 'الفكرة: فلوس تقدر تتبعها',
           p: [
-            'معظم مواقع المكافآت بتعرض رقم الموقع نفسه يقدر يغيّره. EarnHub مفيهاش رصيد قابل للتعديل. كل قرش فى الحساب جايى من قيد فى الـledger ليه سبب ومرجع ووقت، والداتابيز بترفض تعديل أو حذف أى قيد بعد ما يتكتب.',
+            'معظم مواقع المكافآت بتعرض رقم الموقع نفسه يقدر يغيّره. EarnHub مفيهاش رصيد قابل للتعديل. كل نوفا فى الحساب جايى من قيد فى الـledger ليه سبب ومرجع ووقت، والداتابيز بترفض تعديل أو حذف أى قيد بعد ما يتكتب.',
             'لو المنصة ما اتدفعتلهاش، الحساب ما بيتضافلهوش. ولو المزوّد رجع تحويل، الإرجاع بيتسجل بمرجع المزوّد وبيبان فى كشف الحساب، وتقدر تعترض عليه عن طريق الدعم.',
           ],
         },
