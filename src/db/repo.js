@@ -116,6 +116,18 @@ export async function listTasks(db, { includePaused = false } = {}) {
   return db.all(`SELECT * FROM tasks ${where} ORDER BY sort_order ASC, created_at ASC`);
 }
 
+/** The operator's view: every task, paused ones included, with completion counts. */
+export async function listTasksForAdmin(db) {
+  return db.all(`SELECT t.*,
+      (SELECT COUNT(*) FROM task_completions c WHERE c.task_id = t.id) AS completions,
+      (SELECT COALESCE(SUM(reward_cents), 0) FROM task_completions c WHERE c.task_id = t.id) AS paid_cents
+    FROM tasks t ORDER BY t.sort_order ASC, t.created_at ASC`);
+}
+
+export async function setTaskStatus(db, id, status) {
+  return db.run('UPDATE tasks SET status = ? WHERE id = ?', [status, id]);
+}
+
 export async function getTask(db, id) {
   return db.get('SELECT * FROM tasks WHERE id = ? OR slug = ?', [id, id]);
 }
