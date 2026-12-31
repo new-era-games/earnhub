@@ -99,3 +99,21 @@ was 160 in both. Applying `src/db/schema.sql` to the restored copy brought it to
 `migrate()` runs on the first request after each deploy. Every statement is `CREATE TABLE IF NOT
 EXISTS`, so it is additive. Migration 3 re-runs the full DDL to converge databases that were created
 before the email tables existed.
+
+
+## Load and concurrency check
+
+`scripts/load-test.mjs` runs a bounded, read-only pass against staging:
+
+```
+ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/load-test.mjs --requests 400 --concurrency 16
+```
+
+It refuses any host without `staging` in it, caps itself at 400 requests and 16
+in flight, creates one throwaway account, reads the authenticated screens in a
+mixed pattern, bursts one endpoint, fires ten withdrawal attempts that must all
+be refused with `409 WITHDRAWALS_DISABLED`, and then compares the money tables
+(`ledger_entries`, `withdrawal_requests`, `withdrawal_payments`,
+`provider_events`) before and after. The run passes only when there is no 5xx,
+every withdrawal was refused, every money table is unchanged and p95 is under a
+second. It prints one JSON report and exits 0 or 1.

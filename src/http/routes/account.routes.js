@@ -7,6 +7,13 @@ import { createEmailService } from '../../services/email.js';
 import { verificationEmail, passwordResetEmail, langFromHeader, pickLang } from '../../services/email-templates.js';
 import { sendPasswordChanged } from '../../services/email-notifications.js';
 import { flagActivity } from '../../services/fraud.js';
+import { getWalletSummary, getStatement } from '../../services/ledger.js';
+import { getSettings } from '../../services/settings.js';
+import { listTickets } from '../../services/support.js';
+import { listNotifications } from '../../services/notifications.js';
+import {
+  listCompletions, listWithdrawalsForUser, listReferrals,
+} from '../../db/repo.js';
 import {
   getUserById, getUserByEmail, insertEmailVerification, getEmailVerificationByHash,
   consumeEmailVerification, markEmailVerified, insertPasswordReset, getPasswordResetByHash,
@@ -26,6 +33,47 @@ const requireUser = (auth) => {
 export function registerAccountRoutes(router, ctx) {
   const email = ctx.email || createEmailService(ctx.config);
   ctx.email = email;
+
+  // Everything the platform holds about the signed-in user, in one answer. The
+  // privacy page says a person can get their data; this is how. It is read-only
+  // and scoped to the caller: no other account can appear in it.
+  router.get('/api/account/export', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const db = ctx.db;
+    const [wallet, statement, settings, tickets, notifications, completions, withdrawals, referrals, acceptances] =
+      await Promise.all([
+        getWalletSummary(db, user.id, ctx.config),
+        getStatement(db, user.id, { limit: 1000 }),
+        getSettings(db, user.id),
+        listTickets(db, user.id, { limit: 100 }),
+        listNotifications(db, user.id, { limit: 500 }),
+        listCompletions(db, user.id, 1000),
+        listWithdrawalsForUser(db, user.id),
+        listReferrals(db, user.id),
+        db.all('SELECT doc_key, version, accepted_at FROM policy_acceptances WHERE user_id = ? ORDER BY accepted_at', [user.id]),
+      ]);
+    return json({
+      exportedAt: nowIso(),
+      format: 'earnhub-account-export/1',
+      account: publicUser(user),
+      settings,
+      wallet,
+      ledger: statement.entries,
+      completions,
+      withdrawals,
+      referrals,
+      tickets: await Promise.all(tickets.map(async (t) => ({
+        reference: t.reference, category: t.category, subject: t.subject, status: t.status,
+        createdAt: t.createdAt, updatedAt: t.updatedAt,
+        messages: await db.all(
+          'SELECT author_role, body, created_at FROM support_messages WHERE ticket_id = ? ORDER BY created_at',
+          [t.id],
+        ),
+      }))),
+      notifications,
+      acceptedPolicies: acceptances,
+    });
+  });
 
   router.post('/api/auth/verify-email/request', async (request, { auth }) => {
     const user = requireUser(auth);

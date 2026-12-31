@@ -8,6 +8,7 @@ import { registerUserRoutes } from './routes/user.routes.js';
 import { registerAdminRoutes } from './routes/admin.routes.js';
 import { registerProviderRoutes } from './routes/provider.routes.js';
 import { registerAccountRoutes } from './routes/account.routes.js';
+import { registerHealthRoutes } from './routes/health.routes.js';
 import { createEmailService } from '../services/email.js';
 
 function corsHeaders(config, origin) {
@@ -86,6 +87,7 @@ export function createApp({ config, db }) {
   registerAdminRoutes(router, ctx);
   registerProviderRoutes(router, ctx);
   registerAccountRoutes(router, ctx);
+  registerHealthRoutes(router, ctx);
 
   async function fetch(request) {
     const url = new URL(request.url);

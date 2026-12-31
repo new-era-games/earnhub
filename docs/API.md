@@ -58,3 +58,24 @@ Error shape: `{ "error": { "code": "...", "message": "...", "details": {...} } }
 Common codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `ALREADY_COMPLETED`,
 `PROVIDER_VERIFICATION_REQUIRED`, `TASK_REQUIREMENT_NOT_MET`, `DAILY_CAP_REACHED`,
 `INSUFFICIENT_FUNDS`, `WITHDRAWALS_DISABLED`, `PROVIDER_NOT_CONFIGURED`, `RATE_LIMITED`.
+
+
+## Health
+
+`GET /api/health` (and `HEAD`) answers without a session:
+
+```json
+{ "ok": true, "service": "earnhub-api", "time": "2026-12-31T20:26:00.000Z",
+  "database": { "reachable": true, "migrations": 17 } }
+```
+
+A Worker that cannot read D1 answers `503` with `database.reachable: false`. No
+flag, count or secret is in the answer, so it is safe to leave open to a monitor.
+
+## Account data export
+
+`GET /api/account/export` (session required) returns everything the platform
+holds about the caller in one document: profile, settings, wallet balances, up
+to 1000 ledger entries, task completions, withdrawals, referrals, tickets with
+their messages, notifications and the policy versions they accepted. Format tag
+`earnhub-account-export/1`. The Profile screen offers it as a JSON download.
