@@ -192,6 +192,10 @@ p { margin: 0 0 12px; color: var(--muted); }
 .table tr:last-child td { border-bottom: none; }
 .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
+/* `display: flex` beats the browser's own [hidden] rule, so the tab bar stayed
+   on screen for a signed-out visitor and on the admin site, which sets hidden.
+   The attribute wins explicitly here. */
+.tabbar[hidden] { display: none; }
 .tabbar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 35;
   display: flex; justify-content: space-around; gap: 2px;
