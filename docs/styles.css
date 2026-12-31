@@ -283,7 +283,13 @@ footer.foot { text-align: center; color: var(--muted); font-size: 12px; padding:
 .field textarea:focus { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(124,92,255,.18); }
 
 /* Admin panel navigation */
-.admin-nav { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; -webkit-overflow-scrolling: touch; }
+/* The panel has thirteen destinations. On a wide screen they must wrap instead
+   of hiding the last one behind a scrollbar nobody notices; on a phone the row
+   still scrolls, which is the only way to fit it. */
+.admin-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 10px; }
+@media (max-width: 720px) {
+  .admin-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
 .admin-nav .chip { white-space: nowrap; text-decoration: none; }
 
 /* Admin charts: pure CSS bars inside a fixed-height row, so they are readable
