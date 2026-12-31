@@ -48,7 +48,7 @@ describe('platform settings: fee, minimum and hold are real rules', () => {
       body: { amountCents: 600, method: 'bank', destination: 'EG380019000500000000263180002' },
     });
     assert.equal(res.status, 400);
-    assert.match(res.body.error.message, /Minimum withdrawal is 800 cents/);
+    assert.match(res.body.error.message, /Minimum withdrawal is 800 Nova/);
     const ok = await ctx.request('/api/withdrawals', {
       method: 'POST', token: user.token,
       body: { amountCents: 800, method: 'bank', destination: 'EG380019000500000000263180002' },
