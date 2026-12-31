@@ -117,3 +117,19 @@ be refused with `409 WITHDRAWALS_DISABLED`, and then compares the money tables
 `provider_events`) before and after. The run passes only when there is no 5xx,
 every withdrawal was refused, every money table is unchanged and p95 is under a
 second. It prints one JSON report and exits 0 or 1.
+
+
+## Retention
+
+The scheduled sweep also does housekeeping, and only housekeeping
+(`applyRetention` in `src/services/cron.js`):
+
+| removed | when |
+| --- | --- |
+| sessions | expired more than 7 days ago |
+| email verifications, password resets | expired or consumed more than 7 days ago |
+| notifications | read more than 180 days ago |
+
+The ledger, provider events, withdrawals, audit log, tickets and users are never
+touched by the sweep: they are the record. The sweep reports what it removed in
+its result, so a cron log shows it.
