@@ -41,7 +41,7 @@ export const DICT = {
   /* ----------------------------- landing ------------------------------ */
   'landing.badge': { en: 'Phase 3 · financial foundation', ar: 'المرحلة 3 · الأساس المالى' },
   'landing.h1a': { en: 'Earn honestly.', ar: 'اكسب بجد.' },
-  'landing.h1b': { en: 'Every cent ', ar: 'كل قرش ' },
+  'landing.h1b': { en: 'Every Nova ', ar: 'كل نوفا ' },
   'landing.h1span': { en: 'ledger-verified.', ar: 'متسجل فى الـledger' },
   'landing.lede': {
     en: 'EarnHub pays for rewarded ads, paid surveys, micro-tasks, sponsored offers and referrals. Every balance is computed on the server from an append-only transaction ledger — never from what the browser claims.',
@@ -312,7 +312,7 @@ export const DICT = {
   'admin.set.fx': { en: 'EGP rate', ar: 'سعر الجنيه' },
   'admin.set.change': { en: 'Change the rules', ar: 'تغيير القواعد' },
   'admin.set.feeBp': { en: 'Fee in basis points (300 = 3%)', ar: 'الرسوم بنقاط الأساس (300 = 3%)' },
-  'admin.set.minCents': { en: 'Minimum withdrawal in cents', ar: 'الحد الأدنى للسحب بالسنت' },
+  'admin.set.minCents': { en: 'Minimum withdrawal in Nova (1 Nova = 1 cent)', ar: 'الحد الأدنى للسحب بالنوفا (١ نوفا = ١ سنت)' },
   'admin.set.holdDays': { en: 'Reward hold in days', ar: 'مدة الاحتفاظ بالأيام' },
   'admin.set.fxRate': { en: 'EGP per USD (manual override)', ar: 'جنيه لكل دولار (تحديد يدوي)' },
   'admin.set.emptyNote': { en: 'Leave a field empty to keep its current value.', ar: 'سيب أي خانة فاضية عشان تفضل قيمتها الحالية.' },
@@ -657,7 +657,7 @@ export const DICT = {
   'admin.adjust': { en: 'Adjust a balance', ar: 'تعديل رصيد' },
   'admin.adjustNote': { en: 'Writes an audited ledger entry. The reason is stored with it.', ar: 'بيكتب قيد فى الـledger مع تسجيل فى الأوديت. السبب بيتخزن معاه.' },
   'field.userId': { en: 'User ID', ar: 'كود المستخدم' },
-  'field.amount': { en: 'Amount in cents (negative to debit)', ar: 'المبلغ بالسنت (سالب للخصم)' },
+  'field.amount': { en: 'Amount in Nova (1 Nova = 1 cent, negative to debit)', ar: 'المبلغ بالنوفا (١ نوفا = ١ سنت، سالب للخصم)' },
   'field.amountPlaceholder': { en: 'e.g. 250', ar: 'مثال: 250' },
   'field.reason': { en: 'Reason', ar: 'السبب' },
   'field.reasonPlaceholder': { en: 'Support goodwill credit', ar: 'تعويض من الدعم' },
