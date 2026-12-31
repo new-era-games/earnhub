@@ -8,6 +8,7 @@ import { registerUserRoutes } from './routes/user.routes.js';
 import { registerAdminRoutes } from './routes/admin.routes.js';
 import { registerProviderRoutes } from './routes/provider.routes.js';
 import { registerAccountRoutes } from './routes/account.routes.js';
+import { createEmailService } from '../services/email.js';
 
 function corsHeaders(config, origin) {
   const headers = new Headers();
@@ -76,7 +77,9 @@ export function guardRequest(request, url) {
 }
 
 export function createApp({ config, db }) {
-  const ctx = { config, db };
+  // One email service for the whole app: the outbox a test inspects and the
+  // transport every route sends through are the same object.
+  const ctx = { config, db, email: createEmailService(config) };
   const router = createRouter();
   registerAuthRoutes(router, ctx);
   registerUserRoutes(router, ctx);
