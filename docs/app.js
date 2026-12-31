@@ -932,6 +932,7 @@ const ADMIN_PANELS = [
   { key: 'policies', capability: 'policies.read' },
   { key: 'fraud', capability: 'fraud.read' },
   { key: 'audit', capability: 'audit.read' },
+  { key: 'system', capability: 'audit.read' },
 ];
 
 function adminCan(capability) {
@@ -973,6 +974,7 @@ async function renderAdmin() {
   if (which === 'settings') return adminSettings(draw);
   if (which === 'policies') return adminPolicies(draw);
   if (which === 'fraud') return adminFraud(draw);
+  if (which === 'system') return adminSystem(draw);
   return adminAudit(draw);
 }
 
@@ -1238,6 +1240,52 @@ async function adminRewards(draw) {
           <td>${['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'].includes(e.kind)
             ? `<button class="btn btn-sm" data-action="reverse-entry" data-id="${esc(e.id)}">${t('admin.rewards.reverse')}</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div>`);
+}
+
+async function adminSystem(draw) {
+  const data = await api('/api/admin/system');
+  const countKeys = Object.keys(data.counts);
+  draw(`
+    <p class="small">${t('admin.sys.lede')}</p>
+    <div class="grid two mt">
+      <div class="card">
+        <h3>${t('admin.sys.schema')}</h3>
+        <p class="tiny muted">${t('admin.sys.schemaNote', { n: data.migrations.length })}</p>
+        <div class="tiny mt-sm">${data.migrations.map((m) => `#${m.version} · ${esc(String(m.appliedAt).slice(0, 10))}`).join(' · ')}</div>
+      </div>
+      <div class="card">
+        <h3>${t('admin.sys.flags')}</h3>
+        <div class="list mt-sm">
+          <div class="item"><div><div class="title">${t('admin.sys.withdrawals')}</div></div>
+            <span class="chip ${data.withdrawalsEnabled ? 'ok' : 'off'}">${data.withdrawalsEnabled ? t('admin.sys.on') : t('admin.sys.off')}</span></div>
+          <div class="item"><div><div class="title">${t('admin.sys.min')}</div></div>
+            <span class="chip">${money(data.settings.minWithdrawalCents)}</span></div>
+          <div class="item"><div><div class="title">${t('admin.sys.fee')}</div></div>
+            <span class="chip">${(data.settings.withdrawalFeeBp / 100).toFixed(2)}%</span></div>
+          <div class="item"><div><div class="title">${t('admin.sys.hold')}</div></div>
+            <span class="chip">${data.settings.rewardHoldDays} ${t('admin.sys.days')}</span></div>
+          <div class="item"><div><div class="title">${t('admin.sys.fx')}</div></div>
+            <span class="chip">${Number(data.settings.fxEgpPerUsd).toFixed(2)} EGP · ${esc(data.settings.fxSource || '')}</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card mt">
+      <h3>${t('admin.sys.counts')}</h3>
+      <div class="grid two mt-sm">
+        ${countKeys.map((key) => `<div class="row between"><span class="small muted">${esc(key)}</span><span class="small">${data.counts[key].toLocaleString('en-US')}</span></div>`).join('')}
+      </div>
+    </div>
+    <div class="card mt">
+      <h3>${t('admin.sys.providers')}</h3>
+      <div class="list mt-sm">
+        ${data.providers.map((p) => `<div class="item"><div><div class="title">${esc(p.key)}</div>
+          <div class="sub">${esc(p.status)}</div></div>
+          <span class="chip ${p.canCredit ? 'ok' : 'off'}">${p.canCredit ? t('admin.prov.crediting') : t('admin.prov.notCrediting')}</span></div>`).join('')}
+      </div>
+    </div>
+    <p class="tiny muted mt-sm">${data.lastAudit
+      ? t('admin.sys.lastAudit', { action: data.lastAudit.action, at: String(data.lastAudit.at).slice(0, 19).replace('T', ' ') })
+      : t('admin.sys.noAudit')}</p>`);
 }
 
 async function adminTasks(draw) {
