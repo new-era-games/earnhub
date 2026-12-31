@@ -19,6 +19,7 @@ export const DICT = {
     en: 'PREVIEW MODE · sample data from a tested build · no live backend, no real accounts or money',
     ar: 'وضع المعاينة · بيانات تجريبية من نسخة متختبرة · مفيش سيرفر حقيقى ولا حسابات ولا فلوس',
   },
+  'admin.site.title': { en: 'EarnHub Admin', ar: 'لوحة تحكم EarnHub' },
   'admin.only.title': { en: 'Admins only', ar: 'للأدمن بس' },
   'admin.only.body': {
     en: 'The server rejects this page for non-admin accounts (403).',

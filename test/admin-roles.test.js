@@ -145,3 +145,94 @@ describe('admin roles: the server decides, not the screen', () => {
     assert.equal(res.status, 400);
   });
 });
+
+// The operator has to be able to make a real account an admin: bootstrap only
+// runs once, and the role endpoint only moves an existing admin. Granting is
+// its own capability-guarded action, with the same trail as a role change.
+describe('granting admin access to an existing account', () => {
+  let ctx; let admin; let target; let financeToken; let supportToken;
+
+  before(async () => {
+    ctx = await makeApp({});
+    admin = await ctx.makeAdmin();
+    await ctx.db.run("UPDATE users SET admin_role = 'super_admin' WHERE id = ?", [admin.user.id]);
+    target = await ctx.register('owner-account@test.local');
+    assert.equal(target.status, 201);
+    const finance = await ctx.register('grant-finance@test.local');
+    await ctx.db.run("UPDATE users SET role = 'admin', admin_role = 'finance_admin' WHERE id = ?", [finance.body.user.id]);
+    financeToken = (await ctx.request('/api/auth/login', {
+      method: 'POST', body: { email: 'grant-finance@test.local', password: 'TestPassword123' },
+    })).body.token;
+    const support = await ctx.register('grant-support@test.local');
+    await ctx.db.run("UPDATE users SET role = 'admin', admin_role = 'support_admin' WHERE id = ?", [support.body.user.id]);
+    supportToken = (await ctx.request('/api/auth/login', {
+      method: 'POST', body: { email: 'grant-support@test.local', password: 'TestPassword123' },
+    })).body.token;
+  });
+
+  it('only roles.write may grant, and every other admin role is refused', async () => {
+    for (const token of [financeToken, supportToken, target.body.token]) {
+      const res = await ctx.request('/api/admin/roles/grant', {
+        method: 'POST', token, body: { email: 'owner-account@test.local' },
+      });
+      assert.equal(res.status, 403, `a session without roles.write must be refused`);
+    }
+  });
+
+  it('grants by email, records the change and the audit entry', async () => {
+    const res = await ctx.request('/api/admin/roles/grant', {
+      method: 'POST', token: admin.token,
+      body: { email: 'owner-account@test.local', adminRole: 'super_admin', note: 'owner account' },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.admin.adminRole, 'super_admin');
+    const row = await ctx.db.get('SELECT role, admin_role FROM users WHERE id = ?', [target.body.user.id]);
+    assert.equal(row.role, 'admin');
+    assert.equal(row.admin_role, 'super_admin');
+    const event = await ctx.db.get('SELECT * FROM admin_role_events WHERE user_id = ?', [target.body.user.id]);
+    assert.equal(event.from_role, null, 'the account was not an admin before');
+    assert.equal(event.to_role, 'super_admin');
+    const audit = await ctx.db.get("SELECT * FROM admin_audit_log WHERE action = 'admin.role_granted' AND target_id = ?", [target.body.user.id]);
+    assert.ok(audit, 'the grant is in the audit log');
+  });
+
+  it('the granted account now reaches the admin surface with a real session', async () => {
+    const login = await ctx.request('/api/auth/login', {
+      method: 'POST', body: { email: 'owner-account@test.local', password: 'TestPassword123' },
+    });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.user.role, 'admin', 'the panel gate reads this');
+    const me = await ctx.request('/api/admin/me', { token: login.body.token });
+    assert.equal(me.status, 200);
+    assert.equal(me.body.role, 'super_admin');
+    for (const path of ['/api/admin/overview', '/api/admin/users', '/api/admin/roles', '/api/admin/settings']) {
+      const res = await ctx.request(path, { token: login.body.token });
+      assert.equal(res.status, 200, path);
+    }
+  });
+
+  it('a second grant is a no-op, and a missing account is a 404', async () => {
+    const again = await ctx.request('/api/admin/roles/grant', {
+      method: 'POST', token: admin.token, body: { email: 'owner-account@test.local', adminRole: 'super_admin' },
+    });
+    assert.equal(again.status, 200);
+    assert.equal(again.body.unchanged, true);
+    const missing = await ctx.request('/api/admin/roles/grant', {
+      method: 'POST', token: admin.token, body: { email: 'nobody@test.local' },
+    });
+    assert.equal(missing.status, 404);
+  });
+
+  it('refuses to grant to a suspended account, and refuses an unknown role', async () => {
+    const suspended = await ctx.register('suspended-grant@test.local');
+    await ctx.db.run("UPDATE users SET status = 'suspended' WHERE id = ?", [suspended.body.user.id]);
+    const res = await ctx.request('/api/admin/roles/grant', {
+      method: 'POST', token: admin.token, body: { email: 'suspended-grant@test.local' },
+    });
+    assert.equal(res.status, 400);
+    const badRole = await ctx.request('/api/admin/roles/grant', {
+      method: 'POST', token: admin.token, body: { email: 'owner-account@test.local', adminRole: 'root' },
+    });
+    assert.equal(badRole.status, 400);
+  });
+});

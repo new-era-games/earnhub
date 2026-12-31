@@ -83,6 +83,40 @@ export function registerAdminRoutes(router, ctx) {
     });
   });
 
+  // Granting admin access to an account that is not an admin yet. The role
+  // endpoint above only moves an existing admin between roles, and bootstrap
+  // only works while no admin exists, so without this an operator has no
+  // supported way to make the first real account an admin.
+  // Registered before /roles/:userId so "grant" is never read as a user id.
+  router.post('/api/admin/roles/grant', async (request, { auth }) => {
+    const actor = requireCapability(auth, 'roles.write');
+    const body = await readJson(request);
+    const role = String(body.adminRole || 'super_admin');
+    if (!isAdminRole(role)) throw errors.badRequest(`adminRole must be one of ${ADMIN_ROLES.join(', ')}`);
+    const target = body.userId
+      ? await getUserById(ctx.db, String(body.userId))
+      : await ctx.db.get('SELECT * FROM users WHERE lower(email) = ?', [String(body.email || '').trim().toLowerCase()]);
+    if (!target) throw errors.notFound('User not found');
+    if (target.id === actor.id) throw errors.badRequest('You cannot change your own admin role');
+    if (target.status !== 'active') throw errors.badRequest('That account is not active');
+    const before = target.role === 'admin' ? (target.admin_role || 'super_admin') : null;
+    if (before === role) return json({ admin: { id: target.id, email: target.email, adminRole: role }, unchanged: true });
+    await ctx.db.run('UPDATE users SET role = ?, admin_role = ?, updated_at = ? WHERE id = ?',
+      ['admin', role, nowIso(), target.id]);
+    await ctx.db.run(
+      `INSERT INTO admin_role_events (id, user_id, from_role, to_role, actor_id, note, created_at)
+       VALUES (?,?,?,?,?,?,?)`,
+      [newId('are'), target.id, before, role, actor.id, body.note ? String(body.note) : null, nowIso()],
+    );
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: actor.id, action: 'admin.role_granted',
+      targetType: 'user', targetId: target.id,
+      details: { from: before, to: role, email: target.email, note: body.note ? String(body.note) : null },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ admin: { id: target.id, email: target.email, adminRole: role }, from: before });
+  });
+
   router.post('/api/admin/roles/:userId', async (request, { auth, params }) => {
     const actor = requireCapability(auth, 'roles.write');
     const body = await readJson(request);

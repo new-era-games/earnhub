@@ -14,6 +14,9 @@ import {
 import { CONTENT_PAGES, CONTENT_UPDATED, contentFor } from './content.js';
 
 const CFG = window.EARNHUB_CONFIG || { apiBase: '', preview: false };
+// The panel also ships as its own site (its own Pages project): same bundle,
+// same API, no public screens. A visitor lands on the panel or on sign-in.
+const ADMIN_ONLY = Boolean(CFG.adminOnly);
 
 const SAME_ORIGIN = !CFG.apiBase || CFG.apiBase === location.origin;
 // Auth is cookie-only, same origin, always. The browser holds an HttpOnly
@@ -93,7 +96,7 @@ function toast(message, kind = 'ok') {
 function applyLang() {
   document.documentElement.lang = LANG;
   document.documentElement.dir = dirOf(LANG);
-  document.title = t('app.title');
+  document.title = ADMIN_ONLY ? t('admin.site.title') : t('app.title');
 }
 
 function setLang(next) {
@@ -216,7 +219,10 @@ const PROTECTED = new Set(['dashboard', 'tasks', 'offers', 'wallet', 'referrals'
 
 function currentRoute() {
   const hash = location.hash.replace(/^#\/?/, '');
-  if (!hash) return state.user ? 'dashboard' : 'home';
+  if (!hash) {
+    if (ADMIN_ONLY) return state.user ? 'admin' : 'login';
+    return state.user ? 'dashboard' : 'home';
+  }
   const base = hash.split('/')[0];
   return ROUTES[base] ? base : 'home';
 }
@@ -287,7 +293,8 @@ const TABS = [
 ];
 
 function renderTabbar(route) {
-  if (!state.user) { tabbar.hidden = true; return; }
+  // The panel has its own navigation; the account tabs are the public app's.
+  if (!state.user || ADMIN_ONLY) { tabbar.hidden = true; return; }
   tabbar.hidden = false;
   tabbar.innerHTML = TABS.map(([key, ico, labelKey]) => `
     <a href="#/${key}" class="${route === key ? 'active' : ''}">
@@ -2227,6 +2234,8 @@ window.addEventListener('hashchange', render);
       state.user = null;
     }
   }
-  if (!location.hash) location.hash = state.user ? '#/dashboard' : '#/';
+  if (!location.hash) {
+    location.hash = ADMIN_ONLY ? (state.user ? '#/admin' : '#/login') : (state.user ? '#/dashboard' : '#/');
+  }
   render();
 })();
