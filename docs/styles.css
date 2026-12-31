@@ -318,3 +318,27 @@ html[dir="rtl"] .table th, html[dir="rtl"] .table td { text-align: right; }
 @media (prefers-reduced-motion: reduce) {
   .bar, .table tbody tr, .admin-nav .chip { transition: none; }
 }
+
+/* Content pages: About, how to earn, withdrawals, security, contact.
+   The same classes are used by the static HTML the build writes, so a reader
+   without JavaScript sees the same layout. */
+.doc-list { margin: 6px 0 14px; padding-inline-start: 22px; color: var(--muted); font-size: 14px; }
+.doc-list li { margin: 7px 0; }
+.doc-list li::marker { color: var(--gold); }
+.doc-links h3 { margin-bottom: 10px; }
+.doc-links-grid { display: grid; gap: 8px 18px; grid-template-columns: 1fr; }
+@media (min-width: 620px) { .doc-links-grid { grid-template-columns: 1fr 1fr; } }
+.doc-links-grid a { padding: 4px 0; border-bottom: 1px solid rgba(34, 48, 94, .55); }
+.doc-links-grid a:hover { color: var(--text); }
+
+/* Static content page shell: same brand, same colours, no tab bar. */
+body.doc { padding-bottom: 40px; }
+.doc-main { max-width: 860px; margin: 0 auto; padding: 8px 18px 40px; }
+.doc-main h1 { font-size: 30px; margin-bottom: 10px; }
+.doc-lede { font-size: 16px; color: var(--muted); margin-bottom: 18px; }
+.doc-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.doc-top .btn { margin-inline-start: auto; }
+@media (max-width: 420px) {
+  .doc-main h1 { font-size: 24px; }
+  .doc-main { padding: 4px 14px 32px; }
+}
