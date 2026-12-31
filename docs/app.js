@@ -904,6 +904,7 @@ const ADMIN_PANELS = [
   { key: 'overview', capability: 'dashboard.read' },
   { key: 'users', capability: 'users.read' },
   { key: 'rewards', capability: 'ledger.read' },
+  { key: 'tasks', capability: 'settings.read' },
   { key: 'withdrawals', capability: 'withdrawals.read' },
   { key: 'finance', capability: 'finance.read' },
   { key: 'providers', capability: 'providers.read' },
@@ -945,6 +946,7 @@ async function renderAdmin() {
   if (which === 'overview') return adminOverview(draw);
   if (which === 'users') return adminUsers(draw);
   if (which === 'rewards') return adminRewards(draw);
+  if (which === 'tasks') return adminTasks(draw);
   if (which === 'withdrawals') return adminWithdrawals(draw);
   if (which === 'finance') return adminFinance(draw);
   if (which === 'providers') return adminProviders(draw);
@@ -1218,6 +1220,37 @@ async function adminRewards(draw) {
           <td>${['task_reward', 'offer_reward', 'survey_reward', 'ad_reward', 'referral_reward'].includes(e.kind)
             ? `<button class="btn btn-sm" data-action="reverse-entry" data-id="${esc(e.id)}">${t('admin.rewards.reverse')}</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div>`);
+}
+
+async function adminTasks(draw) {
+  const data = await api('/api/admin/tasks');
+  const canWrite = adminCan('settings.write');
+  draw(`
+    <p class="small">${t('admin.tasks.lede')}</p>
+    <div class="card mt">
+      <div class="list">
+        ${data.tasks.map((task) => `
+          <div class="item">
+            <div>
+              <div class="row wrap" style="gap:8px;align-items:center">
+                <span class="title">${esc(task.title)}</span>
+                <span class="chip ${task.status === 'active' ? 'ok' : 'off'}">${task.status === 'active' ? t('admin.tasks.active') : t('admin.tasks.paused')}</span>
+                ${task.provider ? `<span class="chip off">${t('admin.tasks.provider', { p: task.provider })}</span>` : `<span class="chip ok">${t('admin.tasks.server')}</span>`}
+              </div>
+              <div class="sub">${esc(task.description || '')}</div>
+              <div class="tiny muted mt-sm">${t('admin.tasks.meta', {
+                reward: money(task.rewardCents), done: task.completions, paid: money(task.paidCents),
+              })}</div>
+            </div>
+            <div class="nowrap">
+              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-status"
+                data-id="${esc(task.id)}" data-status="${task.status === 'active' ? 'paused' : 'active'}">
+                ${task.status === 'active' ? t('admin.tasks.pause') : t('admin.tasks.resume')}</button>` : ''}
+            </div>
+          </div>`).join('')}
+      </div>
+    </div>
+    <p class="tiny muted mt-sm">${t('admin.tasks.rewardLocked')}</p>`);
 }
 
 async function adminWithdrawals(draw) {
@@ -1928,6 +1961,15 @@ async function handleAction(action, node, form, submitter = null) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-task-status') {
+      const status = node.dataset.status;
+      const verb = status === 'paused' ? t('admin.tasks.pause') : t('admin.tasks.resume');
+      if (!window.confirm(t('admin.tasks.confirm', { action: verb }))) return;
+      await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/status`, { method: 'POST', body: { status } });
+      toast(t('admin.tasks.saved'));
+      render();
+      return;
+    }
     if (action === 'admin-settings') {
       const fd = Object.fromEntries(new FormData(node).entries());
       const body = {};

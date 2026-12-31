@@ -23,6 +23,7 @@ import {
   listActivity, adminStats, listProviderEvents, listWithdrawalPayments, nowIso,
   withdrawalStatusTotals, getWithdrawalDetail,
   listAllLedgerEntries, listActivityFiltered, getLedgerEntryById, getLedgerEntryByKey,
+  listTasksForAdmin, setTaskStatus, getTask,
 } from '../../db/repo.js';
 
 /**
@@ -157,6 +158,49 @@ export function registerAdminRoutes(router, ctx) {
     requireCapability(auth, 'dashboard.read');
     const url = new URL(request.url);
     return json(await adminOverview(ctx.db, { range: url.searchParams.get('range') || 'daily' }));
+  });
+
+  // Task management. The operator can pause a task or bring it back; the reward
+  // is not editable here on purpose, because changing what a task pays is a
+  // money decision that belongs to the owner, not to a screen.
+  router.get('/api/admin/tasks', async (request, { auth }) => {
+    requireCapability(auth, 'settings.read');
+    const rows = await listTasksForAdmin(ctx.db);
+    return json({
+      tasks: rows.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        description: row.description,
+        category: row.category,
+        rewardCents: Number(row.reward_cents),
+        currency: row.currency,
+        verification: row.verification,
+        provider: row.provider,
+        status: row.status,
+        completions: Number(row.completions || 0),
+        paidCents: Number(row.paid_cents || 0),
+        claimable: row.status === 'active',
+      })),
+    });
+  });
+
+  router.post('/api/admin/tasks/:id/status', async (request, { auth, params }) => {
+    const actor = requireCapability(auth, 'settings.write');
+    const body = await readJson(request);
+    const status = String(body.status || '');
+    if (!['active', 'paused'].includes(status)) throw errors.badRequest('status must be active or paused');
+    const task = await getTask(ctx.db, params.id);
+    if (!task) throw errors.notFound('Task not found');
+    if (task.status === status) return json({ task: { id: task.id, status }, unchanged: true });
+    await setTaskStatus(ctx.db, task.id, status);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: actor.id, action: status === 'paused' ? 'task.paused' : 'task.activated',
+      targetType: 'task', targetId: task.id,
+      details: { slug: task.slug, from: task.status, to: status, note: body.note ? String(body.note) : null },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ task: { id: task.id, slug: task.slug, status } });
   });
 
   router.get('/api/admin/users', async (request, { auth }) => {
