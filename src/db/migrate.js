@@ -247,6 +247,21 @@ async function migrateOneOpenWithdrawal(db) {
     ON withdrawal_requests(user_id) WHERE status = 'requested'`);
 }
 
+/**
+ * Two indexes for the two lists a user and an operator load constantly.
+ *
+ * EXPLAIN QUERY PLAN showed the Earn screen scanning `tasks` and then sorting
+ * in a temporary B-tree, and the withdrawals queue doing the same per status.
+ * Neither is slow at today's size; both are the kind of query that becomes the
+ * first slow one when there are rows.
+ */
+async function migrateListOrderIndexes(db) {
+  await db.exec(`CREATE INDEX IF NOT EXISTS idx_tasks_status_order
+    ON tasks(status, sort_order, created_at)`);
+  await db.exec(`CREATE INDEX IF NOT EXISTS idx_withdrawals_status_created
+    ON withdrawal_requests(status, created_at DESC)`);
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -274,6 +289,7 @@ export const MIGRATIONS = [
   { version: 14, name: 'admin_mfa', up: migrateAdminMfa },
   { version: 15, name: 'admin_roles', up: migrateAdminRoles },
   { version: 16, name: 'one_open_withdrawal_per_user', up: migrateOneOpenWithdrawal },
+  { version: 17, name: 'list_order_indexes', up: migrateListOrderIndexes },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid
