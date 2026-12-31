@@ -58,15 +58,33 @@ function esc(value) {
   }[c]));
 }
 
-function money(cents, currency = 'USD') {
+// The platform's own unit. 100 Nova = 1 USD, and the ledger stores cents, so
+// one cent is exactly one Nova: the screen renames what it shows and never
+// re-scales or rounds a stored value. Dollars stay available for the few places
+// where the underlying currency has to be named (the exchange-rate line).
+const UNIT = { en: 'Nova', ar: 'نوفا' };
+const NOVA_PER_USD = 100;
+
+function nova(cents) {
+  const n = Math.round(Number(cents || 0));
+  return `${n.toLocaleString('en-US')} ${UNIT[LANG]}`;
+}
+
+/** Dollars, for the places that must name the currency the ledger is kept in. */
+function usd(cents, currency = 'USD') {
   const n = Number(cents || 0);
   const sign = n < 0 ? '-' : '';
   const abs = Math.abs(n);
   return `${sign}$${Math.floor(abs / 100).toLocaleString('en-US')}.${String(abs % 100).padStart(2, '0')} ${currency}`;
 }
 
+/** The unit a person reads. Every amount on a user screen goes through this. */
+function money(cents) {
+  return nova(cents);
+}
+
 // Amounts are Latin digits in both languages and are isolated from the
-// surrounding direction, so "$1.50 USD" never reorders inside Arabic text.
+// surrounding direction, so "150 Nova" never reorders inside Arabic text.
 function moneyHtml(cents, currency = 'USD') {
   return `<bdi class="money">${money(cents, currency)}</bdi>`;
 }
@@ -757,7 +775,7 @@ function refreshWithdrawForm(form) {
       <div class="item"><div><div class="title">${t('wm.min')}</div>
         <div class="sub">${m.minCents == null ? '—' : money(m.minCents)}</div></div></div>
       <div class="item"><div><div class="title">${t('wd.net')}</div>
-        <div class="sub">${money(net)}${egp == null ? '' : ` · ≈ ${egp.toLocaleString()} EGP`}</div></div></div>
+        <div class="sub">${nova(net)}${egp == null ? '' : ` · ≈ ${egp.toLocaleString()} EGP`}</div></div></div>
       ${meta.fxEligible !== true ? '' : rate ? `<div class="tiny muted">${t('wd.fxNote', {
           rate,
           date: (meta.fx.updatedAt || '').slice(0, 10),

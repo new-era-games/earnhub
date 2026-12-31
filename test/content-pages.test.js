@@ -127,7 +127,7 @@ describe('content pages (Arabic + English)', () => {
   it('the withdrawal page states the real rules and offers no unverified method', () => {
     for (const lang of LANGS) {
       const text = JSON.stringify(contentFor('withdrawals', lang));
-      assert.match(text, lang === 'ar' ? /٦ دولار/ : /\$6\.00/, 'the minimum must be named');
+      assert.match(text, lang === 'ar' ? /٦٠٠ نوفا/ : /600 Nova/, 'the minimum must be named in the platform unit');
       assert.match(text, lang === 'ar' ? /٥٠ يوم/ : /50 days/, 'the hold must be named');
       assert.match(text, lang === 'ar' ? /التغطية/ : /Coverage/, 'the coverage rule must be named');
     }
