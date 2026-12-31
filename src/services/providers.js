@@ -46,6 +46,15 @@ export function providerStatus(config) {
       status: config.cpx?.enabled && config.cpx?.secret ? 'ready' : 'not_active',
     },
     {
+      key: 'moonetix',
+      label: 'Moonetix',
+      configured: Boolean(config.moonetix?.secret),
+      enabled: Boolean(config.moonetix?.enabled && config.moonetix?.secret),
+      live: Boolean(config.moonetix?.live),
+      note: 'Offer wall. Not active until an offerwall is created and its postback key is set.',
+      status: config.moonetix?.enabled && config.moonetix?.secret ? 'ready' : 'not_active',
+    },
+    {
       key: 'offerwallgg',
       label: 'Offerwall.GG',
       configured: Boolean(config.offerwallgg?.secret),
