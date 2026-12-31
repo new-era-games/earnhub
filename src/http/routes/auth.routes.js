@@ -19,11 +19,20 @@ function sessionCookie(config, token, expiresAt) {
 
 // Double-submit CSRF token: readable by the app's own JavaScript, checked
 // against the x-csrf-token header on every cookie-authenticated mutation.
-function csrfCookie(config, token) {
+//
+// It carries the same expiry as the session on purpose. The session cookie is
+// persistent and the token used to be a session-only cookie, so a browser that
+// restarted (or evicted a session cookie) kept the sign-in but lost the token:
+// every read worked and every write answered 403 CSRF_REQUIRED. The two now
+// expire together, and GET /api/auth/csrf hands out a fresh one if it is still
+// lost, so the state repairs itself instead of locking the account out of its
+// own settings.
+function csrfCookie(config, token, expiresAt) {
   return serializeCookie('eh_csrf', token, {
     httpOnly: false,
     secure: config.cookieSecure,
     sameSite: config.cookieSameSite,
+    ...(expiresAt ? { expires: expiresAt } : {}),
     path: '/',
   });
 }
@@ -39,7 +48,7 @@ export function registerAuthRoutes(router, ctx) {
     const csrf = newToken();
     const response = json({ user: result.user, token: result.token, expiresAt: result.expiresAt, csrfToken: csrf }, 201);
     response.headers.append('set-cookie', sessionCookie(ctx.config, result.token, result.expiresAt));
-    response.headers.append('set-cookie', csrfCookie(ctx.config, csrf));
+    response.headers.append('set-cookie', csrfCookie(ctx.config, csrf, result.expiresAt));
     return response;
   });
 
@@ -49,7 +58,19 @@ export function registerAuthRoutes(router, ctx) {
     const csrf = newToken();
     const response = json({ user: result.user, token: result.token, expiresAt: result.expiresAt, csrfToken: csrf }, 200);
     response.headers.append('set-cookie', sessionCookie(ctx.config, result.token, result.expiresAt));
-    response.headers.append('set-cookie', csrfCookie(ctx.config, csrf));
+    response.headers.append('set-cookie', csrfCookie(ctx.config, csrf, result.expiresAt));
+    return response;
+  });
+
+  // Issues a fresh double-submit token for the current session. A GET, so it is
+  // never itself the mutation it protects; the session cookie is the only thing
+  // that authorises it. The app calls this when a write comes back CSRF_REQUIRED
+  // and retries once, which recovers a browser that lost the token cookie.
+  router.get('/api/auth/csrf', async (request, { auth }) => {
+    if (!auth) throw errors.unauthorized();
+    const csrf = newToken();
+    const response = json({ csrfToken: csrf });
+    response.headers.append('set-cookie', csrfCookie(ctx.config, csrf, auth.session?.expires_at));
     return response;
   });
 

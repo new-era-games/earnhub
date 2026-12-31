@@ -1926,7 +1926,21 @@ async function loadSnapshot() {
   return state.snapshot;
 }
 
-async function api(path, { method = 'GET', body } = {}) {
+/** Ask the server for a fresh double-submit token. Returns true when the cookie
+ *  is readable again. Used when a write comes back CSRF_REQUIRED: a browser can
+ *  keep the session cookie and lose the token (a restart in private mode, cookie
+ *  eviction), and the account must not be locked out of its own settings. */
+async function refreshCsrf() {
+  try {
+    const res = await fetch(`${state.apiBase}/api/auth/csrf`, { credentials: 'same-origin' });
+    if (!res.ok) return false;
+    return Boolean(csrfFromCookie());
+  } catch {
+    return false;
+  }
+}
+
+async function api(path, { method = 'GET', body, retryCsrf = true } = {}) {
   if (state.mode === 'preview') {
     const snap = await loadSnapshot();
     const key = `${method} ${path.split('?')[0]}`;
@@ -1950,6 +1964,10 @@ async function api(path, { method = 'GET', body } = {}) {
     const e = data.error || {};
     if (res.status === 401) {
       state.user = null;
+    }
+    // One repair attempt: fetch a token, then repeat the same request.
+    if (res.status === 403 && e.code === 'CSRF_REQUIRED' && retryCsrf && method !== 'GET' && method !== 'HEAD') {
+      if (await refreshCsrf()) return api(path, { method, body, retryCsrf: false });
     }
     throw new ApiError(res.status, e.code || 'ERROR', e.message || t('api.failed', { status: res.status }), e.details);
   }
