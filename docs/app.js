@@ -17,6 +17,9 @@ const CFG = window.EARNHUB_CONFIG || { apiBase: '', preview: false };
 // The panel also ships as its own site (its own Pages project): same bundle,
 // same API, no public screens. A visitor lands on the panel or on sign-in.
 const ADMIN_ONLY = Boolean(CFG.adminOnly);
+// Where a signed-in visitor lands: the panel on the admin site, the account
+// dashboard in the public app.
+const homeHash = () => (ADMIN_ONLY ? '#/admin' : '#/dashboard');
 
 const SAME_ORIGIN = !CFG.apiBase || CFG.apiBase === location.origin;
 // Auth is cookie-only, same origin, always. The browser holds an HttpOnly
@@ -280,7 +283,7 @@ function renderTopbar() {
     right.innerHTML = `
       ${langButton}
       <a class="btn btn-sm btn-ghost" href="#/login">${t('topbar.signIn')}</a>
-      <a class="btn btn-sm btn-primary" href="#/register">${t('topbar.getStarted')}</a>`;
+      ${ADMIN_ONLY ? '' : `<a class="btn btn-sm btn-primary" href="#/register">${t('topbar.getStarted')}</a>`}`;
   }
 }
 
@@ -388,7 +391,7 @@ function renderLogin() {
       <div class="field"><label for="password">${t('field.password')}</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required /></div>
     `, t('login.submit'), 'login', `
-      <p class="small">${t('login.newHere')} <a href="#/register" class="link">${t('login.createLink')}</a></p>
+      ${ADMIN_ONLY ? '' : `<p class="small">${t('login.newHere')} <a href="#/register" class="link">${t('login.createLink')}</a></p>`}
       ${state.mode === 'preview' ? `<button class="btn btn-gold btn-block" data-action="preview-login">${t('login.preview')}</button>` : ''}
     `);
 }
@@ -1993,7 +1996,7 @@ async function handleAction(action, node, form, submitter = null) {
       const snap = await loadSnapshot();
       state.user = snap.user;
       toast(t('toast.previewSession'));
-      location.hash = '#/dashboard';
+      location.hash = homeHash();
       render();
       return;
     }
@@ -2012,7 +2015,7 @@ async function handleAction(action, node, form, submitter = null) {
       const result = await api(path, { method: 'POST', body: payload });
       state.user = result.user;
       toast(action === 'login' ? t('toast.signedIn') : t('toast.accountCreated'));
-      location.hash = '#/dashboard';
+      location.hash = homeHash();
       render();
       return;
     }
