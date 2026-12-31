@@ -691,6 +691,10 @@ export const DICT = {
 
   /* ----------------------------- policies ----------------------------- */
   'nav.policies': { en: 'Terms & policies', ar: 'الشروط والسياسات' },
+  'doc.terms': { en: 'Terms and conditions', ar: 'الشروط والأحكام' },
+  'doc.privacy': { en: 'Privacy policy', ar: 'سياسة الخصوصية' },
+  'doc.more': { en: 'More about EarnHub', ar: 'اعرف أكتر عن EarnHub' },
+  'doc.updated': { en: 'Content last updated {date}.', ar: 'آخر تحديث للمحتوى {date}.' },
   'policies.title': { en: 'Terms and policies', ar: 'الشروط والسياسات' },
   'policies.subtitle': {
     en: 'These documents describe what EarnHub actually does. Each has a version number, and both languages share it.',

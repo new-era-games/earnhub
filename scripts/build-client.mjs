@@ -1,6 +1,9 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { CONTENT_PAGES, CONTENT_UPDATED } from '../docs/content.js';
+import { FAQ } from '../src/content/faq.js';
+import { POLICY_DOCS } from '../src/content/policies.js';
 
 export function build() {
 
@@ -11,8 +14,12 @@ const css = readFileSync(new URL('styles.css', docs), 'utf8');
 // ES modules in the repository; the bundle inlines them in one module scope,
 // so `export` keywords and the import between them are stripped here.
 const i18n = readFileSync(new URL('i18n.js', docs), 'utf8').replace(/^export\s+/gm, '');
+// The content pages ship in the bundle too: the app renders the same text the
+// static pages are built from, so there is one source per sentence.
+const content = readFileSync(new URL('content.js', docs), 'utf8').replace(/^export\s+/gm, '');
 const app = readFileSync(new URL('app.js', docs), 'utf8')
-  .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/i18n\.js';\n/m, '');
+  .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/i18n\.js';\n/m, '')
+  .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/content\.js';\n/m, '');
 // `staging` is the only build flag that reaches the browser. It shows
 // build-stage labels (phase badges) that must never appear in production.
 const staging = process.env.STAGING === 'true';
@@ -24,7 +31,7 @@ let out = html
   .replace('<link rel="stylesheet" href="styles.css" />', `<style>\n${css}\n</style>`)
   .replace('<link rel="icon" href="favicon.svg" type="image/svg+xml" />', '')
   .replace('<script src="config.js"></script>', `<script>\n${cfg}\n</script>`)
-  .replace('<script type="module" src="app.js"></script>', `<script type="module">\n${i18n}\n${app}\n</script>`);
+  .replace('<script type="module" src="app.js"></script>', `<script type="module">\n${i18n}\n${content}\n${app}\n</script>`);
 
 // --- Content-Security-Policy ------------------------------------------------
 // Every inline script gets a SHA-256 hash, so script-src needs no
@@ -62,6 +69,8 @@ writeFileSync(new URL('../src/csp.js', import.meta.url),
 const dist = new URL('../dist/', import.meta.url);
 mkdirSync(dist, { recursive: true });
 writeFileSync(new URL('index.html', dist), out);
+// The app strips its favicon link, but a static page keeps one.
+writeFileSync(new URL('favicon.svg', dist), readFileSync(new URL('favicon.svg', docs)));
 writeFileSync(new URL('_headers', dist), [
   '/*',
   `  Content-Security-Policy: ${CSP}`,
@@ -77,10 +86,183 @@ writeFileSync(new URL('_headers', dist), [
   '',
 ].join('\n'));
 
+  // --- static content pages -------------------------------------------------
+  // A provider reviewing the site, a crawler, and a reader with JavaScript off
+  // all get the real text at a real URL, in both languages. The app renders the
+  // same source at #/about, so the two can never drift apart.
+  const SITE = String(process.env.SITE_URL || '').replace(/\/+$/, '');
+  const written = writeContentPages({ css, dist, site: SITE });
+
   console.log('wrote src/client-html.js', out.length, 'bytes');
   console.log('wrote src/csp.js with', scriptHashes.length, 'script hashes');
   console.log('wrote dist/index.html and dist/_headers');
-  return { html: out, csp: CSP, scriptHashes };
+  console.log('wrote', written.length, 'content page files (8 pages x 2 languages)');
+  return { html: out, csp: CSP, scriptHashes, pages: written };
+}
+
+/* --------------------------- content pages -------------------------------- */
+
+const DOC_PAGES = [
+  ...CONTENT_PAGES.map((page) => ({ path: page.path, nav: page.nav, kind: 'content', page })),
+  { path: 'faq', nav: { en: 'FAQ', ar: 'أسئلة شائعة' }, kind: 'faq' },
+  { path: 'terms', nav: { en: 'Terms and conditions', ar: 'الشروط والأحكام' }, kind: 'doc', docKey: 'terms' },
+  { path: 'privacy', nav: { en: 'Privacy policy', ar: 'سياسة الخصوصية' }, kind: 'doc', docKey: 'privacy' },
+];
+
+const escHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[c]));
+
+const langPath = (path, lang) => (lang === 'ar' ? `/ar/${path}` : `/${path}`);
+
+function sectionsHtml(sections) {
+  return sections.map((section) => `
+      <h3 class="mt-sm">${escHtml(section.h)}</h3>
+      ${(section.p || []).map((para) => `<p class="small">${escHtml(para)}</p>`).join('')}
+      ${section.steps ? `<ol class="doc-list">${section.steps.map((step) => `<li>${escHtml(step)}</li>`).join('')}</ol>` : ''}
+      ${section.list ? `<ul class="doc-list">${section.list.map((item) => `<li>${escHtml(item)}</li>`).join('')}</ul>` : ''}`).join('');
+}
+
+/** The body of one page, in one language. */
+function pageBody(page, lang) {
+  if (page.kind === 'content') {
+    const body = page.page[lang];
+    return {
+      title: body.title,
+      description: body.lede,
+      html: `<h1>${escHtml(body.title)}</h1>
+    <p class="doc-lede">${escHtml(body.lede)}</p>
+    <div class="card">${sectionsHtml(body.sections)}</div>`,
+    };
+  }
+  if (page.kind === 'faq') {
+    const title = lang === 'ar' ? 'أسئلة شائعة' : 'Frequently asked questions';
+    const lede = lang === 'ar'
+      ? 'إجابات مكتوبة من اللى المنصة بتعمله فعلاً، مش من وعود.'
+      : 'Answers written from what the platform actually does, not from promises.';
+    const items = FAQ.map((entry) => `
+      <details class="card tight faq">
+        <summary>${escHtml(entry.q[lang])}</summary>
+        <p class="small mt-sm">${escHtml(entry.a[lang])}</p>
+      </details>`).join('');
+    return { title, description: lede, html: `<h1>${escHtml(title)}</h1>\n    <p class="doc-lede">${escHtml(lede)}</p>\n    ${items}` };
+  }
+  const doc = POLICY_DOCS.find((item) => item.key === page.docKey);
+  const body = doc[lang];
+  const meta = lang === 'ar'
+    ? `نسخة ${doc.version} · سارية من ${doc.effectiveAt}`
+    : `Version ${doc.version} · effective ${doc.effectiveAt}`;
+  return {
+    title: body.title,
+    description: body.summary,
+    html: `<h1>${escHtml(body.title)}</h1>
+    <p class="tiny muted">${escHtml(meta)}</p>
+    <div class="card">${sectionsHtml(body.sections)}</div>`,
+  };
+}
+
+/** One complete, self-contained page: same brand, same styles, no script. */
+function pageHtml({ page, lang, css, site }) {
+  const body = pageBody(page, lang);
+  const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const other = lang === 'ar' ? 'en' : 'ar';
+  const canonical = site ? `\n<link rel="canonical" href="${site}${langPath(page.path, lang)}" />
+<link rel="alternate" hreflang="${other}" href="${site}${langPath(page.path, other)}" />
+<link rel="alternate" hreflang="${lang}" href="${site}${langPath(page.path, lang)}" />` : '';
+  const switchLabel = lang === 'ar' ? 'English' : 'العربية';
+  const appLabel = lang === 'ar' ? 'افتح المنصة' : 'Open EarnHub';
+  const moreLabel = lang === 'ar' ? 'اعرف أكتر عن EarnHub' : 'More about EarnHub';
+  const updated = lang === 'ar'
+    ? `آخر تحديث للمحتوى ${CONTENT_UPDATED}.`
+    : `Content last updated ${CONTENT_UPDATED}.`;
+  const navLinks = DOC_PAGES
+    .map((item) => `<a class="link small" href="${langPath(item.path, lang)}">${escHtml(item.nav[lang])}</a>`)
+    .join('');
+  return `<!doctype html>
+<html lang="${lang}" dir="${dir}">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#070b1f" />
+<title>${escHtml(body.title)} · EarnHub</title>
+<meta name="description" content="${escHtml(body.description)}" />
+<meta property="og:title" content="${escHtml(body.title)} · EarnHub" />
+<meta property="og:description" content="${escHtml(body.description)}" />
+<meta property="og:type" content="website" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />${canonical}
+<style>
+${css}
+</style>
+</head>
+<body class="doc">
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark">EH</span>
+      <span class="brand-text">Earn<b>Hub</b></span>
+    </a>
+    <div class="topbar-right">
+      <a class="btn btn-sm btn-ghost" href="${langPath(page.path, other)}" hreflang="${other}">${switchLabel}</a>
+      <a class="btn btn-sm btn-primary" href="/?lang=${lang}">${appLabel}</a>
+    </div>
+  </header>
+  <main class="doc-main">
+    ${body.html}
+    <nav class="card mt doc-links" aria-label="${moreLabel}">
+      <h3>${moreLabel}</h3>
+      <div class="doc-links-grid">${navLinks}</div>
+      <p class="tiny muted mt-sm">${escHtml(updated)}</p>
+    </nav>
+  </main>
+</body>
+</html>
+`;
+}
+
+/** Every page, in memory: the build writes these, the tests read them. */
+export function contentPageFiles({ css, site = '' }) {
+  const files = [];
+  for (const page of DOC_PAGES) {
+    for (const lang of ['en', 'ar']) {
+      files.push({
+        file: `${lang === 'ar' ? 'ar/' : ''}${page.path}/index.html`,
+        path: langPath(page.path, lang),
+        lang,
+        key: page.path,
+        html: pageHtml({ page, lang, css, site }),
+      });
+    }
+  }
+  return files;
+}
+
+/** Write every page in both languages, plus robots.txt and sitemap.xml. */
+function writeContentPages({ css, dist, site = '' }) {
+  const written = [];
+  for (const file of contentPageFiles({ css, site })) {
+    const dir = new URL(file.file.replace(/index\.html$/, ''), dist);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(new URL('index.html', dir), file.html);
+    written.push(file.file);
+  }
+  writeFileSync(new URL('robots.txt', dist), [
+    'User-agent: *',
+    'Allow: /',
+    ...(site ? [`Sitemap: ${site}/sitemap.xml`] : []),
+    '',
+  ].join('\n'));
+  const urls = DOC_PAGES.flatMap((page) => ['en', 'ar'].map((lang) => langPath(page.path, lang)));
+  if (site) {
+    writeFileSync(new URL('sitemap.xml', dist), [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...urls.map((path) => `  <url><loc>${site}${path}</loc><lastmod>${CONTENT_UPDATED}</lastmod></url>`),
+      '</urlset>',
+      '',
+    ].join('\n'));
+    written.push('sitemap.xml');
+  }
+  written.push('robots.txt');
+  return written;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) build();

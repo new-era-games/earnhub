@@ -11,6 +11,7 @@
 import {
   translate, pickLang, storedLang, dirOf, localeOf, normalizeLang, DICT,
 } from './i18n.js';
+import { CONTENT_PAGES, CONTENT_UPDATED, contentFor } from './content.js';
 
 const CFG = window.EARNHUB_CONFIG || { apiBase: '', preview: false };
 
@@ -196,6 +197,14 @@ const ROUTES = {
   policies: renderPolicies,
   profile: renderProfile,
   admin: renderAdmin,
+  // Public content pages: a visitor deciding whether to sign up can read them
+  // without an account, and each one also exists as static HTML for a reader
+  // without JavaScript (scripts/build-client.mjs writes /about and the rest).
+  about: () => renderContentPage('about'),
+  'how-to-earn': () => renderContentPage('how-to-earn'),
+  withdrawals: () => renderContentPage('withdrawals'),
+  security: () => renderContentPage('security'),
+  contact: () => renderContentPage('contact'),
 };
 
 // Policies are public: someone deciding whether to sign up must be able to
@@ -340,8 +349,14 @@ function renderLanding() {
       </div>
       <p class="tiny muted mt">${t('landing.noFake')}</p>
     </div>
+    <nav class="card mt doc-links" aria-label="${esc(t('doc.more'))}">
+      <h3>${t('doc.more')}</h3>
+      <div class="doc-links-grid">
+        ${contentLinks().map((link) => `<a class="link small" href="${link.href}">${esc(link.label)}</a>`).join('')}
+        <a class="link small" href="#/policies">${t('nav.policies')}</a>
+      </div>
+    </nav>
     <footer class="foot">
-      <a class="link" href="#/policies">${t('nav.policies')}</a>
       <div class="mt-sm">${CFG.staging ? t('landing.footer') : 'EarnHub'}</div>
     </footer>`;
 }
@@ -1619,6 +1634,57 @@ async function adminAudit(draw) {
 }
 
 
+/* --------------------------- content pages ------------------------------ */
+/* About, how to earn, withdrawals, security and contact. The text lives in
+ * content.js so the same source builds the static pages; this renders it
+ * inside the app, in the language the visitor is reading. */
+
+function contentSectionHtml(section) {
+  const parts = [`<h3 class="mt-sm">${esc(section.h)}</h3>`];
+  for (const para of section.p || []) parts.push(`<p class="small">${esc(para)}</p>`);
+  if (section.steps) {
+    parts.push(`<ol class="doc-list">${section.steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>`);
+  }
+  if (section.list) {
+    parts.push(`<ul class="doc-list">${section.list.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>`);
+  }
+  return parts.join('');
+}
+
+/** Every public page, in one place, so a page never links to a page that is not there. */
+function contentLinks() {
+  return [
+    ...CONTENT_PAGES.map((page) => ({ href: `#/${page.path}`, label: page.nav[LANG] })),
+    { href: '#/faq', label: t('nav.faq') },
+    { href: '#/policies/terms', label: t('doc.terms') },
+    { href: '#/policies/privacy', label: t('doc.privacy') },
+  ];
+}
+
+function contentFooter() {
+  return `<nav class="card mt doc-links" aria-label="${esc(t('doc.more'))}">
+    <h3>${t('doc.more')}</h3>
+    <div class="doc-links-grid">
+      ${contentLinks().map((link) => `<a class="link small" href="${link.href}">${esc(link.label)}</a>`).join('')}
+    </div>
+    <p class="tiny muted mt-sm">${t('doc.updated', { date: CONTENT_UPDATED })}</p>
+  </nav>`;
+}
+
+async function renderContentPage(key) {
+  const page = CONTENT_PAGES.find((item) => item.key === key);
+  const body = contentFor(key, LANG);
+  if (!page || !body) {
+    view.innerHTML = `<div class="card"><h2>${t('error.title')}</h2></div>`;
+    return;
+  }
+  view.innerHTML = `
+    <div class="section-title"><h2>${esc(body.title)}</h2></div>
+    <p class="small">${esc(body.lede)}</p>
+    <div class="card mt">${body.sections.map(contentSectionHtml).join('')}</div>
+    ${contentFooter()}`;
+}
+
 /* ------------------------------ policies -------------------------------- */
 
 async function renderPolicies() {
@@ -2137,8 +2203,22 @@ window.addEventListener('hashchange', render);
 /* -------------------------------- boot ---------------------------------- */
 
 (async function boot() {
+  // A link from a static content page carries the language it was read in.
+  const requested = new URLSearchParams(location.search).get('lang');
+  if (requested) {
+    LANG = normalizeLang(requested);
+    try { localStorage.setItem('earnhub.lang', LANG); } catch { /* private mode */ }
+  }
   applyLang();
   previewBanner();
+  // A direct visit to /about (the Worker serves the app shell for every path)
+  // renders that page instead of dropping the visitor on the landing screen.
+  // On the static host these paths are real pages and this never runs.
+  const direct = location.pathname.replace(/^\/+|\/+$/g, '').replace(/^ar\//, '');
+  if (!location.hash && direct) {
+    const match = ROUTES[direct] ? direct : (direct === 'how' ? 'how-to-earn' : null);
+    if (match) { location.hash = `#/${match}`; }
+  }
   if (state.mode === 'live') {
     try {
       const me = await api('/api/auth/me');
