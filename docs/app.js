@@ -542,6 +542,29 @@ async function renderTasks() {
 
 async function renderOffers() {
   const data = await api('/api/offers');
+  const offers = data.offers || [];
+  // An empty screen must say why it is empty. The server note is English-only
+  // and written for an operator, so the visitor reads our own copy instead:
+  // no promises, no dates, and a way to what actually works today.
+  if (!offers.length) {
+    view.innerHTML = `
+      <div class="section-title"><h2>${t('offers.title')}</h2><span class="chip off">${t('offers.notAvailable')}</span></div>
+      <div class="card mt">
+        <h3>${t('offers.emptyTitle')}</h3>
+        <p class="small">${t('offers.emptyBody')}</p>
+        <p class="small">${t('offers.emptyWhen')}</p>
+        <p class="tiny muted">${t('offers.emptyNoPromise')}</p>
+      </div>
+      <div class="card mt">
+        <div class="list">
+          <a class="item" href="#/tasks"><div><div class="title">${t('offers.doNow')}</div>
+            <div class="sub">${t('offers.doNowSub')}</div></div></a>
+          <a class="item" href="#/faq"><div><div class="title">${t('offers.why')}</div>
+            <div class="sub">${t('offers.whySub')}</div></div></a>
+        </div>
+      </div>`;
+    return;
+  }
   view.innerHTML = `
     <div class="section-title"><h2>${t('offers.title')}</h2><span class="chip off">${t('offers.notConnected')}</span></div>
     <p class="small">${esc(data.note)}</p>
