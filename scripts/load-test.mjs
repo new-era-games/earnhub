@@ -104,11 +104,15 @@ function summarise(label, results) {
 async function adminCounts() {
   const email = process.env.ADMIN_EMAIL;
   const password = process.env.ADMIN_PASSWORD;
-  if (!email || !password) return null;
+  if (!email || !password) return { error: 'no admin credentials in the environment' };
   const login = await call('/api/auth/login', { method: 'POST', body: { email, password } });
-  if (login.status !== 200) return { error: `admin login ${login.status}` };
+  if (login.status !== 200) {
+    // A 429 here is the login limiter doing its job after repeated runs; say so
+    // instead of reporting a silent, meaningless "tables unchanged".
+    return { error: `admin login answered ${login.status}${login.status === 429 ? ' (login limiter; wait a few minutes)' : ''}` };
+  }
   const system = await call('/api/admin/system', { token: login.json.token });
-  if (system.status !== 200) return { error: `admin system ${system.status}` };
+  if (system.status !== 200) return { error: `admin system answered ${system.status}` };
   return system.json.counts;
 }
 
@@ -157,6 +161,7 @@ async function main() {
 
   const after = await adminCounts();
   const money = {};
+  const countsError = before?.error || after?.error || null;
   if (before && after && !before.error && !after.error) {
     for (const table of MONEY_TABLES) {
       money[table] = { before: before[table], after: after[table], same: before[table] === after[table] };
@@ -183,6 +188,7 @@ async function main() {
     phases: all,
     withdrawalErrorCodes: writeCodes,
     moneyTables: money,
+    countsError,
     serverErrors,
     checks,
     passed: Object.values(checks).every(Boolean),
