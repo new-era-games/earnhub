@@ -906,6 +906,12 @@ async function renderProfile() {
     </div>
 
     <div class="card mt">
+      <h3>${t('profile.data')}</h3>
+      <p class="small">${t('profile.dataNote')}</p>
+      <button class="btn btn-block" data-action="export-data">${t('profile.dataButton')}</button>
+    </div>
+
+    <div class="card mt">
       <h3>${t('profile.session')}</h3>
       <p class="tiny muted">${t('profile.signedInAs', {
         email: me.email,
@@ -2024,6 +2030,22 @@ async function handleAction(action, node, form, submitter = null) {
       state.user = null;
       location.hash = '#/';
       render();
+      return;
+    }
+    if (action === 'export-data') {
+      // The same document the API returns, saved to the device as JSON. Nothing
+      // leaves the browser and nothing on the account changes.
+      const data = await api('/api/account/export');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `earnhub-account-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(t('profile.dataSaved'));
       return;
     }
     if (action === 'retry') { render(); return; }
