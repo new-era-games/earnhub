@@ -160,12 +160,40 @@ export async function createWithdrawal(ctx, user, input) {
     ? Date.parse(newestCredit) + maturityDays * 24 * 60 * 60 * 1000
     : 0;
   const dueAt = new Date(Math.max(scheduled, maturedFloor)).toISOString();
-  await insertWithdrawal(db, {
-    id, userId: user.id, amountCents, method, destination,
-    status: 'requested', holdEntryId: entry.id, createdAt, dueAt, sequence,
-    network, networkConfirmed: Boolean(network), networkConfirmedAt,
-    feeCents, netCents, fxRate, fxRateAt, fxEstimate,
-  });
+  try {
+    await insertWithdrawal(db, {
+      id, userId: user.id, amountCents, method, destination,
+      status: 'requested', holdEntryId: entry.id, createdAt, dueAt, sequence,
+      network, networkConfirmed: Boolean(network), networkConfirmedAt,
+      feeCents, netCents, fxRate, fxRateAt, fxEstimate,
+    });
+  } catch (err) {
+    // Two requests that arrive together both pass the check above; the partial
+    // unique index is what stops the second one. The reservation is already
+    // posted by then, so it is given straight back and the caller hears the
+    // same answer the check would have given.
+    if (!/UNIQUE/i.test(String(err && err.message))) throw err;
+    await postLedgerEntry(db, {
+      userId: user.id,
+      kind: 'withdrawal_reversal',
+      amountCents,
+      refType: 'withdrawal',
+      refId: id,
+      idempotencyKey: `withdrawal-reversal:${id}`,
+      memo: 'Withdrawal not created: another request was already open',
+    });
+    await postLedgerEntry(db, {
+      userId: user.id,
+      kind: 'withdrawal_reserved_release',
+      amountCents: -amountCents,
+      refType: 'withdrawal',
+      refId: id,
+      idempotencyKey: `withdrawal-reserved-release:${id}`,
+      memo: 'Reserved funds released',
+    });
+    throw errors.conflict('OPEN_WITHDRAWAL_EXISTS',
+      'You already have a withdrawal waiting. Wait for it to be decided before requesting another.');
+  }
   await flagActivity(db, {
     userId: user.id, kind: 'withdrawal_requested', severity: 'info',
     details: { withdrawalId: id, amountCents }, ip: ctx.ip ?? null,

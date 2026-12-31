@@ -234,6 +234,19 @@ async function migrateAdminRoles(db) {
   await db.exec('CREATE INDEX IF NOT EXISTS idx_admin_role_events_user ON admin_role_events(user_id, created_at DESC)');
 }
 
+/**
+ * One open withdrawal per account, enforced by the database.
+ *
+ * The service checks for an open request before inserting one, but two
+ * requests that arrive at the same moment both pass that check: a double
+ * click or two tabs held two reservations at once in testing. A partial unique
+ * index makes the rule true no matter how the requests interleave.
+ */
+async function migrateOneOpenWithdrawal(db) {
+  await db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_open_withdrawal
+    ON withdrawal_requests(user_id) WHERE status = 'requested'`);
+}
+
 export const MIGRATIONS = [
   { version: 1, name: 'initial_schema', sql: SCHEMA_SQL },
   { version: 2, name: 'email_verification_and_password_reset', sql: 'SELECT 1' },
@@ -260,6 +273,7 @@ export const MIGRATIONS = [
   { version: 13, name: 'withdrawal_fee_and_fx', up: migrateFeeAndFx },
   { version: 14, name: 'admin_mfa', up: migrateAdminMfa },
   { version: 15, name: 'admin_roles', up: migrateAdminRoles },
+  { version: 16, name: 'one_open_withdrawal_per_user', up: migrateOneOpenWithdrawal },
 ];
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid
