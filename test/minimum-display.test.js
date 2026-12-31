@@ -64,7 +64,7 @@ describe('the minimum a user sees is the minimum the server enforces', () => {
       body: { amountCents: 599, method: 'bank', destination: 'EG380019000500000000263180002' },
     });
     assert.equal(low.status, 400);
-    assert.match(low.body.error.message, /Minimum withdrawal is 600 cents/);
+    assert.match(low.body.error.message, /Minimum withdrawal is 600 Nova/);
 
     const ok = await ctx.request('/api/withdrawals', {
       method: 'POST', token: user.token,
@@ -94,7 +94,7 @@ describe('the minimum a user sees is the minimum the server enforces', () => {
       body: { amountCents: 800, method: 'eg_instapay', destination: 'ziad@instapay' },
     });
     assert.equal(below.status, 400);
-    assert.match(below.body.error.message, /Minimum withdrawal for this method is 900 cents/);
+    assert.match(below.body.error.message, /Minimum withdrawal for this method is 900 Nova/);
 
     const atFloor = await ctx.request('/api/withdrawals', {
       method: 'POST', token: other.token,

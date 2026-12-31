@@ -37,7 +37,7 @@ export async function createWithdrawal(ctx, user, input) {
   const earlySettings = await getPlatformSettings(db);
   const minWithdrawalCents = earlySettings.minWithdrawalCents ?? config.minWithdrawalCents;
   if (amountCents < minWithdrawalCents) {
-    throw errors.badRequest(`Minimum withdrawal is ${minWithdrawalCents} cents`);
+    throw errors.badRequest(`Minimum withdrawal is ${minWithdrawalCents} Nova`);
   }
   const method = String(input.method || '').trim();
   const destination = String(input.destination || '').trim();
@@ -59,7 +59,7 @@ export async function createWithdrawal(ctx, user, input) {
     Number(named?.min_cents) > 0 ? Number(named.min_cents) : 0,
   );
   if (amountCents < methodMinCents) {
-    throw errors.badRequest(`Minimum withdrawal for this method is ${methodMinCents} cents`);
+    throw errors.badRequest(`Minimum withdrawal for this method is ${methodMinCents} Nova`);
   }
   // A method we know about must be live and must serve this country. An unknown
   // method is only tolerated while nothing at all is live (staging plumbing).
