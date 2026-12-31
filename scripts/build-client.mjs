@@ -20,10 +20,13 @@ const content = readFileSync(new URL('content.js', docs), 'utf8').replace(/^expo
 const app = readFileSync(new URL('app.js', docs), 'utf8')
   .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/i18n\.js';\n/m, '')
   .replace(/^import\s*\{[\s\S]*?\}\s*from\s*'\.\/content\.js';\n/m, '');
-// `staging` is the only build flag that reaches the browser. It shows
-// build-stage labels (phase badges) that must never appear in production.
+// Two build flags reach the browser. `staging` shows build-stage labels (phase
+// badges) that must never appear in production. `adminOnly` is the operator
+// panel built as its own site: same bundle, same API, no public screens.
 const staging = process.env.STAGING === 'true';
-const cfg = `window.EARNHUB_CONFIG = { apiBase: '', preview: false, staging: ${staging} };`;
+const adminOnly = process.env.ADMIN_ONLY === 'true';
+const cfgFor = (flags) => `window.EARNHUB_CONFIG = { apiBase: '', preview: false, staging: ${flags.staging}, adminOnly: ${flags.adminOnly} };`;
+const cfg = cfgFor({ staging, adminOnly });
 
 // One self-contained page: same-origin API only. The Worker serves it at "/"
 // and Pages serves the same build, with /api/* proxied back to the Worker.
@@ -38,26 +41,34 @@ let out = html
 // 'unsafe-inline'. style-src keeps 'unsafe-inline' because the UI sets inline
 // style attributes at runtime; scripts are the part that matters for XSS.
 const sha = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
+
+function cspFor(page) {
+  const hashes = [];
+  for (const match of page.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+    hashes.push(sha(match[1]));
+  }
+  return [
+  "default-src 'self'",
+    `script-src 'self' ${hashes.join(' ')}`.trim(),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "manifest-src 'self'",
+    "worker-src 'none'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
 const scriptHashes = [];
 for (const match of out.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
   scriptHashes.push(sha(match[1]));
 }
-
-const CSP = [
-  "default-src 'self'",
-  `script-src 'self' ${scriptHashes.join(' ')}`.trim(),
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-  "worker-src 'none'",
-  "frame-src 'none'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
+const CSP = cspFor(out);
 
 writeFileSync(new URL('../src/client-html.js', import.meta.url),
   `// GENERATED from docs/ by scripts/build-client.mjs - the client served by the Worker.\nexport const CLIENT_HTML = ${JSON.stringify(out)};\n`);
@@ -86,6 +97,31 @@ writeFileSync(new URL('_headers', dist), [
   '',
 ].join('\n'));
 
+  // --- the operator panel as its own site ----------------------------------
+  // Same bundle, same API, same roles and audit trail. The only differences:
+  // no public screens, it starts on the panel, and it is deployed to its own
+  // Pages project so the admin surface has its own origin.
+  const distAdmin = new URL('../dist-admin/', import.meta.url);
+  mkdirSync(distAdmin, { recursive: true });
+  const adminOut = out
+    .replace(cfg, cfgFor({ staging, adminOnly: true }))
+    .replace('<title>EarnHub — Global Rewards Platform</title>', '<title>EarnHub Admin</title>');
+  const adminCsp = cspFor(adminOut);
+  writeFileSync(new URL('index.html', distAdmin), adminOut);
+  writeFileSync(new URL('favicon.svg', distAdmin), readFileSync(new URL('favicon.svg', docs)));
+  writeFileSync(new URL('_headers', distAdmin), [
+    '/*',
+    `  Content-Security-Policy: ${adminCsp}`,
+    '  X-Content-Type-Options: nosniff',
+    '  Referrer-Policy: no-referrer',
+    '  X-Frame-Options: DENY',
+    '  Permissions-Policy: geolocation=(), microphone=(), camera=()',
+    '  Strict-Transport-Security: max-age=63072000; includeSubDomains',
+    '  Cross-Origin-Opener-Policy: same-origin',
+    '  Cross-Origin-Resource-Policy: same-origin',
+    '',
+  ].join('\n'));
+
   // --- static content pages -------------------------------------------------
   // A provider reviewing the site, a crawler, and a reader with JavaScript off
   // all get the real text at a real URL, in both languages. The app renders the
@@ -97,7 +133,14 @@ writeFileSync(new URL('_headers', dist), [
   console.log('wrote src/csp.js with', scriptHashes.length, 'script hashes');
   console.log('wrote dist/index.html and dist/_headers');
   console.log('wrote', written.length, 'content page files (8 pages x 2 languages)');
-  return { html: out, csp: CSP, scriptHashes, pages: written };
+  console.log('wrote dist-admin/index.html (adminOnly: true)');
+  return {
+    html: out,
+    csp: CSP,
+    scriptHashes,
+    pages: written,
+    admin: { html: adminOut, csp: adminCsp },
+  };
 }
 
 /* --------------------------- content pages -------------------------------- */
@@ -113,7 +156,9 @@ const escHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
 
-const langPath = (path, lang) => (lang === 'ar' ? `/ar/${path}` : `/${path}`);
+// Pages serves a directory index with a trailing slash, so links and canonicals
+// carry one and a reader never takes a redirect hop to reach the page.
+const langPath = (path, lang) => (lang === 'ar' ? `/ar/${path}/` : `/${path}/`);
 
 function sectionsHtml(sections) {
   return sections.map((section) => `

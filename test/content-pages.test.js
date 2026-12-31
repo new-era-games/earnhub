@@ -25,7 +25,8 @@ describe('content pages (Arabic + English)', () => {
     assert.deepEqual(CONTENT_PAGES.map((p) => p.path).sort(),
       ['about', 'contact', 'how-to-earn', 'security', 'withdrawals']);
     const paths = [...new Set(files.map((f) => f.path))].sort();
-    assert.deepEqual(paths, EXPECTED.map((p) => `/${p}`).concat(EXPECTED.map((p) => `/ar/${p}`)).sort());
+    assert.deepEqual(paths,
+      EXPECTED.map((p) => `/${p}/`).concat(EXPECTED.map((p) => `/ar/${p}/`)).sort());
     assert.equal(files.length, 16);
   });
 
@@ -103,6 +104,7 @@ describe('content pages (Arabic + English)', () => {
   it('each page links to the other language of the same page', () => {
     for (const file of files) {
       const other = file.lang === 'ar' ? file.path.replace(/^\/ar/, '') : `/ar${file.path}`;
+      assert.ok(other.endsWith('/'), other);
       assert.ok(file.html.includes(`href="${other}"`), `${file.file} is missing the ${other} switch`);
     }
   });
@@ -117,7 +119,7 @@ describe('content pages (Arabic + English)', () => {
         else assert.equal(arabic.test(`${entry.q.en} ${entry.a.en}`), false, entry.id);
       }
     }
-    const faqPage = byPath('/faq');
+    const faqPage = byPath('/faq/');
     const rendered = (faqPage.html.match(/<summary>/g) || []).length;
     assert.equal(rendered, FAQ.length, 'the static FAQ page must show every question');
   });
