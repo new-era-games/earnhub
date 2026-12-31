@@ -163,6 +163,46 @@ export function registerAdminRoutes(router, ctx) {
   // Task management. The operator can pause a task or bring it back; the reward
   // is not editable here on purpose, because changing what a task pays is a
   // money decision that belongs to the owner, not to a screen.
+  // What an operator needs when something looks wrong and there is no server to
+  // log into: which migrations this database has, how many rows each table
+  // holds, when the last audited action happened, and the flags that decide
+  // what the platform does. No secret and no credential is ever in this answer.
+  router.get('/api/admin/system', async (request, { auth }) => {
+    requireCapability(auth, 'audit.read');
+    const migrations = await ctx.db.all('SELECT version, applied_at FROM schema_migrations ORDER BY version ASC');
+    const tables = ['users', 'tasks', 'task_completions', 'ledger_entries', 'withdrawal_requests',
+      'withdrawal_payments', 'support_tickets', 'notifications', 'provider_events', 'admin_audit_log'];
+    const counts = {};
+    for (const table of tables) {
+      const row = await ctx.db.get(`SELECT COUNT(*) AS c FROM ${table}`);
+      counts[table] = Number(row?.c ?? 0);
+    }
+    const lastAudit = await ctx.db.get('SELECT action, created_at FROM admin_audit_log ORDER BY created_at DESC LIMIT 1');
+    const settings = await getPlatformSettings(ctx.db);
+    const providers = Object.values(providerStatus(ctx.config)).map((p) => ({
+      key: p.key, status: p.status, enabled: Boolean(p.enabled), live: Boolean(p.live), canCredit: Boolean(p.canCredit),
+    }));
+    return json({
+      generatedAt: nowIso(),
+      migrations: migrations.map((m) => ({ version: Number(m.version), appliedAt: m.applied_at })),
+      counts,
+      lastAudit: lastAudit ? { action: lastAudit.action, at: lastAudit.created_at } : null,
+      settings: {
+        // A stored override wins; otherwise the deployment's own value is the
+        // one the platform is actually using, and that is what an operator
+        // needs to see rather than a blank.
+        minWithdrawalCents: settings.minWithdrawalCents ?? ctx.config.minWithdrawalCents,
+        withdrawalFeeBp: settings.withdrawalFeeBp,
+        rewardHoldDays: settings.rewardHoldDays ?? ctx.config.rewardMaturityDays,
+        fxEgpPerUsd: settings.fxEgpPerUsd,
+        fxSource: settings.fxSource,
+        fxUpdatedAt: settings.fxUpdatedAt,
+      },
+      withdrawalsEnabled: Boolean(ctx.config.withdrawalsEnabled),
+      providers,
+    });
+  });
+
   router.get('/api/admin/tasks', async (request, { auth }) => {
     requireCapability(auth, 'settings.read');
     const rows = await listTasksForAdmin(ctx.db);
