@@ -38,10 +38,58 @@ async function alertOnce(db, adminUserIds, { kind, title, body, link, dedupeKey 
   }
 }
 
+/**
+ * Housekeeping, and nothing else. What is removed here is only ever something
+ * that has already done its job and can no longer be used:
+ *
+ *   sessions          expired more than a week ago (a session past its own
+ *                     expiry cannot authenticate anything)
+ *   email verifications, password resets   expired or already consumed more
+ *                     than a week ago (the token is dead either way)
+ *   notifications     read more than 180 days ago
+ *
+ * Never touched: the ledger, provider events, withdrawals, audit log, tickets,
+ * users. Those are the record, and a sweep is not allowed to shrink it.
+ */
+export const RETENTION = {
+  sessionGraceDays: 7,
+  tokenGraceDays: 7,
+  readNotificationDays: 180,
+};
+
+export async function applyRetention(db, { now = new Date() } = {}) {
+  const day = 24 * 60 * 60 * 1000;
+  const sessionCutoff = new Date(now.getTime() - RETENTION.sessionGraceDays * day).toISOString();
+  const tokenCutoff = new Date(now.getTime() - RETENTION.tokenGraceDays * day).toISOString();
+  const notificationCutoff = new Date(now.getTime() - RETENTION.readNotificationDays * day).toISOString();
+
+  const sessions = await db.run('DELETE FROM sessions WHERE expires_at < ?', [sessionCutoff]);
+  const verifications = await db.run(
+    'DELETE FROM email_verifications WHERE expires_at < ? OR (consumed_at IS NOT NULL AND consumed_at < ?)',
+    [tokenCutoff, tokenCutoff],
+  );
+  const resets = await db.run(
+    'DELETE FROM password_resets WHERE expires_at < ? OR (consumed_at IS NOT NULL AND consumed_at < ?)',
+    [tokenCutoff, tokenCutoff],
+  );
+  const notifications = await db.run(
+    'DELETE FROM notifications WHERE read_at IS NOT NULL AND read_at < ?', [notificationCutoff],
+  );
+  return {
+    sessions: sessions.changes ?? 0,
+    emailVerifications: verifications.changes ?? 0,
+    passwordResets: resets.changes ?? 0,
+    readNotifications: notifications.changes ?? 0,
+  };
+}
+
 export async function runScheduledSweep(db, { now = new Date(), fetchImpl } = {}) {
   const at = now.toISOString();
   const admins = await adminIds(db);
-  const result = { dueWithdrawals: 0, coverageAlert: false, openClaims: 0, admins: admins.length, fx: null };
+  const result = {
+    dueWithdrawals: 0, coverageAlert: false, openClaims: 0, admins: admins.length, fx: null,
+    retention: await applyRetention(db, { now }),
+  };
 
   // The display rate refreshes once a day, not on every sweep. A failure never
   // overwrites the stored rate: it only marks it stale.
