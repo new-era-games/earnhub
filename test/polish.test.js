@@ -87,3 +87,34 @@ describe('the built pages are complete for a reader and for a crawler', () => {
     }
   });
 });
+
+// A capability with no screen is a feature an operator cannot use, and a screen
+// that calls an endpoint nobody registered is a button that cannot work. Both
+// directions are checked here.
+describe('every admin capability has a screen, and every screen has an endpoint', () => {
+  it('the two panels that had endpoints but no UI are now reachable', () => {
+    const app = readFileSync('docs/app.js', 'utf8');
+    for (const key of ['methods', 'mfa']) {
+      assert.ok(app.includes(`key: '${key}'`), `${key} is not in ADMIN_PANELS`);
+      assert.ok(new RegExp(`if \\(which === '${key}'\\) return admin`).test(app), `${key} has no renderer`);
+      assert.ok(readFileSync('docs/i18n.js', 'utf8').includes(`admin.nav.${key}`), `${key} has no nav label`);
+    }
+    for (const action of ['method-config', 'method-state', 'mfa-enrol', 'mfa-confirm', 'mfa-disable']) {
+      assert.ok(app.includes(`action === '${action}'`), `${action} has no handler`);
+    }
+  });
+
+  it('every admin endpoint the panel calls is registered on the server', () => {
+    const app = readFileSync('docs/app.js', 'utf8');
+    const routes = readFileSync('src/http/routes/admin.routes.js', 'utf8');
+    const called = [...app.matchAll(/api\(\s*[`'"](\/api\/admin\/[^`'"?]+)/g)]
+      .map((m) => m[1].replace(/\$\{[^}]+\}/g, ':id'));
+    assert.ok(called.length > 20);
+    for (const path of new Set(called)) {
+      const shape = path.replace(/:[A-Za-z_]+/g, ':id');
+      const registered = [...routes.matchAll(/router\.(?:get|post|patch|delete)\('([^']+)'/g)]
+        .map((m) => m[1].replace(/:[A-Za-z_]+/g, ':id'));
+      assert.ok(registered.includes(shape), `${path} is called but not registered`);
+    }
+  });
+});

@@ -40,8 +40,11 @@ describe('no user-facing string still speaks in cents', () => {
   });
 
   it('no string claims an amount is in cents, except where it explains the rate', () => {
+    // Two exemptions, both deliberate: the sentence that states 1 Nova = 1 cent,
+    // and the admin-only payout configuration fields, where the unit the database
+    // stores must be named or an operator would type Nova into a cents column.
     const bad = strings
-      .filter(([, text]) => /\bcents?\b/i.test(String(text)))
+      .filter(([key, text]) => /\bcents?\b/i.test(String(text)) && !key.startsWith('admin.methods.'))
       .filter(([, text]) => !/1 Nova = 1 cent|١ نوفا = ١ سنت/i.test(String(text)))
       .map(([key, text]) => `${key}: ${String(text).slice(0, 70)}`);
     assert.deepEqual(bad, []);

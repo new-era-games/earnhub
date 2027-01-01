@@ -12,6 +12,19 @@ export async function flagActivity(db, { userId = null, kind, severity = 'warn',
 
 export async function checkLoginRateLimit(db, config, { email, ip }) {
   const windowMs = config.loginWindowMinutes * 60 * 1000;
+  // Two limits, because they stop different attacks. The per-account key stops
+  // guessing one password for one address; the per-network key stops the same
+  // attacker trying one password against hundreds of addresses from one place,
+  // which the per-account key alone would never see.
+  const perNetworkLimit = Math.max(config.maxLoginAttemptsPerWindow * 5, 25);
+  const byNetwork = await hitRateLimit(db, `login-ip:${ip}`, windowMs, perNetworkLimit);
+  if (!byNetwork.allowed) {
+    await flagActivity(db, {
+      kind: 'login_rate_limited_network', severity: 'warn',
+      details: { attempts: byNetwork.count, limit: byNetwork.limit }, ip,
+    });
+    throw errors.tooMany('Too many sign-in attempts from this network. Try again later.', { resetAt: byNetwork.resetAt });
+  }
   const key = `login:${ip}:${email}`;
   const result = await hitRateLimit(db, key, windowMs, config.maxLoginAttemptsPerWindow);
   if (!result.allowed) {

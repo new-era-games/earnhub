@@ -126,6 +126,20 @@ export async function maybeRewardReferrer(db, config, invitedUserId, ip = null) 
   if (invited.referral_rewarded_at) return null;
   if (invited.referred_by === invited.id) return null;
 
+  // Two accounts that signed up from the same network referring each other is
+  // the classic farm shape. It is recorded as a signal before the bonus posts;
+  // it does not change who gets paid, because that is a money rule.
+  const referrer = await getUserById(db, invited.referred_by);
+  if (referrer && referrer.signup_ip && invited.signup_ip && referrer.signup_ip === invited.signup_ip) {
+    await flagActivity(db, {
+      userId: invited.referred_by,
+      kind: 'referral_same_network',
+      severity: 'high',
+      details: { invitedUserId, ip: invited.signup_ip },
+      ip,
+    });
+  }
+
   const marked = await markReferralRewarded(db, invitedUserId);
   if (marked.changes !== 1) return null;
 

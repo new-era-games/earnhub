@@ -20,9 +20,22 @@ export async function readJson(request) {
 }
 
 export function clientIp(request) {
+  // Order matters, and it is a security control, not a detail.
+  //
+  // `cf-connecting-ip` is set by Cloudflare at the edge and cannot be set by a
+  // client. `x-forwarded-for` CAN be sent by a client, so trusting its first
+  // entry would let anyone mint a fresh identity for every request and walk
+  // straight through the login limiter, the sign-up limiter and every IP-based
+  // fraud record. It is therefore only a fallback, and then only its last entry
+  // (the one the nearest proxy appended).
+  const edge = request.headers.get('cf-connecting-ip');
+  if (edge && edge.trim()) return edge.trim();
+  const real = request.headers.get('x-real-ip');
+  if (real && real.trim()) return real.trim();
   const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return request.headers.get('cf-connecting-ip')
-    || request.headers.get('x-real-ip')
-    || 'unknown';
+  if (forwarded) {
+    const parts = forwarded.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+  return 'unknown';
 }
