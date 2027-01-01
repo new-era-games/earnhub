@@ -28,7 +28,7 @@ import {
   listActivity, adminStats, listProviderEvents, listWithdrawalPayments, nowIso,
   withdrawalStatusTotals, getWithdrawalDetail,
   listAllLedgerEntries, listActivityFiltered, getLedgerEntryById, getLedgerEntryByKey,
-  listTasksForAdmin, setTaskStatus, getTask,
+  listTasksForAdmin, setTaskStatus, getTask, revokeAllSessions,
 } from '../../db/repo.js';
 
 /**
@@ -149,6 +149,36 @@ export function registerAdminRoutes(router, ctx) {
       ip: clientIp(request), createdAt: nowIso(),
     });
     return json({ admin: { id: target.id, adminRole: next }, from: before });
+  });
+
+  // Removing an admin is not the same as suspending a user. A build creates a
+  // demo admin so the panel can be exercised; before launch that account must
+  // not keep a privileged row that someone could switch back on. This drops the
+  // admin role, suspends the account, and ends every session it had.
+  router.post('/api/admin/users/:id/revoke-admin', async (request, { auth, params }) => {
+    const actor = requireCapability(auth, 'roles.write');
+    const body = await readJson(request).catch(() => ({}));
+    const target = await getUserById(ctx.db, params.id);
+    if (!target) throw errors.notFound('User not found');
+    if (target.id === actor.id) throw errors.badRequest('You cannot revoke your own admin access');
+    if (target.role !== 'admin') throw errors.badRequest('That user is not an admin');
+    const others = await ctx.db.get(
+      "SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND status = 'active' AND id <> ?", [target.id]);
+    if (Number(others?.c ?? 0) === 0) {
+      throw errors.conflict('LAST_ADMIN',
+        'This is the only active admin: revoking it would leave nobody able to administer the platform');
+    }
+    await ctx.db.run(
+      "UPDATE users SET role = 'user', admin_role = NULL, status = 'suspended', updated_at = ? WHERE id = ?",
+      [nowIso(), target.id]);
+    await revokeAllSessions(ctx.db, target.id);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: actor.id, action: 'admin.access_revoked',
+      targetType: 'user', targetId: target.id,
+      details: { email: target.email, note: body.note ? String(body.note).slice(0, 200) : null },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ user: { id: target.id, email: target.email, role: 'user', status: 'suspended' }, sessionsRevoked: true });
   });
 
   router.get('/api/admin/stats', async (request, { auth }) => {

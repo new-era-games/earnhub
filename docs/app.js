@@ -2643,9 +2643,11 @@ async function handleAction(action, node, form, submitter = null) {
       await api('/api/auth/password-reset/request', { method: 'POST', body: { email: String(payload.email || '').trim() } });
       // The server answers the same way whether or not the address has an
       // account, and the screen repeats that: no way to test who is registered.
-      view.innerHTML = authCard(t('forgot.title'), t('forgot.sent'), '', t('forgot.back'), 'forgot-done', '');
-      const box = document.querySelector('#auth-form button');
-      if (box) box.style.display = 'none';
+      view.innerHTML = `<div class="card" style="max-width:460px;margin:18px auto">
+        <h2>${t('forgot.title')}</h2>
+        <p class="small">${t('forgot.sent')}</p>
+        <a class="btn btn-primary btn-block mt-sm" href="#/login">${t('forgot.back')}</a>
+      </div>`;
       return;
     }
     if (action === 'reset-password') {
