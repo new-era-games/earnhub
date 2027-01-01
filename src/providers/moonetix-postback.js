@@ -79,7 +79,10 @@ export function moonetixLinkHash(userId, salt) {
  * Nova here. Reading that number as dollars would credit 100x too much, so the
  * conversion always divides by the configured rate.
  */
-export const MOONETIX_DEFAULT_UNITS_PER_USD = 100;
+// The wall reports the user's payout in Coins: 65 Coins per USD (their panel:
+// currency_rate 100 Coins per $1 of earnings, user_split 65%). The deployment
+// value must match the panel; a $1 payout arrives as reward=65.
+export const MOONETIX_DEFAULT_UNITS_PER_USD = 65;
 
 /** Provider amounts are decimal strings in the offerwall currency; money is integer cents. */
 export function moonetixToCents(value, { unitsPerUsd = MOONETIX_DEFAULT_UNITS_PER_USD, roundUp = false } = {}) {
