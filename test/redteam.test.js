@@ -229,13 +229,17 @@ describe('red team: money attacks', () => {
     const reg = await ctx.register('rt-susp@test.local');
     await ctx.db.run("UPDATE users SET status = 'suspended' WHERE id = ?", [reg.body.user.id]);
     const res = await ctx.request(postback({ userId: reg.body.user.id, transactionId: 'rt-susp', currencyAmount: '1.00', status: 'credited' }));
-    assert.equal(res.status, 403);
+    // Accepted so the provider stops retrying, but no money moves.
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ignored, 'suspended-user');
     assert.equal(await entriesFor(ctx.db, 'offerwallgg:rt-susp:credited'), 0);
   });
 
   it('a postback for a user that does not exist credits nothing', async () => {
     const res = await ctx.request(postback({ userId: 'usr_nope', transactionId: 'rt-nouser', currencyAmount: '1.00', status: 'credited' }));
-    assert.equal(res.status, 404);
+    // Accepted so the provider stops retrying, but no money moves.
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ignored, 'unknown-user');
     assert.equal(await entriesFor(ctx.db, 'offerwallgg:rt-nouser:credited'), 0);
   });
 });

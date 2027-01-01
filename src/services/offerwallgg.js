@@ -64,7 +64,7 @@ export async function handleOfferwallGgPostback(ctx, { query, ip = null }) {
     throw errors.badRequest('Offerwall.GG callback is missing required fields', { missing });
   }
 
-  const parsed = offerwallggPostbackAdapter.parse({ query });
+  const parsed = offerwallggPostbackAdapter.parse({ query, config });
   if (!OFFERWALLGG_STATUSES.includes(parsed.status)) {
     throw errors.badRequest('Offerwall.GG status must be "credited" or "reversed"', { status: parsed.status });
   }
@@ -102,12 +102,26 @@ export async function handleOfferwallGgPostback(ctx, { query, ip = null }) {
 
   const user = await getUserById(db, parsed.externalUserId);
   if (!user) {
+    // A signed callback for a user we do not have is never going to succeed on a
+    // retry, so it is accepted and recorded rather than refused. Their dashboard
+    // checks this endpoint with a made-up user id, and a real 404 there would
+    // show the integration as broken; a refusal would also burn their six
+    // retries on a message that can never be delivered. It is flagged for a
+    // person to look at, and it moves no money.
     await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'unknown-user');
-    throw errors.notFound('Unknown user');
+    await flagActivity(db, {
+      kind: 'offerwallgg_unknown_user', severity: 'high',
+      details: { tx: parsed.tx, userId: parsed.externalUserId, status: parsed.status }, ip,
+    });
+    return { ok: true, credited: false, reversed: false, ignored: 'unknown-user', tx: parsed.tx };
   }
   if (user.status === 'suspended') {
     await markProviderEventProcessed(db, 'offerwallgg', parsed.eventId, 'suspended-user');
-    throw errors.forbidden('User is suspended');
+    await flagActivity(db, {
+      kind: 'offerwallgg_suspended_user', severity: 'high',
+      details: { tx: parsed.tx, userId: user.id, status: parsed.status }, ip,
+    });
+    return { ok: true, credited: false, reversed: false, ignored: 'suspended-user', tx: parsed.tx };
   }
 
   if (parsed.status === 'reversed') return reverseReward(ctx, { parsed, user, ip });

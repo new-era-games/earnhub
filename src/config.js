@@ -83,6 +83,10 @@ export function loadConfig(overrides = {}) {
       // live: the placement is approved and users may be sent to the wall.
       live: bool(env.OFFERWALLGG_LIVE, false),
       secret: env.OFFERWALLGG_SECRET || '',
+      // The placement's display currency, in units per USD. Offerwall.GG sends
+      // currencyAmount in that currency, so this is what turns it into cents.
+      // Must match the "Units per USD earned" value set on the placement.
+      unitsPerUsd: Number(env.OFFERWALLGG_UNITS_PER_USD || 100),
     },
     policies: {
       // Documents every user must hold a current acceptance of, on top of the
