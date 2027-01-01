@@ -1369,14 +1369,17 @@ async function adminRoles(draw) {
     <h3>${t('admin.roles.title')}</h3>
     <p class="tiny muted">${t('admin.roles.note')}</p>
     <div class="scroll-x mt-sm"><table class="table">
-      <thead><tr><th>${t('th.user')}</th><th>${t('admin.roles.role')}</th><th>${t('th.status')}</th><th>${t('admin.roles.since')}</th></tr></thead>
+      <thead><tr><th>${t('th.user')}</th><th>${t('admin.roles.role')}</th><th>${t('th.status')}</th><th>${t('admin.roles.since')}</th><th></th></tr></thead>
       <tbody>${data.admins.map((a) => `<tr>
         <td><div class="title">${esc(a.displayName)}</div><div class="tiny muted">${esc(a.email)}</div></td>
         <td>${canWrite && a.id !== (state.user && state.user.id)
           ? `<select class="input" data-action="set-admin-role" data-id="${esc(a.id)}">${data.roles.map((r) => `<option value="${esc(r.key)}" ${r.key === a.adminRole ? 'selected' : ''}>${esc(r.label[LANG] || r.label.en)}</option>`).join('')}</select>`
           : `<span class="chip off">${esc(label(a.adminRole))}</span>`}</td>
         <td>${esc(a.status)}</td>
-        <td class="tiny muted">${esc((a.createdAt || '').slice(0, 10))}</td></tr>`).join('')}
+        <td class="tiny muted">${esc((a.createdAt || '').slice(0, 10))}</td>
+        <td>${canWrite && a.id !== (state.user && state.user.id)
+          ? `<button class="btn btn-sm" data-action="revoke-admin" data-id="${esc(a.id)}">${t('admin.roles.revoke')}</button>`
+          : ''}</td></tr>`).join('')}
       </tbody></table></div>
   </div>`);
 }
@@ -2443,6 +2446,20 @@ async function handleAction(action, node, form, submitter = null) {
       if (!window.confirm(t('admin.tasks.confirm', { action: verb }))) return;
       await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/status`, { method: 'POST', body: { status } });
       toast(t('admin.tasks.saved'));
+      render();
+      return;
+    }
+    if (action === 'revoke-admin') {
+      const id = node.dataset.id;
+      const note = await askText({
+        title: t('admin.roles.revoke'),
+        hint: t('admin.roles.revokeConfirm'),
+        label: t('admin.roles.revokeNote'),
+        required: true,
+      });
+      if (!note) return;
+      await api(`/api/admin/users/${encodeURIComponent(id)}/revoke-admin`, { method: 'POST', body: { note } });
+      toast(t('admin.roles.revoked'));
       render();
       return;
     }
