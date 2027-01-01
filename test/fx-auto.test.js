@@ -1,7 +1,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from './helpers.js';
-import { refreshFxRate, getPlatformSettings, fxRefreshDue, fetchEgpRate, FX_SOURCES } from '../src/services/platform-settings.js';
+import { refreshFxRate, getPlatformSettings, fxRefreshDue, fetchEgpRate, updatePlatformSettings, FX_SOURCES } from '../src/services/platform-settings.js';
 import { runScheduledSweep } from '../src/services/cron.js';
 
 const okFetch = (rate) => async (url) => ({
@@ -97,5 +97,28 @@ describe('the USD/EGP display rate refreshes itself once a day', () => {
     assert.equal(meta.body.fx.egpPerUsd, 54.1);
     assert.equal(meta.body.fx.source, 'auto');
     assert.equal(meta.body.fx.stale, true);
+  });
+
+  it('every rate change is written down with the value it replaced', async () => {
+    await refreshFxRate(ctx.db, { fetchImpl: okFetch(54.1) });
+    const before = (await getPlatformSettings(ctx.db)).fxEgpPerUsd;
+    await refreshFxRate(ctx.db, { fetchImpl: okFetch(53.45) });
+    const rows = await ctx.db.all("SELECT action, details FROM admin_audit_log WHERE action = 'fx.rate_changed' ORDER BY created_at DESC, rowid DESC");
+    assert.ok(rows.length >= 2, 'both changes are recorded');
+    const latest = JSON.parse(rows[0].details);
+    assert.equal(latest.from, before);
+    assert.equal(latest.to, 53.45);
+    assert.equal(latest.trigger, 'auto');
+  });
+
+  it('a rate an admin types in is recorded as manual, with who set it', async () => {
+    const admin = await ctx.makeAdmin();
+    await updatePlatformSettings(ctx.db, { id: admin.user.id }, { fxEgpPerUsd: 53.9 });
+    const row = await ctx.db.get("SELECT admin_user_id, details FROM admin_audit_log WHERE action = 'fx.rate_changed' ORDER BY created_at DESC, rowid DESC LIMIT 1");
+    const details = JSON.parse(row.details);
+    assert.equal(details.trigger, 'manual');
+    assert.equal(details.to, 53.9);
+    assert.equal(details.from, 53.45);
+    assert.equal(row.admin_user_id, admin.user.id);
   });
 });
