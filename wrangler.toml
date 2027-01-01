@@ -17,6 +17,8 @@ CPX_ENABLED = "false"
 # Offerwall.GG: enabled on staging for end-to-end tests only. The secret is a
 # Worker secret; this flag alone cannot credit anything without it.
 OFFERWALLGG_ENABLED = "true"
+# Placement currency: Nova, 100 Nova = 1 USD. Must match the panel setting.
+OFFERWALLGG_UNITS_PER_USD = "100"
 COOKIE_SAMESITE = "Lax"
 
 # Staging database, created 2026-12-29. The production database

@@ -50,7 +50,7 @@ describe('two requests at once still move money once', () => {
   });
 
   it('the same postback delivered twice at once credits once', async () => {
-    const params = { userId: user.body.user.id, transactionId: 'race-tx-1', currencyAmount: '10.00', status: 'credited' };
+    const params = { userId: user.body.user.id, transactionId: 'race-tx-1', currencyAmount: '1000', status: 'credited' };
     const q = new URLSearchParams(params);
     q.set('signature', offerwallggSignature({
       userId: params.userId, transactionId: params.transactionId, currencyAmount: params.currencyAmount,

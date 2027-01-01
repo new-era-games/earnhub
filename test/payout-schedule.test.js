@@ -24,7 +24,7 @@ describe('payout schedule and reversal safety', () => {
     const reg = await ctx.register('sched@test.local');
     token = reg.body.token; userId = reg.body.user.id;
     admin = await ctx.makeAdmin();
-    await ctx.request(signed({ userId, transactionId: 's-1', currencyAmount: '10.00', status: 'credited' }));
+    await ctx.request(signed({ userId, transactionId: 's-1', currencyAmount: '1000', status: 'credited' }));
   });
 
   const wallet = async () => (await ctx.request('/api/wallet', { token })).body.wallet.balances;
@@ -70,7 +70,7 @@ describe('payout schedule and reversal safety', () => {
     const before = await wallet();
     assert.equal(before.availableCents, start.availableCents - 800);
 
-    const reversed = await ctx.request(signed({ userId, transactionId: 's-1', currencyAmount: '-10.00', status: 'reversed' }));
+    const reversed = await ctx.request(signed({ userId, transactionId: 's-1', currencyAmount: '-1000', status: 'reversed' }));
     assert.equal(reversed.status, 200);
     const after = await wallet();
     assert.ok(after.availableCents >= 0, 'available never goes negative');

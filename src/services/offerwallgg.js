@@ -64,7 +64,7 @@ export async function handleOfferwallGgPostback(ctx, { query, ip = null }) {
     throw errors.badRequest('Offerwall.GG callback is missing required fields', { missing });
   }
 
-  const parsed = offerwallggPostbackAdapter.parse({ query });
+  const parsed = offerwallggPostbackAdapter.parse({ query, config });
   if (!OFFERWALLGG_STATUSES.includes(parsed.status)) {
     throw errors.badRequest('Offerwall.GG status must be "credited" or "reversed"', { status: parsed.status });
   }

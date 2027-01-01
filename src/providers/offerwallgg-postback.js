@@ -28,15 +28,31 @@ export function offerwallggSignature({ userId, transactionId, currencyAmount }, 
   return hmacHex(secret, `${userId}:${transactionId}:${currencyAmount}`);
 }
 
-/** Decimal string to integer cents. Credits round down, reversals round up. */
-export function offerwallggToCents(value, { roundUp = false } = {}) {
+/**
+ * The placement's display currency, in units per USD. Offerwall.GG sends
+ * `currencyAmount` in that currency, not in dollars: a placement set to 1,000
+ * units per USD sends 1,000 for a $1 conversion. Reading that number as dollars
+ * would credit 1,000x too much, so the conversion is always divided by the
+ * configured rate. The default, 100, is the Nova rate (100 Nova = $1).
+ */
+export const OFFERWALLGG_DEFAULT_UNITS_PER_USD = 100;
+
+/**
+ * Decimal string in the placement's currency to integer cents.
+ * Credits round down, reversals round up, so a reversal always takes back at
+ * least what the credit added.
+ */
+export function offerwallggToCents(value, { roundUp = false, unitsPerUsd = OFFERWALLGG_DEFAULT_UNITS_PER_USD } = {}) {
   const str = String(value ?? '').trim();
-  if (!/^-?\d+(\.\d{1,4})?$/.test(str)) return null;
+  if (!/^-?\d+(\.\d{1,6})?$/.test(str)) return null;
+  const perUsd = Number(unitsPerUsd);
+  if (!Number.isFinite(perUsd) || perUsd <= 0) return null;
   const negative = str.startsWith('-');
   const [whole, frac = ''] = (negative ? str.slice(1) : str).split('.');
-  const micros = Number(whole) * 10000 + Number((frac + '0000').slice(0, 4));
+  const micros = Number(whole) * 1000000 + Number((frac + '000000').slice(0, 6));
   if (!Number.isSafeInteger(micros)) return null;
-  const cents = roundUp ? Math.ceil(micros / 100) : Math.floor(micros / 100);
+  const exactCents = (micros / 1000000) / perUsd * 100;
+  const cents = roundUp ? Math.ceil(exactCents) : Math.floor(exactCents);
   if (!Number.isFinite(cents)) return null;
   return negative ? -cents : cents;
 }
@@ -60,7 +76,7 @@ export const offerwallggPostbackAdapter = {
     if (!expected) return { ok: false, reason: 'MISSING_SIGNATURE' };
     return safeEqualHex(expected, provided) ? { ok: true } : { ok: false, reason: 'BAD_SIGNATURE' };
   },
-  parse({ query }) {
+  parse({ query, config }) {
     const status = String(query?.status ?? '').trim().toLowerCase();
     const rawAmount = String(query?.currencyAmount ?? query?.amount ?? '').trim();
     const reversal = status === 'reversed';
@@ -71,7 +87,10 @@ export const offerwallggPostbackAdapter = {
       status,
       test: String(query?.test ?? '0').trim() === '1',
       amountRaw: rawAmount,
-      amountCents: offerwallggToCents(rawAmount, { roundUp: reversal }),
+      amountCents: offerwallggToCents(rawAmount, {
+        roundUp: reversal,
+        unitsPerUsd: config?.offerwallgg?.unitsPerUsd ?? OFFERWALLGG_DEFAULT_UNITS_PER_USD,
+      }),
       currencyName: String(query?.currencyName ?? '').trim(),
       offerId: String(query?.offerId ?? '').trim(),
       offerName: String(query?.offerName ?? '').trim(),

@@ -59,30 +59,30 @@ describe('offerwall.gg postbacks', () => {
   });
 
   test('credits a conversion straight to available', async () => {
-    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '0.2357', status: 'credited' }));
+    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '250', status: 'credited' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.credited, true);
     const w = await wallet();
-    assert.equal(w.availableCents, 23);
+    assert.equal(w.availableCents, 250);
     assert.equal(w.pendingCents, 0);
   });
 
   test('a duplicate credit is a no-op', async () => {
-    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '0.2357', status: 'credited' }));
+    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '250', status: 'credited' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.duplicate, true);
-    assert.equal((await wallet()).availableCents, 23);
+    assert.equal((await wallet()).availableCents, 250);
   });
 
   test('a test callback never credits', async () => {
     const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-test', currencyAmount: '5.00', status: 'credited', test: '1' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.test, true);
-    assert.equal((await wallet()).availableCents, 23);
+    assert.equal((await wallet()).availableCents, 250);
   });
 
   test('a reversal takes back exactly the credited amount', async () => {
-    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '-0.2357', status: 'reversed' }));
+    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '-250', status: 'reversed' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.reversed, true);
     const w = await wallet();
@@ -90,7 +90,7 @@ describe('offerwall.gg postbacks', () => {
   });
 
   test('a redelivered reversal is a no-op', async () => {
-    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '-0.2357', status: 'reversed' }));
+    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-1', currencyAmount: '-250', status: 'reversed' }));
     assert.equal(res.status, 200);
     assert.equal(res.body.duplicate, true);
     assert.equal((await wallet()).availableCents, 0);
@@ -106,5 +106,20 @@ describe('offerwall.gg postbacks', () => {
   test('an unknown user is refused after the signature check', async () => {
     const res = await ctx.request(signed({ userId: 'usr_doesnotexist', transactionId: 'tx-2', currencyAmount: '1.00', status: 'credited' }));
     assert.equal(res.status, 404);
+  });
+
+  test('currencyAmount is read in the placement currency, not in dollars', async () => {
+    // The placement is Nova at 100 per USD, so 1000 units is $10, not $1000.
+    const res = await ctx.request(signed({ userId: user.id, transactionId: 'tx-units', currencyAmount: '1000', status: 'credited' }));
+    assert.equal(res.status, 200);
+    assert.equal(res.body.amountCents, 1000);
+  });
+
+  test('a placement on 1,000 units per USD credits a tenth of the number', async () => {
+    const off = await makeApp({ OFFERWALLGG_ENABLED: 'true', OFFERWALLGG_SECRET: SECRET, OFFERWALLGG_UNITS_PER_USD: '1000' });
+    const reg = await off.register('owgg1000@test.local');
+    const res = await off.request(signed({ userId: reg.body.user.id, transactionId: 'tx-u1000', currencyAmount: '1000', status: 'credited' }));
+    assert.equal(res.status, 200);
+    assert.equal(res.body.amountCents, 100);
   });
 });
