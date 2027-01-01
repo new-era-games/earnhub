@@ -217,6 +217,12 @@ written), and any call at all when `BOOTSTRAP_SECRET` is unset (503
 It is blocked while maintenance mode is on, because that switch refuses every API
 route but health. Lift the pause first if both are needed.
 
+The same guard covers an address change: `POST /api/bootstrap/change-admin-email`
+with `{"email":"<current>","newEmail":"<new>"}`. It keeps the same account, id and
+role, marks the new address unverified, refuses an address another account holds,
+revokes every session, and writes `admin.email_changed` to the audit log plus a
+high-severity activity row. Tests: `test/admin-recovery.test.js`.
+
 ### 2. Personal data is exposed
 
 See "If personal data is exposed" above. The short version: contain, then write

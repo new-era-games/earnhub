@@ -9,7 +9,7 @@ import { checkLoginRateLimit, checkSignupRateLimit, scoreSignup, flagActivity } 
 import { recordAcceptances } from './policies.js';
 import { REQUIRED_AT_SIGNUP, requiredPolicies } from '../content/policies.js';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function publicUser(user) {
   return {
