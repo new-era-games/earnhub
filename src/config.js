@@ -80,6 +80,14 @@ export function loadConfig(overrides = {}) {
       live: bool(env.OFFERWALLGG_LIVE, false),
       secret: env.OFFERWALLGG_SECRET || '',
     },
+    policies: {
+      // Documents every user must hold a current acceptance of, on top of the
+      // built-in terms and privacy. Empty by default: adding `rewards` here is
+      // what would make a rewards wording change require a fresh acceptance
+      // from every existing user, so it is a switch, not an edit.
+      extraRequired: (env.POLICIES_EXTRA_REQUIRED || '')
+        .split(',').map((s) => s.trim()).filter(Boolean),
+    },
     moonetix: {
       // Moonetix stays off until an offerwall exists and the owner turns it on.
       // MOONETIX_ENABLED must be true AND the postback key present. The key is

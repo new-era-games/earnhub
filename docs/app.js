@@ -176,6 +176,50 @@ async function refreshCsrf() {
   }
 }
 
+// The server sends a code and an English message. The interface shows its own
+// sentence for the codes a person can actually hit, in their language, and falls
+// back to the server's message for anything else: a raw code is never shown.
+const ERROR_COPY = {
+  WITHDRAWALS_DISABLED: {
+    en: 'Withdrawals are not open yet. Nothing was requested and no money moved.',
+    ar: 'السحب لسه مقفول. مفيش طلب اتقدم ومفيش فلوس اتحركت.',
+  },
+  EMAIL_NOT_CONFIGURED: {
+    en: 'This needs an email provider, and none is configured yet. Nothing was sent.',
+    ar: 'ده محتاج مزود إيميل، ولسه مفيش واحد متظبط. مفيش أى رسالة اتبعتت.',
+  },
+  RATE_LIMITED: {
+    en: 'Too many attempts. Wait a few minutes and try again.',
+    ar: 'محاولات كتير. استنى شوية وجرب تانى.',
+  },
+  CONSENT_REQUIRED: {
+    en: 'Accept the current policies first.',
+    ar: 'اقبل السياسات الحالية الأول.',
+  },
+  TASK_REQUIREMENT_NOT_MET: {
+    en: 'This task needs one more thing on your account before you can claim it.',
+    ar: 'المهمة دى محتاجة حاجة كمان فى حسابك قبل ما تقدر تاخدها.',
+  },
+  PROVIDER_VERIFICATION_REQUIRED: {
+    en: 'This task is verified by a provider that is not active yet.',
+    ar: 'المهمة دى بيتحقق منها مزود لسه مش مفعّل.',
+  },
+  INVALID_DESTINATION: {
+    en: 'That destination does not look valid for the chosen method.',
+    ar: 'الوجهة دى مش صحيحة للطريقة اللى اخترتها.',
+  },
+  NETWORK_MISMATCH: {
+    en: 'The address belongs to a different network than the one you chose.',
+    ar: 'العنوان بتاع شبكة تانية غير اللى اخترتها.',
+  },
+};
+
+function errorText(code, fallback) {
+  const copy = ERROR_COPY[code];
+  if (copy) return copy[LANG] || copy.en;
+  return fallback;
+}
+
 async function api(path, { method = 'GET', body, retryCsrf = true } = {}) {
   if (state.mode === 'preview') {
     const snap = await loadSnapshot();
@@ -205,7 +249,8 @@ async function api(path, { method = 'GET', body, retryCsrf = true } = {}) {
     if (res.status === 403 && e.code === 'CSRF_REQUIRED' && retryCsrf && method !== 'GET' && method !== 'HEAD') {
       if (await refreshCsrf()) return api(path, { method, body, retryCsrf: false });
     }
-    throw new ApiError(res.status, e.code || 'ERROR', e.message || t('api.failed', { status: res.status }), e.details);
+    throw new ApiError(res.status, e.code || 'ERROR',
+      errorText(e.code, e.message || t('api.failed', { status: res.status })), e.details);
   }
   return data;
 }
@@ -280,6 +325,7 @@ async function render() {
   }
   await refreshUnread();
   renderTopbar();
+  renderConsentBanner();
   renderTabbar(route);
   view.innerHTML = `<div class="card"><p class="muted">${t('loading')}</p></div>`;
   try {
@@ -301,6 +347,33 @@ async function refreshUnread() {
   } catch {
     state.unread = 0;
   }
+}
+
+// A stale policy acceptance has to be visible wherever the person is, not only
+// on the policies screen: a user who never opens that page would otherwise keep
+// earning with an acceptance that no longer matches the published version.
+async function refreshConsent() {
+  if (!state.user) { state.consent = null; return; }
+  try {
+    state.consent = await api(`/api/policies/status?lang=${LANG}`);
+  } catch {
+    state.consent = null;
+  }
+}
+
+function renderConsentBanner() {
+  const holder = el('consent-banner');
+  if (!holder) return;
+  const pending = state.consent && state.consent.needsAcceptance ? state.consent.needsAcceptance : [];
+  if (!pending.length) { holder.innerHTML = ''; holder.hidden = true; return; }
+  holder.hidden = false;
+  holder.innerHTML = `
+    <div class="card gold tight">
+      <div class="row between">
+        <span class="small">${esc(t('policies.banner'))}</span>
+        <a class="btn btn-sm btn-gold" href="#/policies">${esc(t('policies.bannerAction'))}</a>
+      </div>
+    </div>`;
 }
 
 function renderTopbar() {
@@ -2407,6 +2480,7 @@ window.addEventListener('hashchange', render);
     } catch {
       state.user = null;
     }
+    await refreshConsent();
   }
   if (!location.hash) {
     location.hash = ADMIN_ONLY ? (state.user ? '#/admin' : '#/login') : (state.user ? '#/dashboard' : '#/');

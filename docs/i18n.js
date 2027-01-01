@@ -765,6 +765,8 @@ export const DICT = {
   'policies.effective': { en: 'Effective {date}', ar: 'سارية من {date}' },
   'policies.read': { en: 'Read', ar: 'اقرأ' },
   'policies.back': { en: 'All documents', ar: 'كل المستندات' },
+  'policies.banner': { en: 'A policy you accepted has a new version. Accept it to keep earning.', ar: 'فيه نسخة جديدة من سياسة قبلتها. اقبلها عشان تكمّل.' },
+  'policies.bannerAction': { en: 'Review and accept', ar: 'راجع واقبل' },
   'policies.acceptRequired': { en: 'You need to accept the updated documents to keep earning.', ar: 'محتاج تقبل المستندات المحدّثة عشان تكمّل كسب.' },
   'policies.accept': { en: 'I accept', ar: 'أوافق' },
   'policies.accepted': { en: 'Accepted. Thank you.', ar: 'تم القبول. شكراً.' },

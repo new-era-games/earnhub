@@ -1,7 +1,7 @@
 import { errors } from '../core/errors.js';
 import { newId } from '../core/ids.js';
 import { nowIso } from '../db/repo.js';
-import { POLICY_DOCS, POLICY_KEYS, REQUIRED_AT_SIGNUP, POLICY_REVIEW_ITEMS, docFor } from '../content/policies.js';
+import { POLICY_DOCS, POLICY_KEYS, REQUIRED_AT_SIGNUP, requiredPolicies, POLICY_REVIEW_ITEMS, docFor } from '../content/policies.js';
 
 // Terms and policies are versioned content, not free text on a page. A version
 // is published once per language with a fixed body; a user's acceptance is
@@ -71,10 +71,10 @@ export async function getDocument(db, key, lang = 'en') {
 }
 
 /** Which required documents the user has accepted at their current version. */
-export async function consentStatus(db, userId, lang = 'en') {
+export async function consentStatus(db, userId, lang = 'en', extraRequired = []) {
   const l = lang === 'ar' ? 'ar' : 'en';
   const required = [];
-  for (const key of REQUIRED_AT_SIGNUP) {
+  for (const key of requiredPolicies(extraRequired)) {
     const current = await db.get(
       `SELECT version, title FROM policy_versions WHERE doc_key = ? AND lang = ? AND published = 1
         ORDER BY version DESC LIMIT 1`, [key, l],

@@ -511,6 +511,21 @@ export const POLICY_DOCS = [
 export const POLICY_KEYS = POLICY_DOCS.map((d) => d.key);
 export const REQUIRED_AT_SIGNUP = ['terms', 'privacy'];
 
+/**
+ * The documents a user must hold a current acceptance of.
+ *
+ * The default stays exactly as it is: terms and privacy. A deployment may add
+ * documents (for example `rewards`, when a wording change in it is material) by
+ * setting POLICIES_EXTRA_REQUIRED. That is a deliberate switch rather than an
+ * edit, because adding a document here makes every existing user accept it
+ * before they can continue.
+ */
+export function requiredPolicies(extra = []) {
+  const list = Array.isArray(extra) ? extra : String(extra || '').split(',');
+  const wanted = list.map((k) => String(k).trim()).filter((k) => POLICY_KEYS.includes(k));
+  return [...new Set([...REQUIRED_AT_SIGNUP, ...wanted])];
+}
+
 export function docFor(key, lang) {
   const doc = POLICY_DOCS.find((d) => d.key === key);
   if (!doc) return null;

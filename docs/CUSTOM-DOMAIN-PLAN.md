@@ -87,3 +87,44 @@ Before any of this happens the owner confirms:
 2. who holds the registrar account and the Cloudflare zone,
 3. the window (a low-traffic time; the switch forces one re-login if the cookie name changes),
 4. that the domain's mail/other records are not affected.
+
+## What a zone unlocks that a *.pages.dev host cannot
+
+| protection | today | with a zone |
+| --- | --- | --- |
+| WAF rules | impossible: a `*.pages.dev` host is not a zone this account owns | managed rules plus custom rules on the zone |
+| Bot fight / challenge | application-layer guard only (`guardRequest`) | Cloudflare Bot Management, challenge on `/api/auth/*` |
+| Rate limiting at the edge | in-app limits (login 8/window, signup 10/hour) | edge rate limits per IP and per path, before the Worker runs |
+| HSTS preload | header present, preload not submitted | preload submission is a decision once the domain is stable |
+| Cookies | `__Host-` prefix unusable on a shared host | `__Host-eh_session` becomes possible |
+| Email sender | `earnhub.invalid` sender refused by providers | SPF/DKIM/DMARC on the real domain |
+
+## Cost options, before any purchase
+
+| option | yearly | notes |
+| --- | --- | --- |
+| registrar domain (`.com`) | roughly 10-15 USD | the only unavoidable cost |
+| Cloudflare Free plan | 0 | DNS, TLS, basic WAF managed rules, rate limiting (limited rules) |
+| Cloudflare Pro | roughly 240 USD | better managed WAF rules, more rate-limit rules |
+| Email (Resend free tier) | 0 | 3,000 messages/month, one verified sender |
+
+The recommendation is the registrar fee plus the Free plan: it is enough for WAF
+rules, TLS and the cookie prefix. Pro is a later decision if traffic justifies it.
+
+## CSP and HSTS, as they stand today
+
+The build already emits, per page, a strict CSP with a SHA-256 hash for every
+inline script (`script-src 'self' 'sha256-…'`), `frame-ancestors 'none'`,
+`base-uri 'none'`, `form-action 'self'` and `object-src 'none'`, plus
+`Strict-Transport-Security: max-age=63072000; includeSubDomains`. On a custom
+domain the only change is adding the domain to `connect-src`/`form-action` if the
+API moves to a subdomain, and deciding whether to submit HSTS preload.
+
+## External monitoring, without buying anything
+
+`.github/workflows/uptime.yml` runs every 15 minutes from GitHub's runners, which
+are outside the deployment: it calls `GET /api/health` three times with a
+10-second timeout each and fails the run when the endpoint does not answer
+`ok: true`. A failed run is visible in the repository and can notify by email.
+Set the repository variable `HEALTH_URL` to point it at the production host once
+one exists; until then it watches staging.

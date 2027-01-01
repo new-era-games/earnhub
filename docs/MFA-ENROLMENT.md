@@ -69,3 +69,27 @@ and codes are replaced.
   decision for the owner, and forcing it today would lock every existing admin
   out at once.
 - No recovery code has been generated for a real account.
+
+
+## Gradual rollout, without forcing anyone
+
+`GET /api/admin/mfa/roster` (capability `mfa.read`) lists every active admin with
+`mfaEnabled`, `confirmedAt` and `unusedRecoveryCodes`, plus `enrolled`, `total`
+and `enforced: false`. It is the progress board for a rollout one person at a
+time, and it cannot enrol anybody.
+
+Order that keeps the panel reachable at every step:
+
+1. **One super_admin first**, and only that person's own account. If their phone
+   is lost before anyone else is enrolled, the other super_admin can still get in.
+2. **The second super_admin.** Never have zero unenrolled super_admins.
+3. **finance_admin**, because the money actions are the ones MFA protects.
+4. **operations_admin**, then **support_admin**, then **read_only** (which gains
+   nothing but loses nothing).
+5. After each person: `mfa/status` shows `enabled: true`, `unusedRecoveryCodes: 8`,
+   and the roster count goes up by one.
+
+Forcing it for everybody at once is deliberately not done: if the first admin to
+enrol loses their device before the second enrols, and no recovery codes were
+stored offline, the panel is unreachable until someone edits the database by hand.
+The last-resort SQL for that is in the recovery section above.

@@ -7,7 +7,7 @@ import {
 } from '../db/repo.js';
 import { checkLoginRateLimit, checkSignupRateLimit, scoreSignup, flagActivity } from './fraud.js';
 import { recordAcceptances } from './policies.js';
-import { REQUIRED_AT_SIGNUP } from '../content/policies.js';
+import { REQUIRED_AT_SIGNUP, requiredPolicies } from '../content/policies.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -60,7 +60,8 @@ export async function registerUser(ctx, input) {
   // user agent of this request. Without it, no account is created.
   const consent = input.acceptedPolicies;
   const accepted = Array.isArray(consent) ? consent : [];
-  const missing = REQUIRED_AT_SIGNUP.filter((key) => !accepted.includes(key));
+  const requiredNow = requiredPolicies(input.extraRequiredPolicies || []);
+  const missing = requiredNow.filter((key) => !accepted.includes(key));
   if (missing.length) {
     throw errors.badRequest(
       'You must accept the Terms of Service and the Privacy Policy to create an account',
@@ -99,7 +100,7 @@ export async function registerUser(ctx, input) {
     updatedAt: now,
   };
   await insertUser(db, user);
-  await recordAcceptances(db, user, REQUIRED_AT_SIGNUP, {
+  await recordAcceptances(db, user, requiredNow, {
     ip: input.ip ?? null, userAgent: input.userAgent ?? null,
   });
   await scoreSignup(db, config, { ip: input.ip, userId: user.id });

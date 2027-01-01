@@ -41,6 +41,8 @@ export const CAPABILITIES = {
   'policies.write': ['super_admin'],
   'fraud.read': ['super_admin', 'finance_admin', 'operations_admin', 'read_only'],
   'mfa.self': ['super_admin', 'finance_admin', 'support_admin', 'operations_admin', 'read_only'],
+  // Who has enrolled and who has not. Read-only, and it cannot enrol anyone.
+  'mfa.read': ['super_admin', 'read_only'],
 };
 
 export const ALL_CAPABILITIES = Object.keys(CAPABILITIES);
