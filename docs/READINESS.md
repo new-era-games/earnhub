@@ -21,7 +21,7 @@ below). Every item carries evidence that can be opened.
 | 9 | Six payout methods, state machine and validation | done | blocked-owner | test/network-guards.test.js; docs/WITHDRAWAL-METHODS-VERIFICATION.md |
 | 10 | Fees, minimum, hold and payout schedule | done | done | test/fees-fx.test.js, test/payout-schedule.test.js, test/policy-rules.test.js |
 | 11 | Admin panel and role capabilities | done | done | test/admin-authorization-matrix.test.js (51 routes), test/admin-roles.test.js |
-| 12 | Admin MFA and recovery | done | not-started | test/mfa-enrolment.test.js (8 tests); docs/MFA-ENROLMENT.md |
+| 12 | Admin MFA and recovery | done | not-started | test/mfa-enrolment.test.js, test/client-api-headers.test.js; walked in a browser on staging: enrol, confirm, turn off by authenticator code and by recovery code |
 | 13 | Support tickets and replies | done | done | test/admin-support.test.js, test/email-plumbing.test.js |
 | 14 | In-app notifications | done | done | test/phase16.test.js, E2E step "notifications read" |
 | 15 | Policies, versions and acceptance | done | blocked-owner | test/policies.test.js, test/policy-versions.test.js |
@@ -34,6 +34,11 @@ below). Every item carries evidence that can be opened.
 | 22 | Data export and retention | done | done | test/account-export.test.js, test/retention.test.js; the Profile download verified in a browser |
 | 23 | Custom domain | missing | blocked-owner | none: the account has no zone, so no DNS, no WAF and no branded address |
 | 24 | Provider activation and real traffic | done | blocked-owner | test/providers.test.js, admin Providers panel with the four conditions |
+
+The red-team pass (docs/LEGAL-REVIEW.md, test/redteam.test.js, test/resilience.test.js)
+changed no readiness line: it fixed four defects inside items already marked done,
+and its finding about the payout panel and the two-factor panel is why item 12 now
+carries a browser walk as evidence instead of a test file alone.
 
 Engineering readiness: **95.8%** (23/24 done, 1 missing)
 Launch readiness: **50%** (12/24 items both engineered and switched on)

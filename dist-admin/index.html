@@ -2084,6 +2084,14 @@ async function refreshCsrf() {
 // sentence for the codes a person can actually hit, in their language, and falls
 // back to the server's message for anything else: a raw code is never shown.
 const ERROR_COPY = {
+  MFA_REQUIRED: {
+    en: 'This action needs your authenticator code. Type it and try again.',
+    ar: 'الإجراء ده محتاج كود من تطبيق المصادقة. اكتبه وجرب تانى.',
+  },
+  MFA_INVALID: {
+    en: 'That code is not valid. Check the app and type the current one.',
+    ar: 'الكود ده مش صحيح. شوف التطبيق واكتب الكود الحالى.',
+  },
   WITHDRAWALS_DISABLED: {
     en: 'Withdrawals are not open yet. Nothing was requested and no money moved.',
     ar: 'السحب لسه مقفول. مفيش طلب اتقدم ومفيش فلوس اتحركت.',
