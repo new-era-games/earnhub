@@ -293,7 +293,55 @@ export const MIGRATIONS = [
   { version: 18, name: 'policy_acceptance_language', up: migrateAcceptanceLanguage },
   { version: 19, name: 'withdrawal_fx_provenance', up: migrateWithdrawalFxProvenance },
   { version: 20, name: 'manual_payout_methods', up: migrateManualPayoutMethods },
+  { version: 21, name: 'payout_eta_defaults', up: migratePayoutEtaDefaults },
+  { version: 22, name: 'payout_eta_floor', up: migratePayoutEtaFloor },
 ];
+
+/**
+ * A manual transfer always takes at least a review, so "0 days" is not an
+ * answer the screen can show. Methods still sitting at 0 get a real estimate.
+ */
+async function migratePayoutEtaFloor(db) {
+  const ETA = {
+    eg_instapay: [1, 2],
+    eg_instapay_bank: [1, 3],
+    eg_vodafone_cash: [1, 2],
+    usdt_binance: [1, 3],
+    usdt_bybit: [1, 3],
+    usdt_faucetpay: [1, 3],
+  };
+  for (const [id, [min, max]] of Object.entries(ETA)) {
+    await db.run(
+      'UPDATE withdrawal_methods SET eta_days_min = ?, eta_days_max = ? WHERE id = ? AND (eta_days_min IS NULL OR eta_days_min = 0)',
+      [min, max, id],
+    );
+  }
+}
+
+/**
+ * How long each manual transfer is expected to take. The user is shown this
+ * before confirming, so it cannot be left blank: a withdrawal screen with no
+ * arrival time invites a promise the platform has not made. These are estimates
+ * for a person sending the transfer by hand, and an admin can change them.
+ */
+async function migratePayoutEtaDefaults(db) {
+  const ETA = {
+    eg_instapay: [1, 2],
+    eg_instapay_bank: [1, 3],
+    eg_vodafone_cash: [1, 2],
+    usdt_binance: [1, 3],
+    usdt_bybit: [1, 3],
+    usdt_faucetpay: [1, 3],
+  };
+  for (const [id, [min, max]] of Object.entries(ETA)) {
+    await db.run(
+      // A stored 0 means "not decided yet", not "same day": a manual transfer
+      // always takes at least a review. Anything an admin set above zero stays.
+      'UPDATE withdrawal_methods SET eta_days_min = ?, eta_days_max = ? WHERE id = ? AND (eta_days_min IS NULL OR eta_days_min = 0)',
+      [min, max, id],
+    );
+  }
+}
 
 /**
  * Every payout method is manual in this phase: a person reviews the request,
