@@ -102,6 +102,7 @@ export async function registerUser(ctx, input) {
   await insertUser(db, user);
   await recordAcceptances(db, user, requiredNow, {
     ip: input.ip ?? null, userAgent: input.userAgent ?? null,
+    lang: input.lang === 'ar' ? 'ar' : 'en',
   });
   await scoreSignup(db, config, { ip: input.ip, userId: user.id });
   await flagActivity(db, { userId: user.id, kind: 'signup', severity: 'info', ip: input.ip });

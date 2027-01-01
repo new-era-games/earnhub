@@ -99,3 +99,20 @@ Status as of 2027-01-01, staging only. Production has not been touched.
 4. Owner's written approval (I3) before production.
 
 Everything else can move in parallel.
+
+## Closed in the 7:57 sprint (items that were not on the 40)
+
+| # | item | state | evidence |
+| --- | --- | --- | --- |
+| J1 | A way to stop the platform in an incident | done | `MAINTENANCE_MODE`: 503 everywhere except health, health says `maintenance: true`, the sweep skips. `test/activation-guards.test.js`, `test/ops-switches.test.js`, exercised live on staging |
+| J2 | Guards against unintended activation | done | withdrawals closed → refused with no row and no entry; a provider without a secret is inactive and its postback credits nothing; a method cannot go live without a test reference; a crypto payout cannot go to the wrong network |
+| J3 | Recovery after a pause without a duplicate | done | the same idempotency key replays as a duplicate after the pause lifts, and the entry count does not move |
+| J4 | The language of an acceptance | done | migration 18 adds `lang`; sign-up and the accept route both record it; an existing acceptance is never overwritten |
+| J5 | Every sentence of the three drafts checked against behaviour | done | `docs/POLICY-VERIFICATION.md` |
+| J6 | The domain and email specifications, down to the record | done | `docs/DOMAIN-SETUP.md`, `docs/RESEND-SETUP.md` |
+| J7 | A safe test protocol for each of the six payout routes | done | `docs/WITHDRAWAL-METHODS-VERIFICATION.md`, the protocol section |
+
+The 40-item list stands at 13 done and 27 open. Three of the open ones moved from
+"unknown" to "ready with an exact procedure": A2/A3 (email), D2–D6 (domain), F2/F3
+(the six transfers). None of them is done, and none is blocked by anything except
+the owner's accounts and purchases.

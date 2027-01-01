@@ -114,3 +114,50 @@ unset fee can never be read as "free".
 
 Steps 3 and 5 above, for each of the six methods. That is six real transfers of
 the minimum, and it is the owner's money and the owner's decision.
+
+## A safe test protocol for each of the six routes
+
+Rules for every one of them, before anything else:
+
+- **No real transfer happens in a test.** Each protocol below ends at the point
+  where money would leave, and records the reference the provider *would* receive.
+- The platform never pays by itself: an admin approves, and a payout is recorded
+  with a provider reference. A test uses a reference that is visibly a test.
+- The minimum amount is the test amount, so a mistake costs the least.
+- After each test, `scripts/audit-ledger.mjs` must show the account's balance
+  unchanged apart from the intended entries.
+
+| # | method | beneficiary check | fee and limits to confirm | failure states to force | proof of payment |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `eg_vodafone_cash` (mobile wallet, EGP) | a phone number in the Egyptian format; the wallet name must match the account holder | fee 0.1% min 0.50 max 20 EGP; 70,000 EGP per transfer, 120,000/day, 400,000/month (source: instapay.eg, to be confirmed for wallets) | wrong-length number, a number that is not registered, a wallet at its daily limit | the provider's SMS reference plus a screenshot of the transfer, stored against the withdrawal id |
+| 2 | `eg_instapay` (instant payment, EGP) | an InstaPay address (IPA) or a linked phone; the receiving name must match | same fee and limits as above | an IPA that does not exist, a bank that is down, a transfer that stays pending past the stated ETA | the InstaPay reference from the bank statement |
+| 3 | `eg_instapay_bank` (bank transfer, EGP) | IBAN plus the account holder's name; the name must match the account | same fee and limits; **blocked in the panel** until InstaPay confirms the route | an IBAN that fails its checksum, a closed account, a name mismatch | the bank's own transfer receipt |
+| 4 | `usdt_bybit` (USDT, any country) | a wallet address plus the network the user explicitly confirmed (TRC20 or ERC20) | network fee paid by us; confirm Bybit's minimum withdrawal and its own fee | a wrong-network address, a dust amount under the exchange minimum, a frozen account | the exchange's transaction hash |
+| 5 | `usdt_faucetpay` (USDT, any country) | a FaucetPay username or email | FaucetPay's minimum and fee; confirm the receiving currency | a username that does not exist, a currency mismatch | the FaucetPay transaction id |
+| 6 | `usdt_binance` (USDT, any country) | an address plus the network (TRC20, ERC20 or BEP20) | Binance's minimum and fee per network | a BEP20 address sent as ERC20 (the guard must refuse before sending), a memo-required network | the exchange's transaction hash |
+
+### The safe sequence per method
+
+1. Admin moves the method to `configured` with its fee, minimum and expected time.
+2. Admin records a **test transfer reference** and moves it to `tested`. The panel
+   refuses `live` without that reference (`test/activation-guards.test.js`).
+3. One test withdrawal at the minimum amount, to the owner's own destination,
+   approved by the admin, and a payout recorded with a reference that starts
+   `TEST-`.
+4. Check the ledger: the hold, the reserved move, the payout record, the fee line.
+5. Reverse the test in the ledger with a written reason, so the owner's balance is
+   where it started.
+6. Only then move that one method to `live`, and only that one.
+
+### What is verified today, without a transfer
+
+- The state machine refuses `live` without a recorded test reference.
+- A payout is refused when the platform reserve does not cover it (`NOT_FUNDED`).
+- A crypto payout is refused when the network being paid does not match the one
+  the user confirmed.
+- The fee is a setting, shown before confirmation, and never deducted silently.
+- Withdrawals stay closed on this deployment regardless of a method's state.
+
+Everything else in the table above needs the owner's own accounts and one real
+minimum transfer per route. That is the item in the launch checklist, and it is
+the last thing between "ready" and "open".

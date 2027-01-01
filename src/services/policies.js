@@ -92,7 +92,7 @@ export async function consentStatus(db, userId, lang = 'en', extraRequired = [])
   return { required, needsAcceptance: required.filter((r) => !r.accepted).map((r) => r.key) };
 }
 
-export async function recordAcceptances(db, user, keys, { ip = null, userAgent = null } = {}) {
+export async function recordAcceptances(db, user, keys, { ip = null, userAgent = null, lang = 'en' } = {}) {
   const wanted = (Array.isArray(keys) ? keys : []).filter((k) => POLICY_KEYS.includes(k));
   if (!wanted.length) throw errors.badRequest('No policy document named for acceptance');
   const recorded = [];
@@ -108,9 +108,9 @@ export async function recordAcceptances(db, user, keys, { ip = null, userAgent =
     );
     if (existing) { recorded.push({ key, version: current.version, duplicate: true }); continue; }
     await db.run(
-      `INSERT INTO policy_acceptances (id, user_id, doc_key, version, accepted_at, ip, user_agent)
-       VALUES (?,?,?,?,?,?,?)`,
-      [newId('pac'), user.id, key, current.version, nowIso(), ip, userAgent],
+      `INSERT INTO policy_acceptances (id, user_id, doc_key, version, accepted_at, ip, user_agent, lang)
+       VALUES (?,?,?,?,?,?,?,?)`,
+      [newId('pac'), user.id, key, current.version, nowIso(), ip, userAgent, lang === 'ar' ? 'ar' : 'en'],
     );
     recorded.push({ key, version: current.version, duplicate: false });
   }
