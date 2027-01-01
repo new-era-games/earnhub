@@ -1,4 +1,4 @@
-import { errors } from '../../core/errors.js';
+import { errors, AppError } from '../../core/errors.js';
 import { json, readJson, clientIp } from '../responses.js';
 import { sendTicketReply } from '../../services/email-notifications.js';
 import { pickLang, langFromHeader } from '../../services/email-templates.js';
@@ -39,11 +39,13 @@ async function requireMfa(ctx, admin, request) {
   if (!row || !Number(row.totp_enabled)) return true; // not enrolled yet
   const code = String(request.headers.get('x-mfa-code') ?? '').trim();
   if (!code) {
-    throw errors.unauthorized('This action needs your authenticator code in x-mfa-code');
+    // 401 like any other missing factor, but with its own code: the session is
+    // alive and the panel must not treat this as a dead login.
+    throw new AppError(401, 'MFA_REQUIRED', 'This action needs your authenticator code in x-mfa-code');
   }
   if (await verifyTotp(row.totp_secret, code)) return true;
   if (await consumeRecoveryCode(ctx.db, admin.id, code, nowIso())) return true;
-  throw errors.unauthorized('Invalid authenticator code');
+  throw new AppError(401, 'MFA_INVALID', 'Invalid authenticator code');
 }
 
 import { adminOverview } from '../../services/admin-overview.js';

@@ -110,9 +110,21 @@ describe('admin MFA: enrolment, second factor and recovery, without lockout', ()
     assert.ok(rows.some((r) => r.code_hash === hashed), 'the stored row is the hash of a real code');
   });
 
+  it('a wrong code is refused with its own error code, not as a dead session', async () => {
+    const wrong = await ctx.request('/api/admin/mfa/disable', {
+      method: 'POST', token: admin.token, headers: { 'x-mfa-code': '000000' },
+    });
+    assert.equal(wrong.status, 401);
+    assert.equal(wrong.body.error.code, 'MFA_INVALID');
+    const still = await ctx.request('/api/admin/mfa/status', { token: admin.token });
+    assert.equal(still.body.enabled, true, 'the factor is still on');
+  });
+
   it('turning MFA off needs a valid factor and then stops asking for one', async () => {
     const denied = await ctx.request('/api/admin/mfa/disable', { method: 'POST', token: admin.token });
     assert.equal(denied.status, 401);
+    // Its own code, so the panel can tell "retype your code" from "you are signed out".
+    assert.equal(denied.body.error.code, 'MFA_REQUIRED');
 
     const code = await totpAt(secret, counterNow());
     const off = await ctx.request('/api/admin/mfa/disable', {
