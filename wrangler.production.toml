@@ -1,0 +1,40 @@
+# Production deployment for EarnHub.
+#
+# Deploy with:  npx wrangler deploy --config wrangler.production.toml
+#
+# This file exists so production is a deliberate, separate command: the default
+# wrangler.toml is the staging build and stays that way. Nothing here is run by
+# CI, and nothing here runs on a push.
+name = "earnhub-api"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+NODE_ENV = "production"
+CLIENT_ORIGIN = "https://earnhub-f3q.pages.dev"
+# Withdrawals stay closed in production until the payout rails are real: a live
+# manual payout needs tested routes, and no route has a real transfer behind it.
+WITHDRAWALS_ENABLED = "false"
+EMAIL_TRANSPORT = "brevo"
+EMAIL_FROM = "EarnHub <earnhub.official0@gmail.com>"
+# Reward providers: each one also needs its secret. A flag alone cannot credit.
+BITLABS_ENABLED = "false"
+CPX_ENABLED = "false"
+OFFERWALLGG_ENABLED = "false"
+MOONETIX_ENABLED = "false"
+MOONETIX_LIVE = "false"
+MOONETIX_APP_ID = "1230fe9b3a7405ae36e121b3"
+MOONETIX_UNITS_PER_USD = "100"
+OFFERWALLGG_UNITS_PER_USD = "100"
+COOKIE_SAMESITE = "Lax"
+
+# Production database. This is the database the staging Worker does not bind.
+[[d1_databases]]
+binding = "DB"
+database_name = "earnhub"
+database_id = "b712c14f-fb80-4428-8a09-19c9f149e9ce"
+
+[triggers]
+crons = ["*/15 * * * *"]
