@@ -236,6 +236,39 @@ function errorText(code, fallback) {
  * forms had no field for it. The code is kept in memory for the session, asked
  * for once per action that needs it, and never written anywhere.
  */
+
+/** A small in-app text prompt. Native window.prompt is blocked in embedded and
+ *  automated browsers, which made every admin action that used it fail silently. */
+function askText(title, label, { required = false } = {}) {
+  if (typeof document === 'undefined' || !document.body) return Promise.resolve('');
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-backdrop';
+    wrap.innerHTML = `<div class="card modal-card">
+      <h3>${esc(title)}</h3>
+      <div class="field"><label for="ask-text">${esc(label)}</label>
+        <input id="ask-text" autocomplete="off" /></div>
+      <div class="row" style="gap:8px">
+        <button class="btn btn-primary" type="button" data-role="ok">${esc(t('admin.ask.ok'))}</button>
+        <button class="btn" type="button" data-role="cancel">${esc(t('admin.ask.cancel'))}</button>
+      </div>
+    </div>`;
+    const close = (value) => { wrap.remove(); resolve(value); };
+    wrap.querySelector('[data-role=ok]').addEventListener('click', () => {
+      const value = String(wrap.querySelector('input').value || '').trim();
+      if (required && !value) return;
+      close(value);
+    });
+    wrap.querySelector('[data-role=cancel]').addEventListener('click', () => close(null));
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { const v = String(wrap.querySelector('input').value || '').trim(); if (!required || v) close(v); }
+      if (e.key === 'Escape') close(null);
+    });
+    document.body.appendChild(wrap);
+    wrap.querySelector('input').focus();
+  });
+}
+
 function askMfaCode(message) {
   // Outside a browser (tests, the preview harness) there is no DOM to draw in.
   if (typeof document === 'undefined' || !document.body) {
@@ -2307,12 +2340,12 @@ async function handleAction(action, node, form, submitter = null) {
     }
     if (action === 'method-state') {
       const next = node.dataset.state;
-      const reason = window.prompt(t('admin.methods.reasonPrompt', { state: t(`admin.methods.state.${next}`) }), '');
+      const reason = await askText(t('admin.methods.stateChange'), t('admin.methods.reasonPrompt', { state: t(`admin.methods.state.${next}`) }));
       if (reason === null) return;
       const body = { state: next };
       if (String(reason).trim()) body.reason = String(reason).trim();
       if (next === 'live') {
-        const ref = window.prompt(t('admin.methods.testReferencePrompt'), '');
+        const ref = await askText(t('admin.methods.stateChange'), t('admin.methods.testReferencePrompt'), { required: true });
         if (!ref) { toast(t('admin.methods.testReferenceNeeded'), 'err'); return; }
         body.testReference = String(ref).trim();
       }
