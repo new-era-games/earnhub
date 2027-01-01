@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync, cpSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { CONTENT_PAGES, CONTENT_UPDATED } from '../docs/content.js';
@@ -103,6 +103,12 @@ mkdirSync(dist, { recursive: true });
 writeFileSync(new URL('index.html', dist), out);
 // The app strips its favicon link, but a static page keeps one.
 writeAtomic(new URL('favicon.svg', dist), readFileSync(new URL('favicon.svg', docs)));
+// Self-hosted font subsets: the stylesheet references them by relative path, so
+// they have to sit next to the page in every Pages output.
+cpSync(new URL('fonts/', docs), new URL('fonts/', dist), { recursive: true });
+// Brand assets: app icons, the transparent logo, the Nova coin, the manifest.
+cpSync(new URL('assets/', docs), new URL('assets/', dist), { recursive: true });
+writeAtomic(new URL('manifest.webmanifest', dist), readFileSync(new URL('manifest.webmanifest', docs)));
 writeAtomic(new URL('_headers', dist), [
   // The icon never changes; a crawler asking for the sitemap hourly is enough.
   '/favicon.svg',
@@ -142,6 +148,9 @@ writeAtomic(new URL('_headers', dist), [
   const adminCsp = cspFor(adminOut);
   writeAtomic(new URL('index.html', distAdmin), adminOut);
   writeAtomic(new URL('favicon.svg', distAdmin), readFileSync(new URL('favicon.svg', docs)));
+  cpSync(new URL('fonts/', docs), new URL('fonts/', distAdmin), { recursive: true });
+  cpSync(new URL('assets/', docs), new URL('assets/', distAdmin), { recursive: true });
+  writeAtomic(new URL('manifest.webmanifest', distAdmin), readFileSync(new URL('manifest.webmanifest', docs)));
   writeAtomic(new URL('_headers', distAdmin), [
     '/*',
     `  Content-Security-Policy: ${adminCsp}`,

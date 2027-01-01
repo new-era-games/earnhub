@@ -58,6 +58,40 @@ function esc(value) {
   }[c]));
 }
 
+/* One icon set for the whole product. The sprite is in index.html; a name here
+ * is the whole API, so an icon can never drift between two screens. */
+const icon = (name, cls = 'ico') =>
+  `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
+
+/* Every screen opens the same way: where you are, one line of context, and the
+ * actions that belong to that screen. */
+const pageHead = (title, sub = '', actions = '') => `
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">${title}</h1>
+      ${sub ? `<p class="page-sub">${sub}</p>` : ''}
+    </div>
+    ${actions ? `<div class="page-actions">${actions}</div>` : ''}
+  </div>`;
+
+/* An empty screen is a designed state, not a blank one: an icon, a sentence
+ * that says why, and the way out. */
+const emptyState = (iconName, text, action = '') => `
+  <div class="empty">${icon(iconName)}<div>${text}</div>${action}</div>`;
+
+/* Loading is a shape, not the word "loading": the layout is already where the
+ * content will land, so nothing jumps when it arrives. */
+const loadingCard = () => `
+  <div class="card" aria-busy="true">
+    <div class="row" style="gap:10px">
+      <span class="sk" style="width:38px;height:38px;border-radius:12px"></span>
+      <span class="sk sk-line" style="width:46%;height:14px;margin:0"></span>
+    </div>
+    <div class="sk sk-line mt" style="width:100%"></div>
+    <div class="sk sk-line" style="width:74%"></div>
+    <p class="tiny muted mt">${t('loading')}</p>
+  </div>`;
+
 // The platform's own unit. 100 Nova = 1 USD, and the ledger stores cents, so
 // one cent is exactly one Nova: the screen renames what it shows and never
 // re-scales or rounds a stored value. Dollars stay available for the few places
@@ -86,7 +120,8 @@ function money(cents) {
 // Amounts are Latin digits in both languages and are isolated from the
 // surrounding direction, so "150 Nova" never reorders inside Arabic text.
 function moneyHtml(cents, currency = 'USD') {
-  return `<bdi class="money">${money(cents, currency)}</bdi>`;
+  // Every amount carries the Nova mark: one unit, one symbol, everywhere.
+  return `<span class="money-wrap">${icon('nova', 'coin')}<bdi class="money">${money(cents, currency)}</bdi></span>`;
 }
 
 // A policy date is a calendar date, not an instant: it must never shift by a
@@ -423,14 +458,18 @@ async function render() {
   renderTopbar();
   renderConsentBanner();
   renderTabbar(route);
-  view.innerHTML = `<div class="card"><p class="muted">${t('loading')}</p></div>`;
+  view.innerHTML = loadingCard();
   try {
     await ROUTES[route]();
   } catch (err) {
-    view.innerHTML = `<div class="card"><h2>${t('error.title')}</h2>
-      <p>${esc(err.message)}</p>
-      <p class="tiny muted">${esc(err.code || '')}</p>
-      <button class="btn btn-primary" data-action="retry">${t('error.retry')}</button></div>`;
+    view.innerHTML = `<div class="card">
+      <div class="row" style="gap:10px">
+        <span class="icon-tile danger">${icon('alert')}</span>
+        <div><h2 style="margin:0">${t('error.title')}</h2>
+        <p class="tiny muted" style="margin:2px 0 0">${esc(err.code || '')}</p></div>
+      </div>
+      <p class="small mt">${esc(err.message)}</p>
+      <button class="btn btn-primary btn-block mt" data-action="retry">${icon('refresh')}${t('error.retry')}</button></div>`;
   }
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
@@ -474,16 +513,18 @@ function renderConsentBanner() {
 
 function renderTopbar() {
   const right = el('topbar-right');
-  const langButton = `<button class="btn btn-sm btn-ghost lang-btn" data-action="toggle-lang"
+  const langButton = `<button class="lang-btn" data-action="toggle-lang"
       aria-label="${esc(t('lang.switchLabel'))}" title="${esc(t('lang.switchLabel'))}">${esc(t('lang.switch'))}</button>`;
   if (state.user) {
     const unread = Number(state.unread || 0);
+    const initial = String(state.user.displayName || '?').trim().charAt(0);
     right.innerHTML = `
       ${langButton}
-      <a class="btn btn-sm btn-ghost bell" href="#/notifications" aria-label="${esc(t('nav.notifications'))}">🔔${
+      <a class="bell" href="#/notifications" aria-label="${esc(t('nav.notifications'))}" title="${esc(t('nav.notifications'))}">${icon('bell')}${
         unread > 0 ? `<span class="bell-count">${unread > 9 ? '9+' : unread}</span>` : ''}</a>
-      <span class="chip gold">${esc(state.user.displayName)}</span>
-      <button class="btn btn-sm btn-ghost" data-action="logout">${t('topbar.signOut')}</button>`;
+      <a class="user-pill" href="#/profile" title="${esc(state.user.displayName)}">
+        <span class="avatar">${esc(initial)}</span><span class="truncate">${esc(state.user.displayName)}</span></a>
+      <button class="btn btn-sm btn-ghost" data-action="logout" aria-label="${esc(t('topbar.signOut'))}" title="${esc(t('topbar.signOut'))}">${icon('logout')}<span class="signout-label">${t('topbar.signOut')}</span></button>`;
   } else {
     right.innerHTML = `
       ${langButton}
@@ -493,11 +534,11 @@ function renderTopbar() {
 }
 
 const TABS = [
-  ['dashboard', '⌂', 'nav.home'],
-  ['tasks', '◈', 'nav.earn'],
-  ['wallet', '◎', 'nav.wallet'],
-  ['referrals', '⇄', 'nav.invite'],
-  ['profile', '☺', 'nav.profile'],
+  ['dashboard', 'home', 'nav.home'],
+  ['tasks', 'target', 'nav.earn'],
+  ['wallet', 'wallet', 'nav.wallet'],
+  ['referrals', 'users', 'nav.invite'],
+  ['profile', 'user', 'nav.profile'],
 ];
 
 function renderTabbar(route) {
@@ -505,49 +546,55 @@ function renderTabbar(route) {
   if (!state.user || ADMIN_ONLY) { tabbar.hidden = true; return; }
   tabbar.hidden = false;
   tabbar.innerHTML = TABS.map(([key, ico, labelKey]) => `
-    <a href="#/${key}" class="${route === key ? 'active' : ''}">
-      <span class="ico">${ico}</span><span>${esc(t(labelKey))}</span>
+    <a href="#/${key}" class="${route === key ? 'active' : ''}"${route === key ? ' aria-current="page"' : ''}>
+      ${icon(ico)}<span>${esc(t(labelKey))}</span>
     </a>`).join('');
 }
 
 /* ------------------------------- views ---------------------------------- */
 
 function renderLanding() {
+  const strip = [
+    ['shield', 'strip.ledger'],
+    ['lock', 'strip.security'],
+    ['globe', 'strip.lang'],
+  ];
   view.innerHTML = `
     <section class="hero">
       ${CFG.staging ? `<span class="chip gold">${t('landing.badge')}</span>` : ''}
       <h1 class="mt-sm">${t('landing.h1a')}<br />${t('landing.h1b')}<span>${t('landing.h1span')}</span></h1>
       <p>${t('landing.lede')}</p>
       <div class="hero-actions">
-        <a class="btn btn-primary btn-block" href="#/${state.user ? 'dashboard' : 'register'}">
-          ${state.user ? t('landing.cta.dashboard') : t('landing.cta.register')}
+        <a class="btn btn-primary btn-lg" href="#/${state.user ? 'dashboard' : 'register'}">
+          ${state.user ? t('landing.cta.dashboard') : t('landing.cta.register')}${icon('arrow-right', 'ico ico-dir')}
         </a>
-        <a class="btn btn-ghost btn-block" href="#/${state.user ? 'tasks' : 'login'}">
+        <a class="btn btn-ghost btn-lg" href="#/${state.user ? 'tasks' : 'login'}">
           ${state.user ? t('landing.cta.tasks') : t('landing.cta.login')}
         </a>
+      </div>
+      <div class="hero-strip">
+        ${strip.map(([ico, key]) => `<div>${icon(ico)}<span class="k">${esc(t(key))}</span></div>`).join('')}
       </div>
     </section>
 
     <div class="grid three mt">
-      <div class="card"><div class="feature">
-        <div class="ico">🛡</div>
-        <div><h3>${t('landing.f1.title')}</h3>
-        <p class="small">${t('landing.f1.body')}</p></div>
-      </div></div>
-      <div class="card"><div class="feature">
-        <div class="ico">⚡</div>
-        <div><h3>${t('landing.f2.title')}</h3>
-        <p class="small">${t('landing.f2.body')}</p></div>
-      </div></div>
-      <div class="card"><div class="feature">
-        <div class="ico">👥</div>
-        <div><h3>${t('landing.f3.title')}</h3>
-        <p class="small">${t('landing.f3.body')}</p></div>
-      </div></div>
+      ${[
+        ['shield', 'landing.f1.title', 'landing.f1.body'],
+        ['bolt', 'landing.f2.title', 'landing.f2.body'],
+        ['users', 'landing.f3.title', 'landing.f3.body'],
+      ].map(([ico, titleKey, bodyKey]) => `
+        <div class="card"><div class="feature">
+          <span class="ico-wrap">${icon(ico)}</span>
+          <div><h3>${t(titleKey)}</h3>
+          <p>${t(bodyKey)}</p></div>
+        </div></div>`).join('')}
     </div>
 
     <div class="card mt">
-      <h2>${t('landing.live.title')}</h2>
+      <div class="row between">
+        <h3 style="margin:0">${t('landing.live.title')}</h3>
+        <span class="chip ok">${t('chip.live')}</span>
+      </div>
       <div class="list mt-sm">
         <div class="item"><div><div class="title">${t('landing.row.accounts.title')}</div>
           <div class="sub">${t('landing.row.accounts.body')}</div></div>
@@ -567,25 +614,29 @@ function renderLanding() {
     <nav class="card mt doc-links" aria-label="${esc(t('doc.more'))}">
       <h3>${t('doc.more')}</h3>
       <div class="doc-links-grid">
-        ${contentLinks().map((link) => `<a class="link small" href="${link.href}">${esc(link.label)}</a>`).join('')}
-        <a class="link small" href="#/policies">${t('nav.policies')}</a>
+        ${contentLinks().map((link) => `<a class="link" href="${link.href}">${esc(link.label)}</a>`).join('')}
+        <a class="link" href="#/policies">${t('nav.policies')}</a>
       </div>
     </nav>
     <footer class="foot">
+      <img class="foot-logo" src="assets/logo-wordmark.svg" alt="EarnHub" width="220" height="58" />
       <div class="mt-sm">${CFG.staging ? t('landing.footer') : 'EarnHub'}</div>
     </footer>`;
 }
 
 function authCard(title, subtitle, fieldsHtml, submitLabel, action, footerHtml) {
   return `
-    <div class="card" style="max-width:460px;margin:18px auto">
-      <h2>${title}</h2>
-      <p class="small">${subtitle}</p>
-      <form id="auth-form" data-action="${action}" class="mt-sm" novalidate>
-        ${fieldsHtml}
-        <button class="btn btn-primary btn-block" type="submit">${submitLabel}</button>
-      </form>
-      <div class="mt">${footerHtml}</div>
+    <div class="auth">
+      <div class="auth-card card">
+        <span class="icon-tile">${icon('nova')}</span>
+        <h1 class="auth-title">${title}</h1>
+        <p class="small auth-sub">${subtitle}</p>
+        <form id="auth-form" data-action="${action}" class="mt" novalidate>
+          ${fieldsHtml}
+          <button class="btn btn-primary btn-block btn-lg" type="submit">${submitLabel}</button>
+        </form>
+        <div class="auth-foot">${footerHtml}</div>
+      </div>
     </div>`;
 }
 
@@ -706,49 +757,58 @@ async function renderDashboard() {
   // live (the provider itself has approved the placement).
   const anyProviderLive = (data.providers || []).some((p) => p.enabled && p.configured && p.live === true);
   const capPct = w.dailyCapCents ? Math.min(100, Math.round((w.earnedTodayCents / w.dailyCapCents) * 100)) : 0;
+  const firstName = String(state.user.displayName || '').trim().split(/\s+/)[0] || '';
   view.innerHTML = `
-    <div class="card gold">
-      <div class="balance">
-        <span class="label">${t('dash.available')}</span>
-        <span class="amount">${moneyHtml(w.balanceCents)}<small>${t('dash.fromLedger')}</small></span>
-      </div>
-      <div class="row between mt">
-        <div class="stat"><span class="k">${t('dash.earnedToday')}</span><span class="v">${moneyHtml(w.earnedTodayCents)}</span></div>
-        <div class="stat"><span class="k">${t('dash.dailyCap')}</span><span class="v">${moneyHtml(w.dailyCapCents)}</span></div>
-      </div>
-      <div class="progress mt-sm"><span style="width:${capPct}%"></span></div>
-      <p class="tiny muted mt-sm">${w.dailyCapRemainingCents > 0
-        ? t('dash.capLeft', { amount: money(w.dailyCapRemainingCents) })
-        : t('dash.capReached')}</p>
-    </div>
-
-    <div class="grid two mt">
-      <div class="card">
-        <div class="row between"><h3>${t('dash.tasks')}</h3><a class="small link" href="#/tasks">${t('landing.cta.tasks')}</a></div>
-        <div class="row between mt-sm">
-          <div class="stat"><span class="k">${t('dash.availableTasks')}</span><span class="v">${data.tasks.available}</span></div>
-          <div class="stat"><span class="k">${t('dash.completed')}</span><span class="v">${data.tasks.completed}</span></div>
+    ${pageHead(t('ui.welcome', { name: esc(firstName) }), t('ui.overview'))}
+    <div class="dash-grid">
+      <div class="card gold">
+        <div class="balance gold">
+          <span class="label">${t('dash.available')}</span>
+          <span class="amount">${moneyHtml(w.balanceCents)}<small>${t('dash.fromLedger')}</small></span>
+        </div>
+        <div class="row between mt">
+          <div class="stat"><span class="k">${t('dash.earnedToday')}</span><span class="v">${moneyHtml(w.earnedTodayCents)}</span></div>
+          <div class="stat"><span class="k">${t('dash.dailyCap')}</span><span class="v">${moneyHtml(w.dailyCapCents)}</span></div>
+        </div>
+        <div class="progress mt-sm" role="progressbar" aria-valuenow="${capPct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${capPct}%"></span></div>
+        <p class="tiny muted mt-sm">${w.dailyCapRemainingCents > 0
+          ? t('dash.capLeft', { amount: money(w.dailyCapRemainingCents) })
+          : t('dash.capReached')}</p>
+        <div class="quick-actions mt">
+          <a class="btn btn-sm btn-primary" href="#/tasks">${icon('target')}${t('landing.cta.tasks')}</a>
+          <a class="btn btn-sm btn-blue" href="#/wallet">${icon('wallet')}${t('nav.wallet')}</a>
+          <a class="btn btn-sm" href="#/referrals">${icon('users')}${t('nav.invite')}</a>
         </div>
       </div>
-      <div class="card">
-        <div class="row between"><h3>${t('dash.referrals')}</h3><a class="small link" href="#/referrals">${t('nav.invite')}</a></div>
-        <div class="row between mt-sm">
-          <div class="stat"><span class="k">${t('dash.invited')}</span><span class="v">${data.referrals.invited}</span></div>
-          <div class="stat"><span class="k">${t('dash.rewarded')}</span><span class="v">${data.referrals.rewarded}</span></div>
+
+      <div class="stack">
+        <div class="card">
+          <div class="row between"><h3 style="margin:0">${t('dash.tasks')}</h3><a class="small link" href="#/tasks">${t('ui.viewAll')}</a></div>
+          <div class="row between mt-sm">
+            <div class="stat"><span class="k">${t('dash.availableTasks')}</span><span class="v">${data.tasks.available}</span></div>
+            <div class="stat"><span class="k">${t('dash.completed')}</span><span class="v">${data.tasks.completed}</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row between"><h3 style="margin:0">${t('dash.referrals')}</h3><a class="small link" href="#/referrals">${t('ui.viewAll')}</a></div>
+          <div class="row between mt-sm">
+            <div class="stat"><span class="k">${t('dash.invited')}</span><span class="v">${data.referrals.invited}</span></div>
+            <div class="stat"><span class="k">${t('dash.rewarded')}</span><span class="v">${data.referrals.rewarded}</span></div>
+          </div>
         </div>
       </div>
     </div>
 
     ${anyProviderLive ? `
     <div class="card mt">
-      <div class="row between"><h3>${t('dash.earn')}</h3><a class="small link" href="#/earn">${t('nav.earn')}</a></div>
+      <div class="row between"><h3 style="margin:0">${t('dash.earn')}</h3><a class="small link" href="#/earn">${t('nav.earn')}</a></div>
       <p class="tiny muted mt-sm">${t('dash.earnNote')}</p>
     </div>` : ''}
 
     <div class="card mt">
-      <div class="row between"><h3>${t('dash.recent')}</h3><a class="small link" href="#/wallet">${t('nav.wallet')}</a></div>
+      <div class="row between"><h3 style="margin:0">${t('dash.recent')}</h3><a class="small link" href="#/wallet">${t('ui.viewAll')}</a></div>
       ${data.recentTransactions.length ? `<div class="list mt-sm">${data.recentTransactions.map(txRow).join('')}</div>`
-        : `<div class="empty">${t('dash.noTx')}</div>`}
+        : emptyState('activity', t('dash.noTx'))}
     </div>`;
 }
 
@@ -756,10 +816,28 @@ function txRow(entry) {
   const positive = Number(entry.amountCents) > 0;
   return `
     <div class="item">
-      <div><div class="title">${esc(kindLabel(entry.kind))}</div>
+      <span class="icon-tile ${positive ? '' : 'danger'}">${icon(positive ? 'trend-up' : 'trend-down', 'ico-sm')}</span>
+      <div class="grow"><div class="title">${esc(kindLabel(entry.kind))}</div>
         <div class="sub" dir="auto">${esc(entry.memo || entry.refType || '')} · ${shortDate(entry.createdAt)}</div></div>
       <div class="${positive ? 'amount-pos' : 'amount-neg'} nowrap">${positive ? '+' : ''}${moneyHtml(entry.amountCents)}</div>
     </div>`;
+}
+
+/* A task the platform ships itself is a known thing, so it has a name in both
+ * languages. A task an operator adds later keeps whatever the server sent. */
+function taskTitle(task) {
+  const key = `task.${task.slug}.title`;
+  return DICT[key] ? t(key) : task.title;
+}
+
+function taskDescription(task) {
+  const key = `task.${task.slug}.body`;
+  return DICT[key] ? t(key) : task.description;
+}
+
+function categoryLabel(category) {
+  const key = `task.cat.${category}`;
+  return DICT[key] ? t(key) : category;
 }
 
 function kindLabel(kind) {
@@ -776,33 +854,35 @@ async function renderTasks() {
   // it tells the visitor nothing they can do. The wall is what replaces it, and
   // it only appears when the server says the provider is configured.
   const tasks = data.tasks.filter((task) => task.verification !== 'provider' || task.completed);
+  const open = tasks.filter((x) => !x.completed).length;
   view.innerHTML = `
-    <div class="section-title"><h2>${t('tasks.title')}</h2><span class="chip">${t('tasks.openCount', { n: tasks.filter((x) => !x.completed).length })}</span></div>
-    <p class="small">${t('tasks.lede')}</p>
-    ${wall.available ? `<div class="card mt">
-      <div class="row between" style="align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 style="margin:0">${t('offers.wallTitle')}</h3>
-        <span class="chip ok">${t('offers.wallLive')}</span>
+    ${pageHead(t('tasks.title'), t('tasks.lede'), `<span class="chip">${t('tasks.openCount', { n: open })}</span>`)}
+    ${wall.available ? `<div class="card accent">
+      <div class="row" style="gap:10px">
+        <span class="icon-tile">${icon('star')}</span>
+        <div class="grow"><h3 style="margin:0">${t('offers.wallTitle')}</h3>
+          <span class="chip ok mt-sm">${t('offers.wallLive')}</span></div>
       </div>
       <p class="small mt-sm">${t('offers.wallBody')}</p>
-      <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${t('offers.wallOpen')}</a>
+      <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${icon('external')}${t('offers.wallOpen')}</a>
       <p class="tiny muted mt-sm">${t('offers.wallNote')}</p>
     </div>` : ''}
     <div class="list mt">
       ${tasks.map((task) => `
         <div class="card tight">
-          <div class="row between">
-            <div>
-              <div class="row wrap" style="gap:8px">
-                <span class="title" style="font-weight:650" dir="auto">${esc(task.title)}</span>
-                ${task.verification === 'provider' ? `<span class="chip off">${t('chip.provider')}</span>` : `<span class="chip ok">${t('chip.serverVerified')}</span>`}
+          <div class="row top between" style="gap:12px">
+            <div class="grow">
+              <span class="title" style="font-weight:650" dir="auto">${esc(taskTitle(task))}</span>
+              <p class="small mt-sm" dir="auto">${esc(taskDescription(task))}</p>
+              <div class="row wrap gap-sm">
+                <span class="chip ${task.verification === 'provider' ? 'off' : 'ok'}">${task.verification === 'provider' ? t('chip.provider') : t('chip.serverVerified')}</span>
+                <span class="chip gold">${t('tasks.reward', { amount: money(task.rewardCents) })}</span>
+                <span class="tiny muted">${esc(categoryLabel(task.category))}</span>
               </div>
-              <p class="small mt-sm" style="margin-bottom:6px" dir="auto">${esc(task.description)}</p>
-              <div class="tiny muted">${esc(task.category)} · ${t('tasks.reward', { amount: money(task.rewardCents) })}</div>
             </div>
             <div class="nowrap">
               ${task.completed
-                ? `<span class="chip ok">${t('chip.completed')}</span>`
+                ? `<span class="chip ok">${icon('check')}${t('chip.completed')}</span>`
                 : task.verification === 'provider'
                   ? `<button class="btn btn-sm" disabled title="${esc(t('tasks.providerTitle'))}">${t('tasks.notEnabled')}</button>`
                   : `<button class="btn btn-sm btn-primary" data-action="claim" data-id="${esc(task.id)}">${t('tasks.claim')}</button>`}
@@ -810,8 +890,8 @@ async function renderTasks() {
           </div>
         </div>`).join('')}
     </div>
-    ${tasks.length ? '' : `<div class="card mt"><p class="small">${t('tasks.noneLeft')}</p></div>`}
-    <div class="notice mt">${wall.available ? t('tasks.noticeWall') : t('tasks.notice')}</div>`;
+    ${tasks.length ? '' : `<div class="card mt">${emptyState('target', t('tasks.noneLeft'))}</div>`}
+    <div class="notice mt">${icon('info')}<span>${wall.available ? t('tasks.noticeWall') : t('tasks.notice')}</span></div>`;
 }
 
 async function renderOffers() {
@@ -820,47 +900,56 @@ async function renderOffers() {
     api('/api/earn/wall').catch(() => ({ available: false })),
   ]);
   const offers = data.offers || [];
+  const wallCard = wall.available ? `<div class="card accent">
+      <div class="row" style="gap:10px">
+        <span class="icon-tile">${icon('star')}</span>
+        <div class="grow"><h3 style="margin:0">${t('offers.wallTitle')}</h3>
+          <span class="chip ok mt-sm">${t('offers.wallLive')}</span></div>
+      </div>
+      <p class="small mt-sm">${t('offers.wallBody')}</p>
+      <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${icon('external')}${t('offers.wallOpen')}</a>
+      <p class="tiny muted mt-sm">${t('offers.wallNote')}</p>
+    </div>` : '';
   // An empty screen must say why it is empty. The server note is English-only
   // and written for an operator, so the visitor reads our own copy instead:
   // no promises, no dates, and a way to what actually works today.
   if (!offers.length) {
     view.innerHTML = `
-      <div class="section-title"><h2>${t('offers.title')}</h2><span class="chip off">${t('offers.notAvailable')}</span></div>
-      ${wall.available ? `<div class="card mt">
-        <h3>${t('offers.wallTitle')}</h3>
-        <p class="small">${t('offers.wallBody')}</p>
-        <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${t('offers.wallOpen')}</a>
-        <p class="tiny muted mt-sm">${t('offers.wallNote')}</p>
-      </div>` : ''}
+      ${pageHead(t('offers.title'), '', `<span class="chip off">${t('offers.notAvailable')}</span>`)}
+      ${wallCard}
       <div class="card mt">
-        <h3>${t('offers.emptyTitle')}</h3>
-        <p class="small">${t('offers.emptyBody')}</p>
-        <p class="small">${t('offers.emptyWhen')}</p>
+        ${emptyState('gift', `<strong>${t('offers.emptyTitle')}</strong><br />${t('offers.emptyBody')}`)}
+        <p class="small mt-sm">${t('offers.emptyWhen')}</p>
         <p class="tiny muted">${t('offers.emptyNoPromise')}</p>
       </div>
       <div class="card mt">
         <div class="list">
-          <a class="item" href="#/tasks"><div><div class="title">${t('offers.doNow')}</div>
-            <div class="sub">${t('offers.doNowSub')}</div></div></a>
-          <a class="item" href="#/faq"><div><div class="title">${t('offers.why')}</div>
-            <div class="sub">${t('offers.whySub')}</div></div></a>
+          <a class="item" href="#/tasks"><span class="icon-tile">${icon('target')}</span>
+            <div class="grow"><div class="title">${t('offers.doNow')}</div>
+            <div class="sub">${t('offers.doNowSub')}</div></div>${icon('chevron-right', 'ico-sm ico-dir')}</a>
+          <a class="item" href="#/faq"><span class="icon-tile info">${icon('help')}</span>
+            <div class="grow"><div class="title">${t('offers.why')}</div>
+            <div class="sub">${t('offers.whySub')}</div></div>${icon('chevron-right', 'ico-sm ico-dir')}</a>
         </div>
       </div>`;
     return;
   }
   view.innerHTML = `
-    <div class="section-title"><h2>${t('offers.title')}</h2><span class="chip off">${t('offers.notConnected')}</span></div>
-    <p class="small">${esc(data.note)}</p>
+    ${pageHead(t('offers.title'), esc(data.note), `<span class="chip off">${t('offers.notConnected')}</span>`)}
+    ${wallCard}
     <div class="list mt">
       ${data.offers.map((o) => `
         <div class="card tight">
-          <div class="row between">
-            <div><div class="title" dir="auto">${esc(o.title)}</div>
+          <div class="row top between" style="gap:12px">
+            <div class="grow"><div class="title" dir="auto">${esc(o.title)}</div>
               <div class="sub" dir="auto">${esc(o.description)}</div>
-              <div class="tiny muted mt-sm">${t('offers.payout', { amount: money(o.payoutCents) })} · ${esc(o.provider)}</div></div>
-            <span class="chip off">${o.enabled ? t('chip.ready') : t('chip.notEnabled')}</span>
+              <div class="row wrap gap-sm mt-sm">
+                <span class="chip gold">${t('offers.payout', { amount: money(o.payoutCents) })}</span>
+                <span class="tiny muted">${esc(o.provider)}</span>
+              </div></div>
+            <span class="chip ${o.enabled ? 'ok' : 'off'}">${o.enabled ? t('chip.ready') : t('chip.notEnabled')}</span>
           </div>
-        </div>`).join('') || `<div class="empty">${t('offers.empty')}</div>`}
+        </div>`).join('') || emptyState('gift', t('offers.empty'))}
     </div>`;
 }
 
@@ -870,33 +959,35 @@ async function renderWallet() {
   const methods = await api('/api/withdrawal-methods').catch(() => ({ country: null, methods: [] }));
   const b = w.balances || { availableCents: w.balanceCents, pendingCents: 0, reservedCents: 0, paidCents: 0 };
   view.innerHTML = `
+    ${pageHead(t('wallet.title'), t('wallet.ledgerNote'))}
     <div class="card gold">
-      <div class="balance"><span class="label">${t('wallet.availableToWithdraw')}</span>
-        <span class="amount">${moneyHtml(b.availableCents)}</span></div>
-      <p class="tiny muted mt-sm">${t('wallet.ledgerNote')}</p>
+      <div class="balance gold">
+        <span class="label">${t('wallet.availableToWithdraw')}</span>
+        <span class="amount">${moneyHtml(b.availableCents)}</span>
+      </div>
+      <div class="row wrap gap-sm mt">
+        <span class="chip ${w.withdrawalsEnabled ? 'ok' : 'off'}">${w.withdrawalsEnabled ? t('wallet.available') : t('wallet.notEnabled')}</span>
+        ${w.withdrawalsEnabled ? `<span class="chip">${t('wallet.minimum', { amount: money(w.minWithdrawalCents) })}</span>` : ''}
+      </div>
     </div>
     <div class="grid two mt">
-      <div class="card"><div class="stat"><span class="k">${t('wallet.pending')}</span><span class="v">${moneyHtml(b.pendingCents)}</span></div>
-        <div class="tiny muted mt-sm">${t('wallet.pendingNote')}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('wallet.reserved')}</span><span class="v">${moneyHtml(b.reservedCents)}</span></div>
-        <div class="tiny muted mt-sm">${t('wallet.reservedNote')}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('wallet.paid')}</span><span class="v">${moneyHtml(b.paidCents)}</span></div>
-        <div class="tiny muted mt-sm">${t('wallet.paidNote')}</div></div>
-      <div class="card"><div class="stat"><span class="k">${t('wallet.earnedToday')}</span><span class="v">${moneyHtml(w.earnedTodayCents)}</span></div>
-        <div class="tiny muted mt-sm">${t('wallet.dailyCap', { amount: money(w.dailyCapCents) })}</div></div>
-      <div class="card">
-        <div class="stat"><span class="k">${t('wallet.withdrawals')}</span><span class="v">${w.withdrawalsEnabled ? t('wallet.available') : t('wallet.notEnabled')}</span></div>
-        <div class="tiny muted mt-sm">${w.withdrawalsEnabled
-          ? t('wallet.minimum', { amount: money(w.minWithdrawalCents) })
-          : t('wallet.noPayoutNote')}</div>
-      </div>
+      <div class="tile"><span class="icon-tile info">${icon('clock')}</span>
+        <div class="grow"><div class="stat"><span class="k">${t('wallet.pending')}</span><span class="v">${moneyHtml(b.pendingCents)}</span></div></div></div>
+      <div class="tile"><span class="icon-tile gold">${icon('lock')}</span>
+        <div class="grow"><div class="stat"><span class="k">${t('wallet.reserved')}</span><span class="v">${moneyHtml(b.reservedCents)}</span></div></div></div>
+      <div class="tile"><span class="icon-tile">${icon('check-circle')}</span>
+        <div class="grow"><div class="stat"><span class="k">${t('wallet.paid')}</span><span class="v">${moneyHtml(b.paidCents)}</span></div></div></div>
+      <div class="tile"><span class="icon-tile">${icon('trend-up')}</span>
+        <div class="grow"><div class="stat"><span class="k">${t('wallet.earnedToday')}</span><span class="v">${moneyHtml(w.earnedTodayCents)}</span></div></div></div>
     </div>
     ${withdrawFormHtml(methods)}
     ${withdrawalMethodsHtml(methods)}
 
-    <div class="section-title"><h2>${t('wallet.history')}</h2><span class="chip">${data.entries.length}</span></div>
-    ${data.entries.length ? `<div class="list">${data.entries.map(txRow).join('')}</div>`
-      : `<div class="card"><div class="empty">${t('wallet.noEntries')}</div></div>`}`;
+    <div class="card mt">
+      <div class="row between"><h3 style="margin:0">${t('wallet.history')}</h3><span class="chip">${data.entries.length}</span></div>
+      ${data.entries.length ? `<div class="list mt-sm">${data.entries.map(txRow).join('')}</div>`
+        : emptyState('activity', t('wallet.noEntries'))}
+    </div>`;
 }
 
 
@@ -965,7 +1056,7 @@ function withdrawFormHtml(methods) {
 
     <label class="row mt-sm" style="gap:8px;align-items:flex-start">
       <input type="checkbox" id="wd-confirm" name="confirm" />
-      <span class="tiny" id="wd-confirm-label">${t('wd.confirm')}</span>
+      <span class="tiny" id="wd-confirm-label">${t('wd.confirmGeneric')}</span>
     </label>
 
     <button class="btn btn-primary btn-block mt" type="submit" id="wd-submit" disabled>
@@ -1110,34 +1201,44 @@ function withdrawalMethodsHtml(data) {
 async function renderReferrals() {
   const data = await api('/api/referrals');
   view.innerHTML = `
-    <div class="card">
-      <h2>${t('ref.title')}</h2>
-      <p class="small">${t('ref.lede')}</p>
-      <div class="code mt-sm"><span dir="ltr">${esc(data.code)}</span>
-        <button class="btn btn-sm btn-gold" data-action="copy" data-value="${esc(data.code)}">${t('ref.copy')}</button></div>
+    ${pageHead(t('ref.title'), t('ref.lede'))}
+    <div class="card accent">
+      <span class="label tiny muted">${t('ref.yourCode')}</span>
+      <div class="row between mt-sm" style="gap:10px">
+        <span class="code" style="font-size:15px;padding:8px 12px">${esc(data.code)}</span>
+        <button class="btn btn-sm btn-gold" data-action="copy" data-value="${esc(data.code)}">${icon('copy')}${t('ref.copy')}</button>
+      </div>
       <div class="row between mt">
         <div class="stat"><span class="k">${t('ref.invited')}</span><span class="v">${data.invitedCount}</span></div>
         <div class="stat"><span class="k">${t('ref.rewarded')}</span><span class="v">${data.rewardedCount}</span></div>
       </div>
       <p class="tiny muted mt-sm">${esc(data.rule)}</p>
     </div>
-    <div class="section-title"><h2>${t('ref.yourInvites')}</h2></div>
-    ${data.invited.length ? `<div class="list">${data.invited.map((r) => `
-      <div class="item"><div><div class="title">${esc(r.displayName)}</div>
-        <div class="sub">${t('ref.joined', { date: shortDate(r.joinedAt) })}</div></div>
-        <span class="chip ${r.rewarded ? 'ok' : 'off'}">${r.rewarded ? t('chip.bonusPaid') : t('chip.pendingFirstTask')}</span></div>`).join('')}</div>`
-      : `<div class="card"><div class="empty">${t('ref.empty')}</div></div>`}`;
+    <div class="card mt">
+      <div class="row between"><h3 style="margin:0">${t('ref.yourInvites')}</h3><span class="chip">${data.invited.length}</span></div>
+      ${data.invited.length ? `<div class="list mt-sm">${data.invited.map((r) => `
+        <div class="item"><span class="avatar">${esc(String(r.displayName || '?').trim().charAt(0))}</span>
+          <div class="grow"><div class="title">${esc(r.displayName)}</div>
+          <div class="sub">${t('ref.joined', { date: shortDate(r.joinedAt) })}</div></div>
+          <span class="chip ${r.rewarded ? 'ok' : 'off'}">${r.rewarded ? t('chip.bonusPaid') : t('chip.pendingFirstTask')}</span></div>`).join('')}</div>`
+        : emptyState('users', t('ref.empty'))}
+    </div>`;
 }
 
 async function renderProfile() {
   const me = state.user || (await api('/api/auth/me')).user;
   view.innerHTML = `
+    ${pageHead(t('profile.title'), t('field.email') + ': ' + esc(me.email))}
     <div class="card">
-      <h2>${t('profile.title')}</h2>
-      <div class="row between mt-sm">
-        <div class="stat"><span class="k">${t('field.email')}</span><span class="v" style="font-size:15px">${esc(me.email)}</span></div>
-        <span class="chip ${me.role === 'admin' ? 'gold' : 'off'}">${esc(me.role)}</span>
+      <div class="row wrap" style="gap:12px">
+        <span class="avatar" style="width:46px;height:46px;font-size:16px">${esc(String(me.displayName || '?').trim().charAt(0))}</span>
+        <div class="grow" style="min-width:120px">
+          <div class="title" style="font-size:16px">${esc(me.displayName)}</div>
+          <div class="sub truncate">${esc(me.email)}</div>
+        </div>
+        <span class="chip ${me.emailVerified ? 'ok' : 'off'}">${me.emailVerified ? t('chip.live') : t('verify.pendingTitle')}</span>
       </div>
+      <div class="divider"></div>
       <form id="profile-form" data-action="profile" class="mt">
         <div class="field"><label for="displayName">${t('field.displayName')}</label>
           <input id="displayName" name="displayName" value="${esc(me.displayName)}" /></div>
@@ -1228,10 +1329,16 @@ function adminCan(capability) {
   return Boolean(state.adminMe && state.adminMe.capabilities.includes(capability));
 }
 
+const ADMIN_ICONS = {
+  overview: 'chart', users: 'users', rewards: 'nova', tasks: 'target', withdrawals: 'wallet',
+  finance: 'bank', providers: 'globe', support: 'ticket', roles: 'shield', settings: 'settings',
+  policies: 'file', methods: 'card', mfa: 'key', fraud: 'alert', audit: 'list', system: 'activity',
+};
+
 function adminNav(active) {
   const items = ADMIN_PANELS.filter((p) => adminCan(p.capability));
   return `<div class="admin-nav scroll-x">${items.map((p) => `
-    <a class="chip ${active === p.key ? 'gold' : 'off'}" href="#/admin${p.key === 'overview' ? '' : `/${p.key}`}">${t(`admin.nav.${p.key}`)}</a>`).join('')}</div>`;
+    <a class="chip ${active === p.key ? 'gold' : 'off'}" href="#/admin${p.key === 'overview' ? '' : `/${p.key}`}"${active === p.key ? ' aria-current="page"' : ''}>${icon(ADMIN_ICONS[p.key] || 'list', 'ico-sm')}${t(`admin.nav.${p.key}`)}</a>`).join('')}</div>`;
 }
 
 async function renderAdmin() {
@@ -1247,8 +1354,7 @@ async function renderAdmin() {
   const allowed = ADMIN_PANELS.filter((p) => adminCan(p.capability)).map((p) => p.key);
   const which = allowed.includes(panel) ? panel : allowed[0];
   const roleLabel = (me.roleLabel && me.roleLabel[LANG]) || me.role;
-  view.innerHTML = `<div class="section-title"><h2>${t('admin.title')}</h2>
-      <span class="chip gold">${esc(roleLabel)}</span></div>${adminNav(which)}<div id="admin-panel"></div>`;
+  view.innerHTML = `${pageHead(t('admin.title'), t('admin.lede'), `<span class="chip gold">${esc(roleLabel)}</span>`)}${adminNav(which)}<div id="admin-panel"></div>`;
   const target = el('admin-panel');
   const draw = (html) => { target.innerHTML = html; };
   if (which === 'overview') return adminOverview(draw);
@@ -1388,6 +1494,10 @@ async function adminRoles(draw) {
  * server and the geometry is computed here, so it works offline and inside the
  * CSP (no inline event handlers, no external script). */
 function barChart(rows, { key, label, tone = 'gold' } = {}) {
+  // A chart of zeros is a flat line that says nothing: say it in words instead.
+  if (!rows.length || rows.every((row) => !Number(row[key] || 0))) {
+    return `<div class="empty">${icon('chart')}<div>${esc(t('chart.empty'))}</div></div>`;
+  }
   if (!rows.length) return `<p class="tiny muted">${t('admin.chart.empty')}</p>`;
   const values = rows.map((r) => Number(r[key] || 0));
   const max = Math.max(...values, 1);
@@ -2231,10 +2341,11 @@ async function renderContentPage(key) {
     return;
   }
   view.innerHTML = `
-    <div class="section-title"><h2>${esc(body.title)}</h2></div>
-    <p class="small">${esc(body.lede)}</p>
-    <div class="card mt">${body.sections.map(contentSectionHtml).join('')}</div>
-    ${contentFooter()}`;
+    <div class="doc-main">
+      ${pageHead(esc(body.title), esc(body.lede))}
+      <div class="card">${body.sections.map(contentSectionHtml).join('')}</div>
+      ${contentFooter()}
+    </div>`;
 }
 
 /* ------------------------------ policies -------------------------------- */
@@ -2246,10 +2357,12 @@ async function renderPolicies() {
     const data = await api(`/api/policies/${encodeURIComponent(key)}?lang=${LANG}`);
     const doc = data.document;
     view.innerHTML = `
-      <a class="small link" href="#/policies">← ${t('policies.back')}</a>
-      <div class="section-title"><h2>${esc(doc.title)}</h2>
-        <span class="chip">${t('policies.version', { v: doc.version })}</span></div>
-      <p class="tiny muted">${t('policies.effective', { date: dateOnly(doc.effectiveAt) })}</p>
+      <a class="small link" href="#/policies">${t('policies.back')}</a>
+      <div class="page-head mt-sm">
+        <div><h1 class="page-title">${esc(doc.title)}</h1>
+          <p class="page-sub">${t('policies.effective', { date: dateOnly(doc.effectiveAt) })}</p></div>
+        <span class="chip">${t('policies.version', { v: doc.version })}</span>
+      </div>
       <div class="card mt">
         ${doc.sections.map((sec) => `
           <h3 class="mt-sm">${esc(sec.heading)}</h3>
@@ -2265,8 +2378,7 @@ async function renderPolicies() {
   }
   const pending = status && status.needsAcceptance.length ? status.needsAcceptance : [];
   view.innerHTML = `
-    <div class="section-title"><h2>${t('policies.title')}</h2></div>
-    <p class="small">${t('policies.subtitle')}</p>
+    ${pageHead(t('policies.title'), t('policies.subtitle'))}
     ${pending.length ? `<div class="card gold mt">
       <p class="small">${t('policies.acceptRequired')}</p>
       <button class="btn btn-gold btn-block mt-sm" data-action="accept-policies" data-keys="${esc(pending.join(','))}">${t('policies.accept')}</button>
@@ -2290,34 +2402,38 @@ async function renderNotifications() {
   state.unread = Number(data.unread || 0);
   const items = data.notifications || [];
   view.innerHTML = `
-    <div class="section-title"><h2>${t('notif.title')}</h2>
-      ${items.length ? `<button class="btn btn-sm" data-action="notif-read-all">${t('notif.markAll')}</button>` : ''}</div>
+    ${pageHead(t('notif.title'), '', items.length
+      ? `<button class="btn btn-sm" data-action="notif-read-all">${icon('check')}${t('notif.markAll')}</button>`
+      : '')}
     ${items.length ? `<div class="list">${items.map((n) => `
       <div class="card tight${n.readAt ? '' : ' unread'}">
-        <div class="row between">
-          <div><div class="title" dir="auto">${esc(n.title)}</div>
+        <div class="row top between" style="gap:10px">
+          <div class="grow"><div class="title" style="font-weight:650" dir="auto">${esc(n.title)}</div>
             ${n.body ? `<div class="sub" dir="auto">${esc(n.body)}</div>` : ''}
             <div class="tiny muted mt-sm">${shortDate(n.createdAt)}</div></div>
-          ${n.readAt ? '' : `<button class="btn btn-sm" data-action="notif-read" data-id="${esc(n.id)}">✓</button>`}
+          ${n.readAt ? `<span class="chip off">${icon('check')}</span>`
+            : `<button class="btn btn-sm" data-action="notif-read" data-id="${esc(n.id)}" aria-label="${esc(t('notif.markAll'))}">${icon('check')}</button>`}
         </div>
       </div>`).join('')}</div>`
-      : `<div class="card"><div class="empty">${t('notif.empty')}</div></div>`}`;
+      : `<div class="card">${emptyState('bell', t('notif.empty'))}</div>`}`;
 }
 
 async function renderFaq() {
   const data = await api(`/api/faq?lang=${LANG}`);
   view.innerHTML = `
-    <div class="section-title"><h2>${t('faq.title')}</h2></div>
-    <p class="small">${t('faq.subtitle')}</p>
-    <div class="list mt">
+    ${pageHead(t('faq.title'), t('faq.subtitle'))}
+    <div class="list">
       ${data.entries.map((entry) => `
         <details class="card tight faq">
           <summary>${esc(entry.question)}</summary>
-          <p class="small mt-sm">${esc(entry.answer)}</p>
+          <p class="small">${esc(entry.answer)}</p>
         </details>`).join('')}
     </div>
     <div class="card mt">
-      <h3>${t('nav.support')}</h3>
+      <div class="row" style="gap:10px">
+        <span class="icon-tile info">${icon('ticket')}</span>
+        <div class="grow"><h3 style="margin:0">${t('nav.support')}</h3></div>
+      </div>
       <a class="btn btn-block mt-sm" href="#/support">${t('support.new')}</a>
     </div>`;
 }
@@ -2332,10 +2448,8 @@ async function renderSupport() {
   const data = await api('/api/support/tickets');
   const tickets = data.tickets || [];
   view.innerHTML = `
-    <div class="section-title"><h2>${t('support.title')}</h2><span class="chip">${tickets.length}</span></div>
-    <p class="small">${t('support.subtitle')}</p>
-
-    <div class="card mt">
+    ${pageHead(t('support.title'), t('support.subtitle'), `<span class="chip">${tickets.length}</span>`)}
+    <div class="card">
       <h3>${t('support.new')}</h3>
       <form id="ticket-form" data-action="ticket-create" class="mt-sm">
         <div class="field"><label for="category">${t('support.category')}</label>
@@ -2350,15 +2464,17 @@ async function renderSupport() {
       </form>
     </div>
 
-    ${tickets.length ? `<div class="list mt">${tickets.map((tk) => `
-      <a class="card tight" href="#/support/${esc(tk.id)}">
-        <div class="row between">
-          <div><div class="title" dir="auto">${esc(tk.subject)}</div>
+    <div class="card mt">
+      <div class="row between"><h3 style="margin:0">${t('support.title')}</h3><span class="chip">${tickets.length}</span></div>
+      ${tickets.length ? `<div class="list mt-sm">${tickets.map((tk) => `
+        <a class="item" href="#/support/${esc(tk.id)}">
+          <span class="icon-tile ${tk.status === 'resolved' || tk.status === 'closed' ? '' : 'gold'}">${icon('ticket')}</span>
+          <div class="grow"><div class="title" dir="auto">${esc(tk.subject)}</div>
             <div class="sub">${t('support.reference', { ref: esc(tk.reference) })} · ${shortDate(tk.createdAt)}</div></div>
           <span class="chip ${tk.status === 'resolved' || tk.status === 'closed' ? 'off' : 'ok'}">${t(`support.status.${tk.status}`)}</span>
-        </div>
-      </a>`).join('')}</div>`
-      : `<div class="card mt"><div class="empty">${t('support.empty')}</div></div>`}`;
+        </a>`).join('')}</div>`
+        : emptyState('ticket', t('support.empty'))}
+    </div>`;
 }
 
 async function renderTicket(ticketId) {
@@ -2388,7 +2504,7 @@ async function renderSettings() {
   const data = await api('/api/settings');
   const st = data.settings;
   view.innerHTML = `
-    <div class="section-title"><h2>${t('settings.title')}</h2></div>
+    ${pageHead(t('settings.title'))}
     <div class="card">
       <form id="settings-form" data-action="settings-save">
         <div class="field"><label for="language">${t('settings.language')}</label>
@@ -2398,7 +2514,7 @@ async function renderSettings() {
           </select></div>
         <label class="check"><input type="checkbox" name="emailNotifications" ${st.emailNotifications ? 'checked' : ''} />
           <span><b>${t('settings.emailNotifications')}</b><br /><span class="tiny muted">${t('settings.emailHint')}</span></span></label>
-        <label class="check"><input type="checkbox" name="marketingConsent" ${st.marketingConsent ? 'checked' : ''} />
+        <label class="check mt-sm"><input type="checkbox" name="marketingConsent" ${st.marketingConsent ? 'checked' : ''} />
           <span><b>${t('settings.marketing')}</b><br /><span class="tiny muted">${t('settings.marketingHint')}</span></span></label>
         <button class="btn btn-primary btn-block mt" type="submit">${t('settings.save')}</button>
       </form>
