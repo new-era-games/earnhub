@@ -34,7 +34,18 @@ Status as of 2027-01-01, staging only. Production has not been touched.
 | C3 | The owner enrols on his own admin account | open | owner, 2 minutes, from the Two-factor panel |
 | C4 | Recovery codes stored offline | open | owner, at enrolment. They are shown once |
 
-## D. Domain, DNS, SSL, WAF
+## D. Domain, DNS, SSL, WAF — out of the plan (owner decision, 2027-01-01 12:38)
+
+The owner decided there is no budget for a domain and that
+`https://getearnhub.pages.dev` is the launch address. Nothing in this section is
+a launch prerequisite any more. The exact procedure stays in
+`docs/DOMAIN-SETUP.md` for the day it changes.
+
+What that costs, stated plainly: no zone means no WAF managed rules, no
+rate-limit rules, no DNSSEC and no custom cache rules; the app's own per-account
+and per-network limits, its CSP and Cloudflare's unmetered DDoS protection are
+what stand in their place. It also means Offerwall.GG has to accept a
+`pages.dev` placement, which is now asked of them in writing on ticket OW-6F0130.
 
 | # | item | state | evidence / who |
 | --- | --- | --- | --- |
