@@ -770,6 +770,11 @@ const DICT = {
     en: 'What this deployment is running: the schema version, the flags that decide what the platform does, how many rows each table holds, and the last audited action. No secret appears here.',
     ar: 'النشرة دى شغّالة على إيه: نسخة الشِما، والأعلام اللى بتحدد المنصة بتعمل إيه، وعدد الصفوف فى كل جدول، وآخر حركة متسجلة. مفيش أى سر بيظهر هنا.',
   },
+  'admin.sys.purgeTitle': { en: 'Staging test data', ar: 'بيانات التجارب على staging' },
+  'admin.sys.purgeBody': { en: 'Suspends every account with a test address (@test.local, @earnhub.test) and ends its sessions. Admins are never touched and the ledger keeps its history. Only works on a staging deployment.', ar: 'بيوقف كل حساب بإيميل تجريبى (@test.local، @earnhub.test) وينهى جلساته. الأدمنز مش بيتلمسوا والـledger بيحتفظ بتاريخه. بيشتغل بس على staging.' },
+  'admin.sys.purgeAction': { en: 'Purge test accounts', ar: 'نضّف حسابات التجارب' },
+  'admin.sys.purgeWord': { en: 'Type PURGE to confirm', ar: 'اكتب PURGE للتأكيد' },
+  'admin.sys.purged': { en: '{n} test account(s) suspended.', ar: 'اتوقف {n} حساب تجريبى.' },
   'admin.sys.schema': { en: 'Schema', ar: 'الشِما' },
   'admin.sys.schemaNote': { en: '{n} migrations applied, in order.', ar: '{n} migration متطبّقة بالترتيب.' },
   'admin.sys.flags': { en: 'Flags', ar: 'الأعلام' },
@@ -3617,6 +3622,11 @@ async function adminSystem(draw) {
   const countKeys = Object.keys(data.counts);
   draw(`
     <p class="small">${t('admin.sys.lede')}</p>
+    <div class="card mt">
+      <h3>${t('admin.sys.purgeTitle')}</h3>
+      <p class="small">${t('admin.sys.purgeBody')}</p>
+      <button class="btn btn-block mt-sm" data-action="purge-test-accounts">${t('admin.sys.purgeAction')}</button>
+    </div>
     <div class="grid two mt">
       <div class="card">
         <h3>${t('admin.sys.schema')}</h3>
@@ -4419,6 +4429,19 @@ async function handleAction(action, node, form, submitter = null) {
       if (!window.confirm(t('admin.tasks.confirm', { action: verb }))) return;
       await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/status`, { method: 'POST', body: { status } });
       toast(t('admin.tasks.saved'));
+      render();
+      return;
+    }
+    if (action === 'purge-test-accounts') {
+      const word = await askText({
+        title: t('admin.sys.purgeTitle'),
+        hint: t('admin.sys.purgeBody'),
+        label: t('admin.sys.purgeWord'),
+        required: true,
+      });
+      if (word === null) return;
+      const res = await api('/api/admin/users/purge-test-accounts', { method: 'POST', body: { confirm: word } });
+      toast(t('admin.sys.purged', { n: res.purged }));
       render();
       return;
     }

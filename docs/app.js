@@ -1644,6 +1644,11 @@ async function adminSystem(draw) {
   const countKeys = Object.keys(data.counts);
   draw(`
     <p class="small">${t('admin.sys.lede')}</p>
+    <div class="card mt">
+      <h3>${t('admin.sys.purgeTitle')}</h3>
+      <p class="small">${t('admin.sys.purgeBody')}</p>
+      <button class="btn btn-block mt-sm" data-action="purge-test-accounts">${t('admin.sys.purgeAction')}</button>
+    </div>
     <div class="grid two mt">
       <div class="card">
         <h3>${t('admin.sys.schema')}</h3>
@@ -2446,6 +2451,19 @@ async function handleAction(action, node, form, submitter = null) {
       if (!window.confirm(t('admin.tasks.confirm', { action: verb }))) return;
       await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/status`, { method: 'POST', body: { status } });
       toast(t('admin.tasks.saved'));
+      render();
+      return;
+    }
+    if (action === 'purge-test-accounts') {
+      const word = await askText({
+        title: t('admin.sys.purgeTitle'),
+        hint: t('admin.sys.purgeBody'),
+        label: t('admin.sys.purgeWord'),
+        required: true,
+      });
+      if (word === null) return;
+      const res = await api('/api/admin/users/purge-test-accounts', { method: 'POST', body: { confirm: word } });
+      toast(t('admin.sys.purged', { n: res.purged }));
       render();
       return;
     }

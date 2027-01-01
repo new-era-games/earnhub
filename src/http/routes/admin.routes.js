@@ -181,6 +181,40 @@ export function registerAdminRoutes(router, ctx) {
     return json({ user: { id: target.id, email: target.email, role: 'user', status: 'suspended' }, sessionsRevoked: true });
   });
 
+  // Staging-only cleanup: the accounts a test run creates stay behind, and a
+  // pre-launch build must not ship with them. Every account whose address is a
+  // test address is suspended and its sessions end; an admin is never touched,
+  // and the ledger keeps its history (suspension, not deletion).
+  router.post('/api/admin/users/purge-test-accounts', async (request, { auth }) => {
+    const admin = requireCapability(auth, 'roles.write');
+    if (!ctx.config.stagingTestData) {
+      throw errors.conflict('STAGING_ONLY', 'Test-data cleanup is only enabled on a staging deployment');
+    }
+    const body = await readJson(request).catch(() => ({}));
+    if (String(body.confirm || '') !== 'PURGE') {
+      throw errors.badRequest('Send {"confirm":"PURGE"} to purge the test accounts');
+    }
+    const rows = await ctx.db.all(
+      "SELECT id, email FROM users WHERE role <> 'admin' AND (email LIKE '%@test.local' OR email LIKE '%@earnhub.test')");
+    for (const row of rows) {
+      await setUserStatus(ctx.db, row.id, 'suspended');
+      await revokeAllSessions(ctx.db, row.id);
+    }
+    // The tickets those accounts opened are test tickets: closing them keeps the
+    // support queue honest, and a closed ticket is never deleted.
+    const closed = await ctx.db.run(
+      `UPDATE support_tickets SET status = 'closed', updated_at = ?
+        WHERE status <> 'closed' AND user_id IN (
+          SELECT id FROM users WHERE role <> 'admin' AND (email LIKE '%@test.local' OR email LIKE '%@earnhub.test'))`,
+      [nowIso()]);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: admin.id, action: 'users.test_accounts_purged',
+      targetType: 'users', targetId: 'test-accounts',
+      details: { count: rows.length, ticketsClosed: Number(closed?.changes ?? 0) }, ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ purged: rows.length, ticketsClosed: Number(closed?.changes ?? 0), emails: rows.map((r) => r.email) });
+  });
+
   router.get('/api/admin/stats', async (request, { auth }) => {
     requireCapability(auth, 'dashboard.read');
     const stats = await adminStats(ctx.db);
