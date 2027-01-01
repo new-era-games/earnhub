@@ -145,3 +145,30 @@ its result, so a cron log shows it.
 | `node scripts/readiness.mjs` | engineering readiness and launch readiness, computed from a fixed item list | no |
 
 CI runs `load-write` on every push and `e2e-staging` on every push to main.
+
+
+## If personal data is exposed
+
+The privacy page promises that affected users are told. This is the order that
+keeps that promise honest.
+
+1. **Contain first, preserve second.** Rotate the exposed secret
+   (`wrangler secret put …`), revoke sessions (`DELETE FROM sessions` is not
+   needed: rotating the session cookie name or expiring rows does it), and stop
+   the route that leaked. Do not delete logs or rows while containing.
+2. **Write down what you know, with times.** What was exposed, which accounts,
+   how it was found, what was done, in UTC, in one place. The observation log and
+   `admin_audit_log` are the record; export them before anything is rotated away.
+3. **Decide who is affected.** Query the ledger and the users table, not memory:
+   the affected set is a list of user ids, not an impression.
+4. **Tell the affected users.** Plain language, in their language, through the
+   app and by email once a provider exists: what happened, what of theirs was
+   involved, what they should do (change the password if credentials were
+   involved), and what has been fixed. No speculation about who did it.
+5. **Tell the providers whose callbacks or keys were involved**, because their
+   compliance terms usually require it.
+6. **Record the decision and the notification** in the runbook's incident section
+   so the next one starts from a written precedent.
+
+An engineer can prepare all of this; the decision to notify, and the words sent
+to users, belong to the owner.

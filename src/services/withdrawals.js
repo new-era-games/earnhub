@@ -124,27 +124,6 @@ export async function createWithdrawal(ctx, user, input) {
 
   const id = newId('wd');
   const createdAt = nowIso();
-  // Reserve the funds immediately with an append-only debit.
-  const { entry } = await postLedgerEntry(db, {
-    userId: user.id,
-    kind: 'withdrawal_hold',
-    amountCents: -amountCents,
-    refType: 'withdrawal',
-    refId: id,
-    idempotencyKey: `withdrawal:${id}`,
-    memo: 'Withdrawal request hold',
-  });
-  // Move the held amount into the reserved bucket: the money is still the
-  // user's, it is just no longer spendable while the request is open.
-  await postLedgerEntry(db, {
-    userId: user.id,
-    kind: 'withdrawal_reserved',
-    amountCents: amountCents,
-    refType: 'withdrawal',
-    refId: id,
-    idempotencyKey: `withdrawal-reserve:${id}`,
-    memo: 'Moved to reserved',
-  });
   // Payout schedule per account: the first request is paid 40 days after the
   // request date, every later one 10 days after its own request date. The
   // sequence is stored on the row so the rule is per account, not per balance.
@@ -160,40 +139,59 @@ export async function createWithdrawal(ctx, user, input) {
     ? Date.parse(newestCredit) + maturityDays * 24 * 60 * 60 * 1000
     : 0;
   const dueAt = new Date(Math.max(scheduled, maturedFloor)).toISOString();
+
+  // The request row is written FIRST, before any money moves. The partial unique
+  // index on (user_id) WHERE status = 'requested' is what decides a race: one
+  // request wins, the rest are refused here, and a refused request leaves no
+  // ledger entry behind to be reversed. Writing the holds first — the earlier
+  // order — meant ten concurrent requests posted ten holds and then reversed
+  // nine of them, which nets to zero but fills the ledger with noise.
   try {
     await insertWithdrawal(db, {
       id, userId: user.id, amountCents, method, destination,
-      status: 'requested', holdEntryId: entry.id, createdAt, dueAt, sequence,
+      status: 'requested', holdEntryId: null, createdAt, dueAt, sequence,
       network, networkConfirmed: Boolean(network), networkConfirmedAt,
       feeCents, netCents, fxRate, fxRateAt, fxEstimate,
     });
   } catch (err) {
-    // Two requests that arrive together both pass the check above; the partial
-    // unique index is what stops the second one. The reservation is already
-    // posted by then, so it is given straight back and the caller hears the
-    // same answer the check would have given.
     if (!/UNIQUE/i.test(String(err && err.message))) throw err;
-    await postLedgerEntry(db, {
-      userId: user.id,
-      kind: 'withdrawal_reversal',
-      amountCents,
-      refType: 'withdrawal',
-      refId: id,
-      idempotencyKey: `withdrawal-reversal:${id}`,
-      memo: 'Withdrawal not created: another request was already open',
-    });
-    await postLedgerEntry(db, {
-      userId: user.id,
-      kind: 'withdrawal_reserved_release',
-      amountCents: -amountCents,
-      refType: 'withdrawal',
-      refId: id,
-      idempotencyKey: `withdrawal-reserved-release:${id}`,
-      memo: 'Reserved funds released',
-    });
     throw errors.conflict('OPEN_WITHDRAWAL_EXISTS',
       'You already have a withdrawal waiting. Wait for it to be decided before requesting another.');
   }
+
+  let holdEntry;
+  try {
+    // Reserve the funds immediately with an append-only debit.
+    const posted = await postLedgerEntry(db, {
+      userId: user.id,
+      kind: 'withdrawal_hold',
+      amountCents: -amountCents,
+      refType: 'withdrawal',
+      refId: id,
+      idempotencyKey: `withdrawal:${id}`,
+      memo: 'Withdrawal request hold',
+    });
+    holdEntry = posted.entry;
+    // Move the held amount into the reserved bucket: the money is still the
+    // user's, it is just no longer spendable while the request is open.
+    await postLedgerEntry(db, {
+      userId: user.id,
+      kind: 'withdrawal_reserved',
+      amountCents,
+      refType: 'withdrawal',
+      refId: id,
+      idempotencyKey: `withdrawal-reserve:${id}`,
+      memo: 'Moved to reserved',
+    });
+    await db.run('UPDATE withdrawal_requests SET hold_entry_id = ?, updated_at = ? WHERE id = ?',
+      [holdEntry.id, nowIso(), id]);
+  } catch (err) {
+    // The request never got its hold, so it never existed as money. Remove the
+    // row rather than leave a request the user can see and nobody can pay.
+    await db.run('DELETE FROM withdrawal_requests WHERE id = ?', [id]);
+    throw err;
+  }
+
   await flagActivity(db, {
     userId: user.id, kind: 'withdrawal_requested', severity: 'info',
     details: { withdrawalId: id, amountCents }, ip: ctx.ip ?? null,

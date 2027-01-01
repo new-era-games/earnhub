@@ -1009,6 +1009,8 @@ const ADMIN_PANELS = [
   { key: 'roles', capability: 'roles.read' },
   { key: 'settings', capability: 'settings.read' },
   { key: 'policies', capability: 'policies.read' },
+  { key: 'methods', capability: 'settings.read' },
+  { key: 'mfa', capability: 'mfa.self' },
   { key: 'fraud', capability: 'fraud.read' },
   { key: 'audit', capability: 'audit.read' },
   { key: 'system', capability: 'audit.read' },
@@ -1052,9 +1054,99 @@ async function renderAdmin() {
   if (which === 'roles') return adminRoles(draw);
   if (which === 'settings') return adminSettings(draw);
   if (which === 'policies') return adminPolicies(draw);
+  if (which === 'methods') return adminMethods(draw);
+  if (which === 'mfa') return adminMfa(draw);
   if (which === 'fraud') return adminFraud(draw);
   if (which === 'system') return adminSystem(draw);
   return adminAudit(draw);
+}
+
+/* Withdrawal methods. The six payout routes each have three states, and only an
+ * admin moves one; the panel shows what is configured, what is missing, and what
+ * a state change needs. It cannot pay anything. */
+async function adminMethods(draw) {
+  const data = await api('/api/admin/withdrawal-methods');
+  const canWrite = adminCan('settings.write');
+  const stateChip = (state) => `<span class="chip ${state === 'live' ? 'gold' : 'off'}">${esc(t(`admin.methods.state.${state}`))}</span>`;
+  draw(`<div class="card">
+    <h3>${t('admin.methods.title')}</h3>
+    <p class="tiny muted">${t('admin.methods.note')}</p>
+  </div>
+  ${data.methods.map((m) => `<div class="card mt">
+    <div class="row between">
+      <div><div class="title">${esc(m.label)}</div>
+        <div class="tiny muted">${esc(m.id)} · ${esc(m.kind)} · ${esc(m.currency)} · ${esc(m.countries || '*')}${m.networks ? ` · ${esc(m.networks)}` : ''}</div></div>
+      ${stateChip(m.state)}
+    </div>
+    <div class="tiny muted mt-sm">${t('admin.methods.current', {
+      fee: m.feePercentBp ?? '—', flat: m.feeFlatCents ?? '—', min: m.minCents ?? '—', max: m.maxCents ?? '—',
+    })}</div>
+    ${m.lastTestReference ? `<div class="tiny muted">${t('admin.methods.lastTest', { ref: m.lastTestReference, at: (m.lastTestedAt || '').slice(0, 10) })}</div>`
+      : `<div class="tiny warn">${t('admin.methods.noTest')}</div>`}
+    ${m.stateReason ? `<div class="tiny muted">${esc(m.stateReason)}</div>` : ''}
+    ${canWrite ? `<form class="mt-sm" data-action="method-config" data-id="${esc(m.id)}">
+      <div class="grid-2">
+        <div class="field"><label for="fee-${esc(m.id)}">${t('admin.methods.feePercent')}</label>
+          <input id="fee-${esc(m.id)}" name="feePercentBp" inputmode="numeric" value="${esc(m.feePercentBp ?? '')}" /></div>
+        <div class="field"><label for="flat-${esc(m.id)}">${t('admin.methods.feeFlat')}</label>
+          <input id="flat-${esc(m.id)}" name="feeFlatCents" inputmode="numeric" value="${esc(m.feeFlatCents ?? '')}" /></div>
+        <div class="field"><label for="min-${esc(m.id)}">${t('admin.methods.min')}</label>
+          <input id="min-${esc(m.id)}" name="minCents" inputmode="numeric" value="${esc(m.minCents ?? '')}" /></div>
+        <div class="field"><label for="max-${esc(m.id)}">${t('admin.methods.max')}</label>
+          <input id="max-${esc(m.id)}" name="maxCents" inputmode="numeric" value="${esc(m.maxCents ?? '')}" /></div>
+      </div>
+      <div class="field"><label for="instr-${esc(m.id)}">${t('admin.methods.instructions')}</label>
+        <input id="instr-${esc(m.id)}" name="instructions" value="${esc(m.instructions || '')}" /></div>
+      <button class="btn btn-primary btn-block" type="submit">${t('admin.methods.save')}</button>
+    </form>
+    <div class="row mt-sm" style="gap:8px;flex-wrap:wrap">
+      ${['disabled', 'untested', 'live'].filter((x) => x !== m.state).map((x) => `
+        <button class="btn btn-sm" data-action="method-state" data-id="${esc(m.id)}" data-state="${x}">${t('admin.methods.move', { state: t(`admin.methods.state.${x}`) })}</button>`).join('')}
+    </div>` : ''}
+  </div>`).join('')}`);
+}
+
+/* MFA. Enrolment shows the secret and the recovery codes exactly once; nothing
+ * is enabled until the admin proves the authenticator works with a code. */
+async function adminMfa(draw) {
+  const status = await api('/api/admin/mfa/status');
+  const roster = adminCan('mfa.read') ? await api('/api/admin/mfa/roster').catch(() => null) : null;
+  const pending = state.mfaEnrolment;
+  draw(`<div class="card">
+    <h3>${t('admin.mfa.title')}</h3>
+    <p class="tiny muted">${t('admin.mfa.note')}</p>
+    <p class="small mt-sm">${status.enabled ? t('admin.mfa.on', { n: status.unusedRecoveryCodes }) : t('admin.mfa.off')}</p>
+    ${!status.enabled && !pending ? `<button class="btn btn-primary btn-block mt-sm" data-action="mfa-enrol">${t('admin.mfa.start')}</button>` : ''}
+    ${pending ? `<div class="card gold mt-sm">
+      <p class="small">${t('admin.mfa.secret')}</p>
+      <p class="mono">${esc(pending.secret)}</p>
+      <p class="tiny muted">${esc(pending.otpauthUri)}</p>
+      <p class="small mt-sm">${t('admin.mfa.codes')}</p>
+      <p class="mono">${pending.recoveryCodes.map(esc).join(' · ')}</p>
+      <form class="mt-sm" data-action="mfa-confirm">
+        <div class="field"><label for="mfa-code">${t('admin.mfa.code')}</label>
+          <input id="mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" /></div>
+        <button class="btn btn-primary btn-block" type="submit">${t('admin.mfa.confirm')}</button>
+      </form>
+    </div>` : ''}
+    ${status.enabled ? `<form class="mt-sm" data-action="mfa-disable">
+      <div class="field"><label for="mfa-off-code">${t('admin.mfa.codeOrRecovery')}</label>
+        <input id="mfa-off-code" name="code" autocomplete="one-time-code" /></div>
+      <button class="btn btn-block" type="submit">${t('admin.mfa.disable')}</button>
+    </form>` : ''}
+  </div>
+  ${roster ? `<div class="card mt">
+    <h3>${t('admin.mfa.roster')}</h3>
+    <p class="tiny muted">${t('admin.mfa.rosterNote', { n: roster.enrolled, total: roster.total })}</p>
+    <div class="scroll-x mt-sm"><table class="table">
+      <thead><tr><th>${t('th.user')}</th><th>${t('admin.roles.role')}</th><th>${t('admin.mfa.state')}</th><th>${t('admin.mfa.codesLeft')}</th></tr></thead>
+      <tbody>${roster.admins.map((a) => `<tr>
+        <td><div class="title">${esc(a.displayName)}</div><div class="tiny muted">${esc(a.email)}</div></td>
+        <td>${esc(a.adminRole)}</td>
+        <td>${a.mfaEnabled ? `<span class="chip gold">${t('admin.mfa.enabled')}</span>` : `<span class="chip off">${t('admin.mfa.notEnabled')}</span>`}</td>
+        <td>${a.unusedRecoveryCodes}</td></tr>`).join('')}
+      </tbody></table></div>
+  </div>` : ''}`);
 }
 
 async function adminRoles(draw) {
@@ -2128,6 +2220,57 @@ async function handleAction(action, node, form, submitter = null) {
       if (!window.confirm(t('admin.tasks.confirm', { action: verb }))) return;
       await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/status`, { method: 'POST', body: { status } });
       toast(t('admin.tasks.saved'));
+      render();
+      return;
+    }
+    if (action === 'method-config') {
+      const fd = Object.fromEntries(new FormData(node).entries());
+      const body = {};
+      for (const [key, value] of Object.entries(fd)) {
+        const text = String(value ?? '').trim();
+        if (text === '') continue;
+        body[key] = key === 'instructions' ? text : Number(text);
+      }
+      await api(`/api/admin/withdrawal-methods/${encodeURIComponent(node.dataset.id)}/config`, { method: 'POST', body });
+      toast(t('admin.methods.saved'));
+      render();
+      return;
+    }
+    if (action === 'method-state') {
+      const next = node.dataset.state;
+      const reason = window.prompt(t('admin.methods.reasonPrompt', { state: t(`admin.methods.state.${next}`) }), '');
+      if (reason === null) return;
+      const body = { state: next };
+      if (String(reason).trim()) body.reason = String(reason).trim();
+      if (next === 'live') {
+        const ref = window.prompt(t('admin.methods.testReferencePrompt'), '');
+        if (!ref) { toast(t('admin.methods.testReferenceNeeded'), 'err'); return; }
+        body.testReference = String(ref).trim();
+      }
+      await api(`/api/admin/withdrawal-methods/${encodeURIComponent(node.dataset.id)}/state`, { method: 'POST', body });
+      toast(t('admin.methods.stateChanged'));
+      render();
+      return;
+    }
+    if (action === 'mfa-enrol') {
+      state.mfaEnrolment = await api('/api/admin/mfa/enrol', { method: 'POST' });
+      render();
+      return;
+    }
+    if (action === 'mfa-confirm') {
+      const fd = Object.fromEntries(new FormData(node).entries());
+      await api('/api/admin/mfa/confirm', { method: 'POST', body: { code: String(fd.code || '').trim() } });
+      state.mfaEnrolment = null;
+      toast(t('admin.mfa.confirmed'));
+      render();
+      return;
+    }
+    if (action === 'mfa-disable') {
+      const fd = Object.fromEntries(new FormData(node).entries());
+      await api('/api/admin/mfa/disable', {
+        method: 'POST', body: {}, headers: { 'x-mfa-code': String(fd.code || '').trim() },
+      });
+      toast(t('admin.mfa.disabled'));
       render();
       return;
     }
