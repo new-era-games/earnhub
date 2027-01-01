@@ -41,6 +41,10 @@ export function loadConfig(overrides = {}) {
     maintenanceMode: bool(env.MAINTENANCE_MODE, false),
     // Test-data cleanup is only offered on a deployment that says it is a
     // staging build: purging accounts must never be one click away in production.
+    // A second factor for every admin, not only the ones who chose it. Off by
+    // default so an existing deployment keeps working; turned on for staging
+    // and production once the owner's account is enrolled.
+    adminMfaEnforced: bool(env.ADMIN_MFA_ENFORCED, false),
     stagingTestData: bool(env.STAGING_TEST_DATA, false),
     minWithdrawalCents: Number(env.MIN_WITHDRAWAL_CENTS || 600),
     // A reward is withdrawable only after this many days. The provider pays us a
