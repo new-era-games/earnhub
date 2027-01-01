@@ -290,7 +290,18 @@ export const MIGRATIONS = [
   { version: 15, name: 'admin_roles', up: migrateAdminRoles },
   { version: 16, name: 'one_open_withdrawal_per_user', up: migrateOneOpenWithdrawal },
   { version: 17, name: 'list_order_indexes', up: migrateListOrderIndexes },
+  { version: 18, name: 'policy_acceptance_language', up: migrateAcceptanceLanguage },
 ];
+
+// The acceptance record is evidence. The version, the time, the address and the
+// agent were already kept; the language the person actually read was not, and a
+// bilingual policy needs it to show which text was on screen.
+async function migrateAcceptanceLanguage(db) {
+  const cols = await db.all("PRAGMA table_info('policy_acceptances')");
+  if (!cols.some((c) => c.name === 'lang')) {
+    await db.exec("ALTER TABLE policy_acceptances ADD COLUMN lang TEXT");
+  }
+}
 
 // Version 4 rebuilds withdrawal_requests with the requested/approved/rejected/paid
 // states and adds the proof-of-payment table. SQLite cannot alter a CHECK

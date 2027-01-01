@@ -299,6 +299,9 @@ export function registerUserRoutes(router, ctx) {
     const body = await readJson(request);
     const recorded = await recordAcceptances(ctx.db, user, body.keys, {
       ip: clientIp(request), userAgent: request.headers.get('user-agent'),
+      // The language on screen when the box was ticked, so the record can show
+      // which of the two texts was accepted.
+      lang: body.lang === 'ar' ? 'ar' : 'en',
     });
     return json({ recorded, status: await consentStatus(ctx.db, user.id, 'en', ctx.config.policies?.extraRequired ?? []) });
   });

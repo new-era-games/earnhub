@@ -101,6 +101,13 @@ export default {
   // Cron: alerting only. It never approves, pays, or moves a balance.
   async scheduled(event, env, ctx) {
     const config = configFromEnv(env);
+    // A paused platform does not run its background jobs either: the sweep only
+    // raises alerts, but an alert written during a deliberate pause is noise on
+    // top of an incident.
+    if (config.maintenanceMode) {
+      console.log(JSON.stringify({ sweepSkipped: 'maintenance' }));
+      return;
+    }
     const db = new D1Driver(env.DB);
     try {
       await migrate(db);
