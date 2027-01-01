@@ -290,9 +290,13 @@ down times, then list affected accounts from the database, then tell them.
 - **Mechanism**: `MAINTENANCE_MODE=true` (worker variable). Every API route except
   `/api/health` answers 503 `MAINTENANCE` and writes nothing; health answers 200
   with `maintenance: true` so a monitor can tell a deliberate pause from an outage.
-  **Tested**: `test/ops-switches.test.js`, and exercised on staging on 2027-01-01
-  (health 200 with `maintenance: true`, a login attempt 503, no account created,
-  switch turned back off in the same session).
+  **Tested**: `test/ops-switches.test.js`, and exercised on staging on 2027-01-01:
+  with the switch on, `/api/health` answered 200 with `maintenance: true`, a login
+  answered 503 `MAINTENANCE`, and a withdrawal answered 503; with the switch off
+  again, health was clean and login answered 200. Two things learned doing it: a
+  check run in the first seconds after a deploy can still hit the previous version
+  (wait about ten seconds), and the switch belongs in `wrangler.toml` for a
+  deliberate pause, because `wrangler deploy --var` did not apply it.
 - **Order**: pause first, investigate second. A paused platform loses a few minutes
   of earnings; a compromised one loses the ledger's credibility.
 - **Then**: rotate the secret that was involved, review `admin_audit_log` for the
