@@ -435,6 +435,69 @@ export const POLICY_DOCS = [
     },
   },
   {
+    key: 'withdrawals',
+    version: 1,
+    effectiveAt: '2027-01-01',
+    en: {
+      title: 'Withdrawal Policy',
+      summary: 'How a withdrawal works on EarnHub: manual review, the fee and minimum, the holding period, and what is not promised.',
+      sections: [
+        { h: '1. Withdrawals are manual', p: [
+          'Withdrawals on EarnHub are manual. You submit a request, the platform team reviews it, and then sends the transfer from its own account.',
+          'There is no automatic payout and no guaranteed date. The expected arrival time is shown before you confirm, per method, and it is an estimate rather than a promise: one to two days for InstaPay and Vodafone Cash, and one to three days for InstaPay to a bank account and for USDT on Binance, Bybit and FaucetPay.',
+        ] },
+        { h: '2. Beneficiary details are yours', p: [
+          'You choose the method and enter the beneficiary details yourself. Those details are your responsibility: the transfer goes to exactly what you typed.',
+          'A request cannot be changed after it is settled. If the details are wrong, contact support before the transfer is recorded.',
+        ] },
+        { h: '3. Minimum and fee', p: [
+          'The minimum withdrawal is 600 Nova. The fee is 3% of the requested amount, and the net is shown before you confirm.',
+          'Fees are never deducted silently: the gross amount, the fee and the net appear on the request.',
+        ] },
+        { h: '4. When a reward becomes withdrawable', p: [
+          'Rewards become eligible for withdrawal after the applicable holding period of 50 days, subject to the eligibility rules displayed in your account.',
+          'The amount is held from your balance at request time, and if a request is rejected the full amount returns to you once.',
+        ] },
+        { h: '5. Status and proof', p: [
+          'Once the transfer has been completed and verified by the platform team, we record its transaction reference and proof of payment, update your request status, and notify you.',
+          'You can see the status of every request in your account, and you are notified when it changes.',
+        ] },
+        { h: '6. Currency display', p: [
+          'The Egyptian pound figure is a display estimate only, calculated at the exchange rate recorded when you made the request. The rate used is stored with the request, so a later change to the rate does not change what you were shown.',
+        ] },
+      ],
+    },
+    ar: {
+      title: 'سياسة السحب',
+      summary: 'إزاى السحب بيتم على EarnHub: مراجعة يدوية، الرسوم والحد الأدنى، فترة الاحتفاظ، واللى المنصة مش بتوعد بيه.',
+      sections: [
+        { h: '1. السحب يدوى', p: [
+          'السحب على EarnHub بيتم يدويًا. إنت بتقدّم طلب، وفريق المنصة بيراجع الطلب وبعدين بينفّذ التحويل من حسابه.',
+          'مفيش دفع آلي، ومفيش موعد مضمون. مدة الوصول المتوقعة بتظهر لك قبل التأكيد لكل وسيلة، وهي تقدير مش وعد: من يوم إلى يومين لـInstaPay وVodafone Cash، ومن يوم لتلات أيام لـInstaPay على حساب بنكى ولـUSDT على Binance وBybit وFaucetPay.',
+        ] },
+        { h: '2. بيانات المستفيد مسئوليتك', p: [
+          'بتختار وسيلة السحب وتدخل بيانات المستفيد بنفسك. البيانات دي مسئوليتك: التحويل بيتم لنفس البيانات اللي كتبتها.',
+          'الطلب مينفعش يتغير بعد تسويته. لو البيانات غلط، كلّم الدعم قبل ما التحويل يتسجل.',
+        ] },
+        { h: '3. الحد الأدنى والرسوم', p: [
+          'الحد الأدنى للسحب 600 Nova. الرسوم 3% من مبلغ الطلب، والصافي بيظهر لك قبل ما تأكد.',
+          'الرسوم مبتتخصمش في السر: المبلغ الإجمالي والرسوم والصافي بيظهروا على الطلب.',
+        ] },
+        { h: '4. إمتى المكافأة تبقى قابلة للسحب', p: [
+          'تستحق المكافآت للسحب بعد مرور فترة الاحتفاظ المحددة، وهي 50 يومًا، وفقًا لقواعد الاستحقاق المعروضة في حسابك.',
+          'المبلغ بيتحجز من رصيدك لحظة الطلب، ولو الطلب اترفض بيرجع لك بالكامل مرة واحدة.',
+        ] },
+        { h: '5. الحالة والإثبات', p: [
+          'بعد تنفيذ التحويل وتأكيده من فريق المنصة، بنسجل رقم العملية وإثبات التحويل، وبتتحدث حالة الطلب وبيوصلك إشعار.',
+          'تقدر تشوف حالة كل طلب في حسابك، وبيوصلك إشعار لما تتغير.',
+        ] },
+        { h: '6. عرض العملة', p: [
+          'تقدير الجنيه المصري عرض تقديري بس، محسوب بسعر الصرف المسجل لحظة الطلب. السعر المستخدم بيتخزن مع الطلب، فتغيّر السعر بعد كده مش بيغيّر اللي اتفرض عليك.',
+        ] },
+      ],
+    },
+  },
+  {
     key: 'referral',
     version: 1,
     effectiveAt: '2026-12-30',
