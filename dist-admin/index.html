@@ -2124,15 +2124,17 @@ function errorText(code, fallback) {
   return fallback;
 }
 
-async function api(path, { method = 'GET', body, retryCsrf = true } = {}) {
+async function api(path, { method = 'GET', body, headers: extraHeaders, retryCsrf = true } = {}) {
   if (state.mode === 'preview') {
     const snap = await loadSnapshot();
     const key = `${method} ${path.split('?')[0]}`;
     if (PREVIEW_ROUTES[key]) return structuredClone(PREVIEW_ROUTES[key](snap));
     throw new ApiError(409, 'PREVIEW_READ_ONLY', t('toast.previewReadOnly'));
   }
-  const headers = { 'content-type': 'application/json' };
-  if (method !== 'GET' && method !== 'HEAD') headers['x-csrf-token'] = csrfFromCookie();
+  // Caller headers win: the second-factor code travels in one of them, and
+  // dropping it made every code-protected action fail as if unauthenticated.
+  const headers = { 'content-type': 'application/json', ...(extraHeaders || {}) };
+  if (method !== 'GET' && method !== 'HEAD' && !headers['x-csrf-token']) headers['x-csrf-token'] = csrfFromCookie();
   let res;
   try {
     res = await fetch(`${state.apiBase}${path}`, {
@@ -2146,12 +2148,14 @@ async function api(path, { method = 'GET', body, retryCsrf = true } = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const e = data.error || {};
-    if (res.status === 401) {
+    // A missing or wrong second factor is a 401 for the action, not a dead
+    // session: the admin stays signed in and can retype the code.
+    if (res.status === 401 && !String(e.code || '').startsWith('MFA_')) {
       state.user = null;
     }
     // One repair attempt: fetch a token, then repeat the same request.
     if (res.status === 403 && e.code === 'CSRF_REQUIRED' && retryCsrf && method !== 'GET' && method !== 'HEAD') {
-      if (await refreshCsrf()) return api(path, { method, body, retryCsrf: false });
+      if (await refreshCsrf()) return api(path, { method, body, headers: extraHeaders, retryCsrf: false });
     }
     throw new ApiError(res.status, e.code || 'ERROR',
       errorText(e.code, e.message || t('api.failed', { status: res.status })), e.details);
