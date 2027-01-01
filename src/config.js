@@ -35,6 +35,10 @@ export function loadConfig(overrides = {}) {
     passwordCost: Number(env.PASSWORD_ITERATIONS || env.PASSWORD_SCRYPT_COST || 100000),
     bootstrapSecret: env.BOOTSTRAP_SECRET || '',
     withdrawalsEnabled: bool(env.WITHDRAWALS_ENABLED, false),
+    // The incident switch. When it is on, every API route except /api/health
+    // answers 503 and nothing is written: a security incident or a bad deploy
+    // is paused, not half-served.
+    maintenanceMode: bool(env.MAINTENANCE_MODE, false),
     minWithdrawalCents: Number(env.MIN_WITHDRAWAL_CENTS || 600),
     // A reward is withdrawable only after this many days. The provider pays us a
     // month after the month closes, so a reward earned on the 1st can arrive as

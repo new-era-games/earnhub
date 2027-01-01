@@ -97,6 +97,17 @@ export function createApp({ config, db }) {
     const blocked = guardRequest(request, url);
     if (blocked) return withCors(blocked, cors);
 
+    // Maintenance mode stops the platform, not the monitor: health still
+    // answers so an operator can see why the rest is refusing.
+    if (config.maintenanceMode && url.pathname !== '/api/health') {
+      return withCors(json({
+        error: {
+          code: 'MAINTENANCE',
+          message: 'EarnHub is paused for maintenance. This request changed nothing.',
+        },
+      }, 503), cors);
+    }
+
     try {
       const match = router.match(request.method, url.pathname);
       if (!match) {

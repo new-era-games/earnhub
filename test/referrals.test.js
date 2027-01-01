@@ -1,6 +1,6 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeApp } from './helpers.js';
+import { makeApp, ip } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
 
 describe('referral rewards', () => {
@@ -50,5 +50,30 @@ describe('referral rewards', () => {
 
   it('gives every account a distinct referral code', async () => {
     assert.notEqual(referrer.body.user.referralCode, invited.body.user.referralCode);
+  });
+
+  it('flags two accounts on one network and still pays the bonus', async () => {
+    // The review policy says: record the signal, let a person decide, never
+    // deduct on suspicion. This is the half a test can hold down.
+    const net = '203.0.113.77';
+    const owner = await ctx.register('same-net-a@test.local', {
+      displayName: 'Same Net A', country: 'Egypt',
+    }, { headers: ip(net) });
+    const invitedB = await ctx.register('same-net-b@test.local', {
+      displayName: 'Same Net B', country: 'Egypt', referralCode: owner.body.user.referralCode,
+    }, { headers: ip(net) });
+
+    const claim = await ctx.request('/api/tasks/profile-country/claim', {
+      method: 'POST', token: invitedB.body.token, headers: { 'idempotency-key': 'same-net-b-claim', ...ip(net) },
+    });
+    assert.equal(claim.status, 201);
+
+    const flag = await ctx.db.get(
+      "SELECT kind, severity FROM activity_log WHERE user_id = ? AND kind = 'referral_same_network'",
+      [owner.body.user.id],
+    );
+    assert.ok(flag, 'the same-network referral is recorded as a signal');
+    assert.equal(flag.severity, 'high');
+    assert.equal(await getBalance(ctx.db, owner.body.user.id), 50, 'the bonus is still paid');
   });
 });

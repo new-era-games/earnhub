@@ -81,3 +81,64 @@ once, not repeatedly.
 Nothing breaks: the sentence keeps describing an older display, and the
 interface keeps showing Nova. The mismatch is a wording debt, not a defect in
 how money is stored or paid.
+
+## Version 2, final, ready to publish
+
+The prepared text is `src/content/policy-drafts/rewards-v2.js`. It changes one
+paragraph (section 4, Currency and amounts) in both languages and nothing else.
+The replacement says: amounts are shown in Nova, 100 Nova = 1 USD, Nova is a
+display unit and not a separate currency, storage is whole cents so no stored
+figure is converted, and a provider's local-currency figure is recorded next to
+the credit.
+
+Nothing imports that draft. `POLICY_DOCS` stays at rewards version 1 until the
+owner approves, and `scripts/policy-release.mjs` is the only path that publishes
+it as version 2.
+
+## Compatibility check: 100 Nova = 1 USD against a ledger kept in cents
+
+The ratio holds exactly, and it holds by construction rather than by rounding:
+
+- The ledger stores whole cents (`amount_cents`, integer). No dollar balance is
+  stored anywhere.
+- The interface renders one cent as one Nova: `nova(cents)` in `docs/app.js`
+  formats the stored number and does not divide or multiply it. So 100 stored
+  cents is 100 Nova, which is $1 at the published ratio.
+- Where the underlying currency has to be named (the exchange-rate line), the
+  same screen prints dollars from the same stored number, so the two readings can
+  never disagree.
+- Fees, the minimum and payout amounts are all computed on cents on the server.
+  The unit change is a display change, which is why no stored value moved when
+  Nova was introduced and none moves if the wording is published.
+
+One honest caveat: the ratio is a display convention, not a promise about EGP. The
+exchange-rate line already carries its own "≈ EGP" marker and its source, and the
+rewards policy's new paragraph says Nova is not a promise of any rate beyond the
+fixed ratio.
+
+## Re-acceptance plan, when it is published
+
+1. **Publish**: `node scripts/policy-release.mjs --key rewards --version 2`. The
+   old version stays readable; the new one becomes current with a new effective
+   date.
+2. **Nobody is force-fed**: no modal, no forced acceptance at publication. A user
+   who is mid-session keeps working.
+3. **The banner does the work**: on the next page load the app shows "A policy you
+   accepted has a new version", with a Review and accept link, exactly as it does
+   today for any version change. Accepting records a new acceptance row with the
+   version number, the timestamp, the language and the IP.
+4. **Earning waits, reading does not**: the gate that already exists blocks new
+   earnings until the current version is accepted; the wallet, the ledger, support
+   and withdrawals (when open) stay available, so nothing a user already earned is
+   held hostage to a wording change.
+5. **Measure**: the acceptance count per version is visible in the admin Policies
+   panel. If a large share of active users have not accepted after a week, that is
+   a copy problem, not a compliance problem, and the fix is a clearer summary, not
+   a harder gate.
+6. **Never**: no silent acceptance on the user's behalf, no acceptance recorded by
+   a migration, no version bump without a new effective date.
+
+## What it costs
+
+Nothing in code. One document version, one acceptance row per user who accepts,
+and one banner until they do.
