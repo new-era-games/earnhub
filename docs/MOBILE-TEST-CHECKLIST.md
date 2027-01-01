@@ -2,7 +2,7 @@
 
 This build has not been run on a physical Android phone: the agent only has a headless browser.
 Everything below is a manual pass for the owner, on the phone's browser (Chrome), against
-https://earnhub-f3q.pages.dev/ (or the Worker URL).
+https://getearnhub.pages.dev/ (or the Worker URL).
 
 1. **Open the site** — dark theme renders, no horizontal scrolling, bottom tab bar reachable with the thumb.
 2. **Register** — new email + password (10+ chars, letter and number). Expect: lands on the dashboard, balance $0.00.

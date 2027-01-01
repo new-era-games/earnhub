@@ -142,8 +142,8 @@ export const FAQ = [
     id: 'password-recovery',
     q: { en: 'I forgot my password. What now?', ar: 'نسيت كلمة السر. أعمل إيه؟' },
     a: {
-      en: 'Password recovery needs an email provider. While none is connected, the recovery request returns a clear message instead of sending a link, and support is the route. A password is never sent to you in plain text.',
-      ar: 'استرجاع كلمة السر محتاج مزوّد إيميل. طول ما مفيش مزوّد موصول، طلب الاسترجاع بيرجّع رسالة واضحة بدل ما يبعت لينك، والدعم هو الطريق. وكلمة السر عمرها ما بتتبعت لك نص صريح.',
+      en: 'Open “Forgot your password?” on the sign-in screen and enter your email: a reset link is sent to it and it works once, for a limited time. A password is never sent to you in plain text, and every reset ends the sessions that were open.',
+      ar: 'افتح “نسيت كلمة السر؟” من شاشة الدخول واكتب إيميلك: بيوصلك لينك لإعادة التعيين، وبيشتغل مرة واحدة ولمدة محدودة. وكلمة السر عمرها ما بتتبعت لك نص صريح، وأى إعادة تعيين بتنهى الجلسات المفتوحة.',
     },
   },
   {

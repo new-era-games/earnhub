@@ -1,7 +1,7 @@
 # Custom domain — deployment plan (not executed)
 
 Status: **plan only**. Nothing here has been applied. The live app stays on
-`earnhub-api.printixsuport0.workers.dev` and `earnhub-f3q.pages.dev` until the owner approves a
+`earnhub-api.printixsuport0.workers.dev` and `getearnhub.pages.dev` until the owner approves a
 specific hostname and a window.
 
 ## Why it matters

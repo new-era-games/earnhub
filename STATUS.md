@@ -1,7 +1,7 @@
 # EarnHub — deployment status (updated 2026-12-29, Phase 1.6)
 
 Live app + API: https://earnhub-api.printixsuport0.workers.dev/
-Pages (same client, /api/* proxied to the Worker): https://earnhub-f3q.pages.dev/
+Pages (same client, /api/* proxied to the Worker): https://getearnhub.pages.dev/
 Repo: https://github.com/new-era-games/earnhub — branches main + dev
 
 - Worker: earnhub-api (account 5e2bb8e2f063c5c43ba0ef7a14ea67c6), version 4cbe348b-5291-4f30-ae91-84171634435c

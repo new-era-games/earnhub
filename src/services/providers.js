@@ -64,7 +64,11 @@ export function providerStatus(config) {
       status: config.offerwallgg?.enabled && config.offerwallgg?.secret ? 'ready' : 'not_active',
     },
   ];
-  return [...real, ...legacy];
+  // `canCredit` is the single answer both admin screens read: a provider can
+  // credit money only when it is switched on, live, and has its secret. It is
+  // derived here so /api/admin/providers and /api/admin/system cannot disagree
+  // about the same provider.
+  return [...real, ...legacy].map((p) => ({ ...p, canCredit: Boolean(p.enabled && p.live) }));
 }
 
 /**

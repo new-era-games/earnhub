@@ -218,8 +218,8 @@ export const DICT = {
   'admin.methods.routeConfirmHint': { en: 'This route is blocked until someone confirms it exists. Write who confirmed it and how; the block is cleared and recorded in the audit trail.', ar: 'المسار ده موقوف لحد ما حد يأكد إنه موجود. اكتب مين أكده وإزاى؛ الوقف بيتشال وبيتسجل فى سجل التدقيق.' },
   'admin.methods.routeConfirmReason': { en: 'Who confirmed the route, and how', ar: 'مين أكد المسار، وإزاى' },
   'offers.emptyBody': {
-    en: 'Offers come from reward partners: offer walls, paid surveys and sponsored offers. No partner is connected right now, so there is nothing to complete on this page and nothing is being credited.',
-    ar: 'العروض بتيجى من شركاء مكافآت: جدران عروض، واستبيانات مدفوعة، وعروض مموّلة. مفيش شريك موصول دلوقتى، فمفيش حاجة تتخلص فى الصفحة دى ومفيش أى مكافأة بتتضاف.',
+    en: 'EarnHub\'s own offer catalogue is empty: no offer is published directly on this page. The partner wall above is where the offers are, and a reward from it is credited only after the partner confirms the completion with a signed callback.',
+    ar: 'كتالوج العروض الخاص بـEarnHub فاضى: مفيش عرض منشور على الصفحة دى بشكل مباشر. حائط الشريك اللى فوق هو مكان العروض، والمكافأة بتتضاف بس بعد ما الشريك يأكد الإنجاز بـcallback موقّع.',
   },
   'offers.emptyWhen': {
     en: 'When a partner goes live, its offers appear here with the reward for each one, and the reward is credited only after the partner confirms it with a signed callback.',
