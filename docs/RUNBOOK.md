@@ -172,3 +172,128 @@ keeps that promise honest.
 
 An engineer can prepare all of this; the decision to notify, and the words sent
 to users, belong to the owner.
+
+## Incident playbooks
+
+Ten incidents, in the order they would hurt. Each one names the mechanism, the
+first five minutes, the evidence to keep, and who decides. Mechanisms marked
+**tested** were exercised on staging; the rest are written from the code and are
+exercised by the drill named in each.
+
+### 1. A user account is taken over
+
+- **Detect**: a support ticket, a password reset the user did not ask for, or two
+  sign-in addresses in the audit trail that do not fit the account.
+- **First five minutes**: `wrangler d1 execute earnhub-staging --command "DELETE
+  FROM sessions WHERE user_id = '<id>'"` signs that account out everywhere. Then
+  set a new password with the user through the reset flow, never over chat.
+- **Keep**: the session rows, `activity_log` for the user, the login rate-limit
+  keys, and the IPs. Do not clear them while containing.
+- **Then**: check whether the same address touched other accounts, and whether any
+  withdrawal request or beneficiary was changed in the window. A changed
+  beneficiary is a money event: freeze it and tell the owner.
+- **Decides**: the owner, on whether to notify the user in writing.
+
+### 2. Personal data is exposed
+
+See "If personal data is exposed" above. The short version: contain, then write
+down times, then list affected accounts from the database, then tell them.
+
+### 3. An API key leaks
+
+- **Detect**: a key in a public repo, a screenshot, a log line, or a provider
+  telling you they saw it.
+- **First five minutes**: rotate that one secret (`wrangler secret put
+  PROVIDER_<NAME>_SECRET`), switch the provider off in the same deploy, and check
+  the provider dashboard for traffic you did not send.
+- **Never**: rotate everything at once during an incident; you lose the ability to
+  tell which key was abused.
+- **Keep**: the deploy id before and after, the provider's traffic export for the
+  window, and the audit rows for any admin action in it.
+- **Decides**: the owner, on whether to tell the provider formally.
+
+### 4. A reward provider goes down
+
+- **Detect**: postbacks stop, the offers page shows nothing, or the provider's
+  status page says so.
+- **First five minutes**: switch that provider off (`<PROVIDER>_ENABLED=false`).
+  Users see the offers page without it; the rest of the platform keeps working.
+  **Tested**: `test/resilience.test.js` proves a dead provider fails safe and
+  writes nothing.
+- **Do not**: invent rewards for tasks the provider never confirmed. A pending
+  reward waits for the provider; it does not become a credit because the provider
+  is quiet.
+- **Then**: when the provider returns, replay its postbacks. Every one is
+  idempotent, so a replay cannot double-credit. **Tested**: 50 duplicate postbacks
+  produce one credit.
+
+### 5. Postbacks fail or arrive forged
+
+- **Detect**: signature failures in the logs, a burst of 401s on
+  `/api/providers/*`, or a credit with no matching provider reference.
+- **First five minutes**: check the signature key first, the clock second, the
+  provider's documented algorithm third. A wrong key looks exactly like an attack.
+- **If it is an attack**: the postback routes already refuse unsigned, tampered and
+  replayed bodies (**tested** in `test/redteam.test.js`), so the safe move is to
+  switch the provider off and preserve the raw requests.
+- **Never**: "fix" it by disabling signature checks, not even for five minutes.
+
+### 6. The wallet shows something wrong
+
+- **Detect**: a balance that does not match the ledger, a negative number, or a
+  user reporting a missing entry.
+- **First five minutes**: run `node scripts/audit-ledger.mjs`. It recomputes every
+  balance from the entries and names any account where the two disagree. The
+  ledger is append-only (a trigger refuses UPDATE), so the entries are the truth
+  and a cached balance is the suspect.
+- **Fix**: post a correcting entry with a reason. Never edit an entry, never delete
+  one. **Tested**: `test/resilience.test.js` proves a database failure mid-write
+  leaves no partial entry.
+- **Decides**: the owner, if the correction changes what a user is owed.
+
+### 7. Withdrawals break
+
+- **Detect**: requests stuck in review, a payout recorded twice, or a provider
+  refusing a transfer.
+- **First five minutes**: `WITHDRAWALS_ENABLED=false`. The endpoint then refuses
+  new requests (409) while existing ones keep their state. **Tested**:
+  `test/ops-switches.test.js` and the policy guard that keeps the published text
+  honest while the switch is off.
+- **Then**: every request has a ledger hold; a request that failed to hold has no
+  row at all (the race is closed by the partial unique index). Reconcile with
+  `scripts/audit-ledger.mjs` before reopening.
+
+### 8. Email fails
+
+- **Detect**: verification and reset emails do not arrive; the outbox shows
+  attempts with errors.
+- **First five minutes**: check the provider status, the API key and `EMAIL_FROM`.
+  A wrong sender domain is the most common cause.
+- **Impact**: sign-up still works (verification is a nudge, not a wall), password
+  reset does not. Support can trigger a reset manually once email is back.
+  **Tested**: `test/resilience.test.js` (mail provider down) and
+  `test/email-plumbing.test.js`.
+- **Never**: log the email body or the token while debugging.
+
+### 9. Restore from backup
+
+- **Drill**: `.github/workflows/restore-drill.yml` restores the latest dump into a
+  throwaway database and compares row counts, without touching the live one.
+  **Tested** 2026-12-29 and by the workflow since.
+- **Real restore**: stop writes first (maintenance mode), take a fresh dump of the
+  broken state before overwriting anything, restore, then verify with
+  `scripts/audit-ledger.mjs` before reopening.
+- **Decides**: the owner, because a restore can lose the minutes since the dump.
+
+### 10. Stop the platform during a security incident
+
+- **Mechanism**: `MAINTENANCE_MODE=true` (worker variable). Every API route except
+  `/api/health` answers 503 `MAINTENANCE` and writes nothing; health answers 200
+  with `maintenance: true` so a monitor can tell a deliberate pause from an outage.
+  **Tested**: `test/ops-switches.test.js`, and exercised on staging on 2027-01-01
+  (health 200 with `maintenance: true`, a login attempt 503, no account created,
+  switch turned back off in the same session).
+- **Order**: pause first, investigate second. A paused platform loses a few minutes
+  of earnings; a compromised one loses the ledger's credibility.
+- **Then**: rotate the secret that was involved, review `admin_audit_log` for the
+  window, and only then lift the pause.
