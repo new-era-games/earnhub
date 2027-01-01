@@ -10,7 +10,7 @@ credit comes from a server-verified event, and every provider-backed feature ref
 a real provider credential is configured.
 
 - Live app + API (Worker serves both): `https://earnhub-api.printixsuport0.workers.dev/`
-- Pages deployment (same client, `/api/*` proxied to the Worker): `https://earnhub-f3q.pages.dev/`
+- Pages deployment (same client, `/api/*` proxied to the Worker): `https://getearnhub.pages.dev/`
 - Runtime: Cloudflare Worker + D1 in production; Node.js 22+ with `node:sqlite` locally
 - Tests: `npm test` → 175 tests
 
@@ -139,7 +139,7 @@ Two live hosts serve the same build:
 | Host | What it is |
 | --- | --- |
 | `https://earnhub-api.printixsuport0.workers.dev/` | Cloudflare Worker: serves the client at `/` and the API at `/api/*`, backed by D1 |
-| `https://earnhub-f3q.pages.dev/` | Cloudflare Pages: the same static client, with `functions/api/[[path]].js` proxying `/api/*` to the Worker so the browser stays same-origin |
+| `https://getearnhub.pages.dev/` | Cloudflare Pages: the same static client, with `functions/api/[[path]].js` proxying `/api/*` to the Worker so the browser stays same-origin |
 
 `https://new-era-games.github.io/earnhub/` is a static mirror of the client with no API behind it;
 sign-in does not work there.

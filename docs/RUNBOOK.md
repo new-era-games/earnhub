@@ -3,7 +3,7 @@
 Account: `5e2bb8e2f063c5c43ba0ef7a14ea67c6`
 Worker: `earnhub-api` → https://earnhub-api.printixsuport0.workers.dev
 D1: `earnhub` → `b712c14f-fb80-4428-8a09-19c9f149e9ce`
-Pages: project `earnhub` → https://earnhub-f3q.pages.dev
+Pages: project `earnhub` → https://getearnhub.pages.dev
 
 ## Deploy (tested repeatedly this session)
 

@@ -364,6 +364,9 @@ function previewBanner() {
 const ROUTES = {
   home: renderLanding,
   login: renderLogin,
+  'forgot-password': renderForgotPassword,
+  'reset-password': renderResetPassword,
+  'verify-email': renderVerifyEmail,
   register: renderRegister,
   dashboard: renderDashboard,
   tasks: renderTasks,
@@ -593,9 +596,79 @@ function renderLogin() {
       <div class="field"><label for="password">${t('field.password')}</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required /></div>
     `, t('login.submit'), 'login', `
+      <p class="small"><a href="#/forgot-password" class="link">${t('forgot.link')}</a></p>
       ${ADMIN_ONLY ? '' : `<p class="small">${t('login.newHere')} <a href="#/register" class="link">${t('login.createLink')}</a></p>`}
       ${state.mode === 'preview' ? `<button class="btn btn-gold btn-block" data-action="preview-login">${t('login.preview')}</button>` : ''}
     `);
+}
+
+/* The token in a reset or verification link travels in the hash, so it never
+ * reaches a server log. Reading it here keeps the two screens independent of
+ * whether the person was signed in when the link was opened. */
+function hashParam(name) {
+  const hash = location.hash.replace(/^#\/?/, '');
+  const qs = hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '';
+  return new URLSearchParams(qs).get(name) || '';
+}
+
+function renderForgotPassword() {
+  view.innerHTML = authCard(t('forgot.title'), t('forgot.sub'), `
+      <div class="field"><label for="email">${t('field.email')}</label>
+        <input id="email" name="email" type="email" autocomplete="email" dir="ltr" required />
+        <span class="hint">${t('forgot.hint')}</span></div>
+    `, t('forgot.submit'), 'forgot-password', `
+      <p class="small"><a href="#/login" class="link">${t('forgot.back')}</a></p>`);
+}
+
+function renderResetPassword() {
+  const token = hashParam('token');
+  if (!token) {
+    view.innerHTML = `<div class="card" style="max-width:460px;margin:18px auto">
+      <h2>${t('reset.title')}</h2>
+      <p class="small">${t('reset.noToken')}</p>
+      <a class="btn btn-primary btn-block mt-sm" href="#/forgot-password">${t('forgot.link')}</a>
+    </div>`;
+    return;
+  }
+  view.innerHTML = authCard(t('reset.title'), t('reset.sub'), `
+      <div class="field"><label for="newPassword">${t('reset.newPassword')}</label>
+        <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" required />
+        <span class="hint">${t('field.passwordHint')}</span></div>
+      <div class="field"><label for="confirmPassword">${t('reset.confirmPassword')}</label>
+        <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" required /></div>
+    `, t('reset.submit'), 'reset-password', `
+      <p class="tiny muted">${t('reset.note')}</p>`);
+}
+
+function renderVerifyEmail() {
+  const token = hashParam('token');
+  if (!token) {
+    view.innerHTML = `<div class="card" style="max-width:460px;margin:18px auto">
+      <h2>${t('verify.title')}</h2>
+      <p class="small">${t('verify.noToken')}</p>
+      <a class="btn btn-primary btn-block mt-sm" href="#/profile">${t('verify.toProfile')}</a>
+    </div>`;
+    return;
+  }
+  view.innerHTML = `<div class="card" style="max-width:460px;margin:18px auto">
+    <h2>${t('verify.title')}</h2>
+    <p class="small">${t('verify.checking')}</p>
+    <div id="verify-result" class="mt-sm"></div>
+  </div>`;
+  api('/api/auth/verify-email/confirm', { method: 'POST', body: { token } }).then((data) => {
+    state.user = data.user || state.user;
+    const holder = document.getElementById('verify-result');
+    if (holder) {
+      holder.innerHTML = `<p class="small">${t('verify.done')}</p>
+        <a class="btn btn-primary btn-block mt-sm" href="${state.user ? '#/profile' : '#/login'}">${state.user ? t('verify.toProfile') : t('forgot.back')}</a>`;
+    }
+  }).catch((err) => {
+    const holder = document.getElementById('verify-result');
+    if (holder) {
+      holder.innerHTML = `<p class="small err">${esc(err.message)}</p>
+        <a class="btn btn-block mt-sm" href="#/login">${t('forgot.back')}</a>`;
+    }
+  });
 }
 
 function renderRegister() {
@@ -1074,6 +1147,12 @@ async function renderProfile() {
         <button class="btn btn-primary btn-block" type="submit">${t('profile.save')}</button>
       </form>
     </div>
+
+    ${me.emailVerified ? '' : `<div class="card mt gold">
+      <h3>${t('verify.pendingTitle')}</h3>
+      <p class="small">${t('verify.pendingBody')}</p>
+      <button class="btn btn-block mt-sm" data-action="verify-email-request">${t('verify.send')}</button>
+    </div>`}
 
     <div class="card mt">
       <h3>${t('profile.changePassword')}</h3>
@@ -2551,6 +2630,38 @@ async function handleAction(action, node, form, submitter = null) {
       state.user = snap.user;
       toast(t('toast.previewSession'));
       location.hash = homeHash();
+      render();
+      return;
+    }
+    if (action === 'verify-email-request') {
+      const result = await api('/api/auth/verify-email/request', { method: 'POST' });
+      toast(result.alreadyVerified ? t('verify.done') : t('verify.sent'));
+      return;
+    }
+    if (action === 'forgot-password') {
+      const payload = Object.fromEntries(new FormData(form).entries());
+      await api('/api/auth/password-reset/request', { method: 'POST', body: { email: String(payload.email || '').trim() } });
+      // The server answers the same way whether or not the address has an
+      // account, and the screen repeats that: no way to test who is registered.
+      view.innerHTML = authCard(t('forgot.title'), t('forgot.sent'), '', t('forgot.back'), 'forgot-done', '');
+      const box = document.querySelector('#auth-form button');
+      if (box) box.style.display = 'none';
+      return;
+    }
+    if (action === 'reset-password') {
+      const fd = new FormData(form);
+      const newPassword = String(fd.get('newPassword') || '');
+      const confirmPassword = String(fd.get('confirmPassword') || '');
+      if (newPassword !== confirmPassword) {
+        toast(t('reset.mismatch'), 'err');
+        return;
+      }
+      await api('/api/auth/password-reset/confirm', {
+        method: 'POST', body: { token: hashParam('token'), newPassword, lang: LANG },
+      });
+      state.user = null;
+      toast(t('reset.done'));
+      location.hash = '#/login';
       render();
       return;
     }

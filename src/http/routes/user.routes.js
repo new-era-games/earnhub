@@ -94,7 +94,7 @@ export function registerUserRoutes(router, ctx) {
         payoutCents: Number(o.payout_cents), status: o.status,
         enabled: Boolean(ctx.config.providers[o.provider]?.secret),
       })),
-      note: 'Offers are only credited by a signed provider callback. Nothing can be completed while the provider is not configured.',
+      note: 'Nothing is published in EarnHub\'s own offer catalogue right now. The partner offer wall is the live source: its rewards are credited only by a signed provider callback from the partner.',
     });
   });
 

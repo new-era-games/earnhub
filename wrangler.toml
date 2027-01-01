@@ -28,12 +28,9 @@ MOONETIX_ENABLED = "true"
 MOONETIX_LIVE = "true"
 # Placement currency: Nova, 100 Nova = 1 USD. Must match the panel setting.
 OFFERWALLGG_UNITS_PER_USD = "100"
-# The payout schedule is 40 days for the first request per account and 10 days
-# for every later one. Staging sets both to 0 so the manual payout cycle (request
-# -> reject -> refund -> request -> mark paid) can be run on the day it is
-# written; production keeps the published 40/10 defaults.
-FIRST_PAYOUT_DAYS = "0"
-LATER_PAYOUT_DAYS = "0"
+# The payout schedule keeps its published values (40 days for the first request
+# per account, 10 days for every later one). The engine matches the approved
+# withdrawal policy; the schedule is only configurable so a build can be tested.
 COOKIE_SAMESITE = "Lax"
 
 # Staging database, created 2026-12-29. The production database
