@@ -44,6 +44,9 @@ function configFromEnv(env) {
     EMAIL_TRANSPORT: env.EMAIL_TRANSPORT || 'none',
     EMAIL_API_KEY: env.EMAIL_API_KEY || '',
     EMAIL_FROM: env.EMAIL_FROM || 'no-reply@earnhub.invalid',
+    EMAIL_TIMEOUT_MS: env.EMAIL_TIMEOUT_MS || '10000',
+    EMAIL_MAX_ATTEMPTS: env.EMAIL_MAX_ATTEMPTS || '3',
+    EMAIL_RETRY_BASE_MS: env.EMAIL_RETRY_BASE_MS || '500',
   });
 }
 

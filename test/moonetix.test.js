@@ -125,10 +125,20 @@ describe('moonetix postbacks', () => {
     assert.equal(res.status, 401);
   });
 
-  test('rejects missing fields, an unknown status and a negative reward', async () => {
+  test('rejects missing fields, and answers 2xx for a status we do not act on', async () => {
     assert.equal((await ctx.request(signedUrl({ user: user.id, tx: '', reward: '1', status: '1' }))).status, 400);
-    assert.equal((await ctx.request(signedUrl({ user: user.id, tx: 'tx-s3', reward: '1', status: '3' }))).status, 400);
+    // Their contract: skip what we cannot act on and still answer 2xx, so their
+    // retry queue stops instead of running for seven hours.
+    const unknownStatus = await ctx.request(signedUrl({ user: user.id, tx: 'tx-s3', reward: '1', status: '3' }));
+    assert.equal(unknownStatus.status, 200);
+    assert.equal(unknownStatus.body.ignored, true);
+    assert.equal(unknownStatus.body.reason, 'UNKNOWN_STATUS');
+    // A negative reward is not a status we can act on: it is a malformed amount.
     assert.equal((await ctx.request(signedUrl({ user: user.id, tx: 'tx-neg', reward: '-1', status: '1' }))).status, 400);
+    // Zero is a real amount they can send; it is acknowledged and never credited.
+    const zero = await ctx.request(signedUrl({ user: user.id, tx: 'tx-zero', reward: '0', status: '1' }));
+    assert.equal(zero.status, 200);
+    assert.equal(zero.body.reason, 'NON_POSITIVE_REWARD');
   });
 
   test('credits a transaction once and refuses a duplicate', async () => {
@@ -192,21 +202,33 @@ describe('moonetix postbacks', () => {
     assert.deepEqual(await wallet(), before);
   });
 
-  test('an unknown user and a suspended user are refused', async () => {
+  test('an unknown user and a suspended user are acknowledged, flagged and not paid', async () => {
+    const before = await wallet();
     const unknown = await ctx.request(signedUrl({ user: 'usr_does_not_exist', tx: 'tx-unknown', reward: '1', status: '1' }));
-    assert.equal(unknown.status, 404);
+    assert.equal(unknown.status, 200);
+    assert.equal(unknown.body.reason, 'UNKNOWN_USER');
+    assert.equal(unknown.body.credited, false);
 
     const reg = await ctx.register('moonetix-suspended@test.local');
     await ctx.db.run("UPDATE users SET status = 'suspended' WHERE id = ?", [reg.body.user.id]);
     const suspended = await ctx.request(signedUrl({ user: reg.body.user.id, tx: 'tx-susp', reward: '1', status: '1' }));
-    assert.equal(suspended.status, 403);
+    assert.equal(suspended.status, 200);
+    assert.equal(suspended.body.reason, 'SUSPENDED_USER');
+    assert.deepEqual(await wallet(), before);
+
+    const flags = await ctx.db.all("SELECT kind FROM activity_log WHERE kind LIKE 'moonetix_%'");
+    assert.ok(flags.some((f) => f.kind === 'moonetix_unknown_user'));
+    assert.ok(flags.some((f) => f.kind === 'moonetix_suspended_user'));
   });
 
-  test('a reward above the cap is refused before any ledger movement', async () => {
+  test('a reward above the cap is acknowledged, flagged and not paid', async () => {
     const before = await wallet();
     const res = await ctx.request(signedUrl({ user: user.id, tx: 'tx-huge', reward: '100000', status: '1' }));
-    assert.equal(res.status, 400);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.reason, 'AMOUNT_ABOVE_CAP');
     assert.deepEqual(await wallet(), before);
+    const flags = await ctx.db.all("SELECT kind FROM activity_log WHERE kind = 'moonetix_amount_above_cap'");
+    assert.ok(flags.length >= 1, 'an operator can see it');
   });
 
   test('the address allowlist is a second layer on top of the hash', async () => {
@@ -236,5 +258,50 @@ describe('moonetix postbacks', () => {
     assert.ok(row, 'moonetix must be listed');
     assert.equal(row.live, false);
     assert.equal(row.status, 'ready');
+  });
+});
+
+// A safe integration mode: their own published example, driven through the real
+// HTTP route, in a deployment that can never pay. It proves the handler accepts
+// the documented shape and that nothing about it can create money while the
+// provider is off or the transaction is a test.
+describe('moonetix safe integration mode', () => {
+  const example = 'user=user_123&tx=tx_123&reward=150&status=1'
+    + '&hash=475d8e85d0ef5cec0edf67e83335859733e04b9d32e6308d21b1b9fdba1251fd';
+
+  test('the documented example is refused while the provider is off, and moves nothing', async () => {
+    const off = await makeApp({ MOONETIX_POSTBACK_KEY: 'example_key', MOONETIX_ENABLED: 'false' });
+    const res = await off.request(`/api/providers/moonetix/postback?${example}`);
+    assert.equal(res.status, 503);
+    assert.equal(res.body.error.code, 'PROVIDER_DISABLED');
+    const entries = await off.db.all('SELECT COUNT(*) AS n FROM ledger_entries');
+    assert.equal(Number(entries[0].n), 0);
+  });
+
+  test('with the provider on, the documented example is acknowledged and still moves nothing', async () => {
+    const on = await makeApp({ MOONETIX_POSTBACK_KEY: 'example_key', MOONETIX_ENABLED: 'true' });
+    const res = await on.request(`/api/providers/moonetix/postback?${example}`);
+    assert.equal(res.status, 200);
+    // Their example reward is 150 (dollars) = 15000 cents, which is above this
+    // platform's 10000-cent per-event cap, so it is held for a person rather than
+    // paid. Either way: acknowledged, not credited.
+    assert.equal(res.body.credited, false);
+    assert.equal(res.body.ignored, true);
+    assert.ok(['AMOUNT_ABOVE_CAP', 'UNKNOWN_USER'].includes(res.body.reason));
+    const entries = await on.db.all('SELECT COUNT(*) AS n FROM ledger_entries');
+    assert.equal(Number(entries[0].n), 0);
+  });
+
+  test('a dashboard test postback with a real user still never credits', async () => {
+    const on = await makeApp({ MOONETIX_POSTBACK_KEY: SECRET, MOONETIX_ENABLED: 'true' });
+    const reg = await on.register('moonetix-safe@test.local');
+    const url = signedUrl({ user: reg.body.user.id, tx: 'test_9f2', reward: '5', status: '1', offer_id: '0' });
+    const res = await on.request(url);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.test, true);
+    assert.equal(res.body.credited, false);
+    const wallet = await on.request('/api/wallet', { token: reg.body.token });
+    assert.equal(wallet.body.wallet.balances.availableCents, 0);
+    assert.equal(wallet.body.wallet.balances.pendingCents, 0);
   });
 });

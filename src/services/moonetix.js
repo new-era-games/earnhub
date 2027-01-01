@@ -104,17 +104,49 @@ export async function handleMoonetixPostback(ctx, { query, ip = null, userAgent 
   if (missing.length) {
     throw errors.badRequest('Moonetix callback is missing required fields', { missing });
   }
+  // Their documented rule: everything that is not a status we act on is a repeat
+  // to be skipped, and the answer is still 2xx so their retry queue stops. A 4xx
+  // here would make them retry five times over seven hours for nothing.
   if (parsed.status === 'unknown') {
-    throw errors.badRequest('Moonetix status must be 1 (credited) or 2 (reversed)', { status: parsed.statusRaw });
+    await insertProviderEventIfAbsent(db, {
+      id: newId('pev'), provider: 'moonetix', providerEventId: `${parsed.tx}:unknown:${parsed.statusRaw}`,
+      signatureValid: true, payload: JSON.stringify({ ...query, _signed: true }),
+      receivedAt: nowIso(), processed: true, note: 'unknown-status',
+    });
+    await flagActivity(db, {
+      kind: 'moonetix_unknown_status', severity: 'warn',
+      details: { status: parsed.statusRaw, tx: parsed.tx }, ip,
+    });
+    return { ok: true, credited: false, reversed: false, ignored: true, reason: 'UNKNOWN_STATUS', tx: parsed.tx };
   }
   if (parsed.amountCents === null) {
     throw errors.badRequest('Moonetix reward is not a valid decimal', { reward: parsed.rewardRaw });
   }
   if (parsed.status === 'credited' && parsed.amountCents <= 0) {
-    throw errors.badRequest('A credited transaction must carry a positive reward');
+    await insertProviderEventIfAbsent(db, {
+      id: newId('pev'), provider: 'moonetix', providerEventId: `${parsed.eventId}:zero`,
+      signatureValid: true, payload: JSON.stringify({ ...query, _signed: true }),
+      receivedAt: nowIso(), processed: true, note: 'non-positive-reward',
+    });
+    await flagActivity(db, {
+      kind: 'moonetix_non_positive_reward', severity: 'high',
+      details: { tx: parsed.tx, reward: parsed.rewardRaw }, ip,
+    });
+    return { ok: true, credited: false, reversed: false, ignored: true, reason: 'NON_POSITIVE_REWARD', tx: parsed.tx };
   }
   if (parsed.amountCents > MOONETIX_MAX_CENTS) {
-    throw errors.badRequest(`Moonetix reward must be at most ${MOONETIX_MAX_CENTS} cents`, { cap: MOONETIX_MAX_CENTS });
+    // Above the cap the platform does not pay automatically and does not make
+    // them retry: it records the event and puts it in front of an operator.
+    await insertProviderEventIfAbsent(db, {
+      id: newId('pev'), provider: 'moonetix', providerEventId: parsed.eventId,
+      signatureValid: true, payload: JSON.stringify({ ...query, _signed: true }),
+      receivedAt: nowIso(), processed: true, note: 'amount-above-cap',
+    });
+    await flagActivity(db, {
+      kind: 'moonetix_amount_above_cap', severity: 'high',
+      details: { tx: parsed.tx, amountCents: parsed.amountCents, cap: MOONETIX_MAX_CENTS }, ip,
+    });
+    return { ok: true, credited: false, reversed: false, ignored: true, reason: 'AMOUNT_ABOVE_CAP', tx: parsed.tx };
   }
 
   const payload = JSON.stringify({ ...query, _status: parsed.status, _signed: true });
@@ -141,12 +173,23 @@ export async function handleMoonetixPostback(ctx, { query, ip = null, userAgent 
 
   const user = await getUserById(db, parsed.externalUserId);
   if (!user) {
+    // A signed event for a user we do not have is acknowledged and flagged, not
+    // turned into a 404: their retry queue would otherwise run for seven hours
+    // against an account that will never appear.
     await markProviderEventProcessed(db, 'moonetix', parsed.eventId, 'unknown-user');
-    throw errors.notFound('Unknown user');
+    await flagActivity(db, {
+      kind: 'moonetix_unknown_user', severity: 'warn',
+      details: { userId: parsed.externalUserId, tx: parsed.tx }, ip,
+    });
+    return { ok: true, credited: false, reversed: false, ignored: true, reason: 'UNKNOWN_USER', tx: parsed.tx };
   }
   if (user.status === 'suspended') {
     await markProviderEventProcessed(db, 'moonetix', parsed.eventId, 'suspended-user');
-    throw errors.forbidden('User is suspended');
+    await flagActivity(db, {
+      kind: 'moonetix_suspended_user', severity: 'warn',
+      details: { userId: user.id, tx: parsed.tx }, ip,
+    });
+    return { ok: true, credited: false, reversed: false, ignored: true, reason: 'SUSPENDED_USER', tx: parsed.tx };
   }
 
   if (parsed.status === 'reversed') return reverseReward(ctx, { parsed, user });

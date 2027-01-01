@@ -22,3 +22,47 @@ jobs:
         run: node scripts/build-client.mjs
       - name: Verify the embedded schema matches schema.sql
         run: node scripts/build-schema.mjs && git diff --exit-code src/db/schema-sql.js
+
+  # The write paths under concurrency, on a throwaway database: the invariants
+  # that stop a reward being paid twice are enforced on every push, not only when
+  # someone remembers to run the script.
+  write-concurrency:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Concurrency invariants on the write paths
+        run: node scripts/load-write.mjs
+
+  # The end-to-end journey against the staging deployment, after it is deployed.
+  # Read-only on money: it never claims a task or opens a withdrawal.
+  e2e-staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Wait for the deployment to answer
+        run: |
+          node -e "
+          const base = process.env.E2E_BASE || 'https://earnhub-staging-api.printixsuport0.workers.dev';
+          (async () => {
+            for (let i = 1; i <= 20; i += 1) {
+              try {
+                const res = await fetch(base + '/api/health');
+                if (res.ok) { console.log('healthy after ' + i + ' checks'); process.exit(0); }
+              } catch { /* not up yet */ }
+              await new Promise((r) => setTimeout(r, 15000));
+            }
+            console.error('the deployment never answered /api/health');
+            process.exit(1);
+          })();
+          "
+      - name: End-to-end journey
+        run: node scripts/e2e-staging.mjs
+
