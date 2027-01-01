@@ -17,6 +17,7 @@ import { postLedgerEntry } from '../../services/ledger.js';
 import { reverseRewardSafely } from '../../services/rewards.js';
 import { listMethods, getMethod, updateMethodConfig, setMethodState, methodEvents } from '../../services/withdrawal-methods.js';
 import { getPlatformSettings, updatePlatformSettings } from '../../services/platform-settings.js';
+import { listAlerts, markAlertsRead } from '../../services/admin-alerts.js';
 import { recordReserveMovement, recordSettlement, financeOverview } from '../../services/finance.js';
 import {
   generateTotpSecret, otpauthUri, verifyTotp, generateRecoveryCodes, hashRecoveryCode, consumeRecoveryCode,
@@ -566,6 +567,21 @@ export function registerAdminRoutes(router, ctx) {
       details: { fields: Object.keys(body) }, ip: clientIp(request), createdAt: nowIso(),
     });
     return json({ settings });
+  });
+
+  /* ------------------------------- alerts ------------------------------ */
+
+  // What the panel shows without opening every page: the newest alerts and how
+  // many are still unread.
+  router.get('/api/admin/alerts', async (request, { auth }) => {
+    const admin = requireCapability(auth, 'dashboard.read');
+    return json(await listAlerts(ctx.db, admin.id));
+  });
+
+  router.post('/api/admin/alerts/read', async (request, { auth }) => {
+    const admin = requireCapability(auth, 'dashboard.read');
+    const body = await readJson(request).catch(() => ({}));
+    return json(await markAlertsRead(ctx.db, admin.id, Array.isArray(body?.ids) ? body.ids : null));
   });
 
   // Withdrawal methods: three states each, and only an admin moves one.

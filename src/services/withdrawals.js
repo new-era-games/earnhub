@@ -8,6 +8,7 @@ import {
   countOpenWithdrawals, insertWithdrawalPayment, getWithdrawalPayment, getWithdrawalPaymentByKey,
 } from '../db/repo.js';
 import { notify } from './notifications.js';
+import { alertAdmins } from './admin-alerts.js';
 import { postLedgerEntry } from './ledger.js';
 import { flagActivity } from './fraud.js';
 import { withdrawableCentsForUser, platformCoverage } from './coverage.js';
@@ -160,6 +161,17 @@ export async function createWithdrawal(ctx, user, input) {
     throw errors.conflict('OPEN_WITHDRAWAL_EXISTS',
       'You already have a withdrawal waiting. Wait for it to be decided before requesting another.');
   }
+
+  // The owner hears about it without opening the panel: one alert row for each
+  // admin who can decide, and one email to the owner.
+  await alertAdmins(ctx, {
+    capability: 'withdrawals.decide',
+    title: `New withdrawal request: ${amountCents} Nova`,
+    body: `${user.email} asked for ${amountCents} Nova via ${method}. Fee ${feeCents}, net ${netCents}.`,
+    link: `/#/admin/withdrawals/${id}`,
+    dedupeKey: `/#/admin/withdrawals/${id}`,
+    details: [`Amount: ${amountCents} Nova`, `Method: ${method}`, `Fee: ${feeCents}`, `Net: ${netCents}`],
+  });
 
   let holdEntry;
   try {

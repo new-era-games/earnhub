@@ -103,6 +103,26 @@ const COPY = {
       cta: 'اختيار باسورد جديد',
     },
   },
+  admin_alert: {
+    en: {
+      subject: 'EarnHub admin: something needs your attention',
+      title: 'Something needs your attention',
+      lines: [
+        'A change on EarnHub needs a person to look at it.',
+        'Open the admin panel to review it. This message is a notification only: nothing was decided by it.',
+      ],
+      cta: 'Open the admin panel',
+    },
+    ar: {
+      subject: 'لوحة أدمن EarnHub: فيه حاجة محتاجة انتباهك',
+      title: 'فيه حاجة محتاجة انتباهك',
+      lines: [
+        'فيه تغيير على EarnHub محتاج حد يبص عليه.',
+        'افتح لوحة الأدمن للمراجعة. الرسالة دى إشعار بس: مفيش أى قرار اتخد بيها.',
+      ],
+      cta: 'فتح لوحة الأدمن',
+    },
+  },
   ticket_reply: {
     en: {
       subject: 'Support replied to your EarnHub ticket',
