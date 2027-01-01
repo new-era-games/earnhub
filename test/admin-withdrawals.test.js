@@ -61,7 +61,7 @@ describe('admin withdrawals: review, record, and never pay twice', () => {
   it('a payment cannot be recorded before approval', async () => {
     const res = await ctx.request('/api/admin/withdrawals/' + requestId + '/payment', {
       method: 'POST', token: admin.token,
-      body: { providerRef: 'BANK-REF-A', idempotencyKey: 'awd-pay-1' },
+      body: { providerRef: 'BANK-REF-A', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'awd-pay-1' },
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'NOT_APPROVED');
@@ -93,14 +93,14 @@ describe('admin withdrawals: review, record, and never pay twice', () => {
 
     const second = await ctx.request('/api/admin/withdrawals/' + requestId + '/payment', {
       method: 'POST', token: admin.token,
-      body: { providerRef: 'BANK-REF-B', idempotencyKey: 'awd-pay-3' },
+      body: { providerRef: 'BANK-REF-B', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'awd-pay-3' },
     });
     assert.equal(second.status, 200);
     assert.equal(second.body.duplicate, true, 'the same key is a no-op');
 
     const third = await ctx.request('/api/admin/withdrawals/' + requestId + '/payment', {
       method: 'POST', token: admin.token,
-      body: { providerRef: 'BANK-REF-C', idempotencyKey: 'awd-pay-4' },
+      body: { providerRef: 'BANK-REF-C', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'awd-pay-4' },
     });
     assert.equal(third.status, 200);
     assert.equal(third.body.duplicate, true, 'a paid request is never paid again, even with a new key');
@@ -141,7 +141,7 @@ describe('admin withdrawals: review, record, and never pay twice', () => {
     await ctx.db.run("INSERT INTO platform_reserve_movements (id, amount_cents, direction, reason, ref, created_by, created_at) VALUES ('prv-drain', 1000000, 'out', 'coverage test', 'test', 'test', ?)", [new Date().toISOString()]);
     const res = await ctx.request('/api/admin/withdrawals/' + id + '/payment', {
       method: 'POST', token: admin.token,
-      body: { providerRef: 'BANK-REF-D', idempotencyKey: 'awd-pay-5' },
+      body: { providerRef: 'BANK-REF-D', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'awd-pay-5' },
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'NOT_FUNDED');
@@ -156,7 +156,7 @@ describe('admin withdrawals: review, record, and never pay twice', () => {
     const token = login.body.token;
     assert.equal((await ctx.request('/api/admin/withdrawals', { token })).status, 200);
     const decide = await ctx.request('/api/admin/withdrawals/' + requestId + '/decision', {
-      method: 'POST', token, body: { decision: 'reject' },
+      method: 'POST', token, body: { decision: 'reject', note: 'Destination could not be verified' },
     });
     assert.equal(decide.status, 403);
   });

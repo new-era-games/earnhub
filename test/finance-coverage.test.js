@@ -80,7 +80,7 @@ describe('money coverage: five states, no uncovered payout', () => {
       [new Date(Date.now() + 86400000).toISOString(), id]);
     const notDue = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: admin.token,
-      body: { providerRef: 'BANK-REF-1', idempotencyKey: 'pay-early-1' },
+      body: { providerRef: 'BANK-REF-1', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'pay-early-1' },
     });
     assert.equal(notDue.status, 409);
     assert.equal(notDue.body.error.code, 'NOT_DUE_YET');
@@ -99,7 +99,7 @@ describe('money coverage: five states, no uncovered payout', () => {
     await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
       method: 'POST', token: admin.token, body: { decision: 'approve' },
     });
-    const body = { providerRef: 'BANK-REF-4', idempotencyKey: 'pay-4' };
+    const body = { providerRef: 'BANK-REF-4', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'pay-4' };
     const first = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: admin.token, body,
     });
@@ -135,7 +135,7 @@ describe('money coverage: five states, no uncovered payout', () => {
       method: 'POST', token: admin.token, body: { decision: 'approve' },
     });
     await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
-      method: 'POST', token: admin.token, body: { providerRef: 'BANK-REF-5', idempotencyKey: 'pay-5' },
+      method: 'POST', token: admin.token, body: { providerRef: 'BANK-REF-5', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'pay-5' },
     });
     const before = await computeBalances(ctx.db, userId);
     assert.equal(before.availableCents, 0);

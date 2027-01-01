@@ -292,7 +292,22 @@ export const MIGRATIONS = [
   { version: 17, name: 'list_order_indexes', up: migrateListOrderIndexes },
   { version: 18, name: 'policy_acceptance_language', up: migrateAcceptanceLanguage },
   { version: 19, name: 'withdrawal_fx_provenance', up: migrateWithdrawalFxProvenance },
+  { version: 20, name: 'manual_payout_methods', up: migrateManualPayoutMethods },
 ];
+
+/**
+ * Every payout method is manual in this phase: a person reviews the request,
+ * sends the transfer from the platform's own account, and records the reference
+ * and the proof. The column exists so the interface can say so, and so an
+ * automated method can be added later without changing what a row means.
+ */
+async function migrateManualPayoutMethods(db) {
+  try {
+    await db.exec("ALTER TABLE withdrawal_methods ADD COLUMN payout_mode TEXT NOT NULL DEFAULT 'manual'");
+  } catch (err) {
+    if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+  }
+}
 
 /**
  * The rate a withdrawal was priced at has to be pinned to the request, with the

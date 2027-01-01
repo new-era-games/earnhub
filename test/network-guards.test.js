@@ -68,7 +68,7 @@ describe('crypto network guards: ERC20 and BEP20 cannot be guessed', () => {
     });
     const wrong = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: adminToken,
-      body: { providerRef: 'TX-WRONG', idempotencyKey: 'pay-wrong-1', network: 'ERC20' },
+      body: { providerRef: 'TX-WRONG', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'pay-wrong-1', network: 'ERC20' },
     });
     assert.equal(wrong.status, 409);
     assert.equal(wrong.body.error.code, 'NETWORK_MISMATCH');
@@ -77,14 +77,14 @@ describe('crypto network guards: ERC20 and BEP20 cannot be guessed', () => {
 
     const noNetwork = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: adminToken,
-      body: { providerRef: 'TX-NONET', idempotencyKey: 'pay-nonet-1' },
+      body: { providerRef: 'TX-NONET', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'pay-nonet-1' },
     });
     assert.equal(noNetwork.status, 409);
     assert.equal(noNetwork.body.error.code, 'NETWORK_CONFIRMATION_REQUIRED');
 
     const right = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: adminToken,
-      body: { providerRef: 'TX-RIGHT', idempotencyKey: 'pay-right-1', network: 'BEP20' },
+      body: { providerRef: 'TX-RIGHT', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'pay-right-1', network: 'BEP20' },
     });
     assert.equal(right.status, 200);
   });

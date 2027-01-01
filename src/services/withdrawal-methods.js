@@ -81,6 +81,7 @@ export function publicMethod(row, { platformMinCents = null } = {}) {
     kind: row.kind,
     currency: row.currency,
     state: row.state,
+    payoutMode: row.payout_mode ?? 'manual',
     stateLabel: STATE_LABELS[row.state]?.en ?? row.state,
     stateLabelAr: STATE_LABELS[row.state]?.ar ?? row.state,
     selectable: row.state === 'live',

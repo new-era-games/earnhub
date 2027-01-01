@@ -127,7 +127,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
       method: 'POST', token: adminToken, body: { decision: 'approve' },
     });
     const res = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
-      method: 'POST', token: adminToken, body: { idempotencyKey: 'pay-1', providerRef: '' },
+      method: 'POST', token: adminToken, body: { idempotencyKey: 'pay-1', providerRef: '' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(res.status, 400);
     assert.equal((await ctx.db.all('SELECT * FROM withdrawal_payments')).length, 0);
@@ -155,7 +155,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     const id = list.body.withdrawals.find((w) => w.status === 'paid').id;
     const again = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: adminToken,
-      body: { idempotencyKey: 'pay-2', providerRef: 'BANK-TX-99001' },
+      body: { idempotencyKey: 'pay-2', providerRef: 'BANK-TX-99001' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(again.status, 200);
     assert.equal(again.body.duplicate, true);
@@ -168,7 +168,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     });
     assert.equal(created.status, 201);
     const res = await ctx.request(`/api/admin/withdrawals/${created.body.withdrawal.id}/payment`, {
-      method: 'POST', token: adminToken, body: { idempotencyKey: 'pay-3', providerRef: 'X-1' },
+      method: 'POST', token: adminToken, body: { idempotencyKey: 'pay-3', providerRef: 'X-1' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'NOT_APPROVED');
@@ -186,7 +186,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     const off = await makeApp({ REWARD_MATURITY_DAYS: '0', MIN_WITHDRAWAL_CENTS: '100' });
     const admin = await off.makeAdmin();
     const res = await off.request('/api/admin/withdrawals/wd_any/payment', {
-      method: 'POST', token: admin.token, body: { idempotencyKey: 'pay-off', providerRef: 'X-1' },
+      method: 'POST', token: admin.token, body: { idempotencyKey: 'pay-off', providerRef: 'X-1' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'WITHDRAWALS_DISABLED');
