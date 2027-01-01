@@ -7,7 +7,7 @@ export const FAQ = [
     q: { en: 'How does earning work?', ar: 'إزاى الكسب بيشتغل؟' },
     a: {
       en: 'Tasks you complete are checked on the server. A reward is written to your ledger once, and only after the check passes. Provider rewards (ads, surveys, offers) are only credited when the provider itself sends a signed callback.',
-      ar: 'المهام اللى بتخلصها بتتحقق على السيرفر. المكافأة بتتكتب فى الـledger مرة واحدة، وبعد ما التحقق ينجح. مكافآت المزوّدين (إعلانات، استبيانات، عروض) مبتتضافش غير لما المزوّد نفسه يبعت callback موقّع.',
+      ar: 'المهام اللى بتخلصها بتتحقق على السيرفر. المكافأة بتتكتب فى سجل المعاملات مرة واحدة، وبعد ما التحقق ينجح. مكافآت المزوّدين (إعلانات، استبيانات، عروض) مبتتضافش غير لما المزوّد نفسه يبعت callback موقّع.',
     },
   },
   {
@@ -23,7 +23,7 @@ export const FAQ = [
     q: { en: 'Why was a reward reversed?', ar: 'ليه مكافأة اتلغت؟' },
     a: {
       en: 'Providers can reconcile a reward later, for example when a survey is rejected or an offer is charged back. The reversal is its own ledger entry with the provider reference, and it shows in your transaction history.',
-      ar: 'المزوّدين ممكن يعملوا reconciliation لمكافأة بعد كده، مثلاً استبيان اترفض أو عرض اترجع. الإلغاء بيتسجل كقيد مستقل فى الـledger بمرجع المزوّد، وبيبان فى سجل معاملاتك.',
+      ar: 'المزوّدين ممكن يعملوا reconciliation لمكافأة بعد كده، مثلاً استبيان اترفض أو عرض اترجع. الإلغاء بيتسجل كقيد مستقل فى السجل بمرجع المزوّد، وبيبان فى سجل معاملاتك.',
     },
   },
   {
@@ -63,7 +63,7 @@ export const FAQ = [
     q: { en: 'How is my account protected?', ar: 'حسابى محمى إزاى؟' },
     a: {
       en: 'Passwords are hashed with scrypt, sessions are server-side and revocable, and every money movement is written to an append-only ledger that the database itself refuses to edit or delete.',
-      ar: 'كلمات السر متشفرة بـscrypt، والجلسات على السيرفر وممكن تتلغى، وكل حركة فلوس بتتكتب فى ledger ملحق فقط والداتابيز نفسها بترفض تعديله أو حذفه.',
+      ar: 'كلمات السر متشفرة بـscrypt، والجلسات على السيرفر وممكن تتلغى، وكل حركة فلوس بتتكتب فى سجل معاملات بيضيف بس والداتابيز نفسها بترفض تعديله أو حذفه.',
     },
   },
   {
@@ -127,7 +127,7 @@ export const FAQ = [
     q: { en: 'What data does EarnHub keep about me?', ar: 'EarnHub بتحتفظ بإيه عنى؟' },
     a: {
       en: 'Your email, display name, country, a password hash, session records, your ledger entries, your withdrawal requests and the provider events behind them. The Privacy Policy lists each one and how to request a copy or a deletion.',
-      ar: 'إيميلك، واسمك الظاهر، وبلدك، والـhash بتاع كلمة السر، وسجلات الجلسات، وقيود الـledger، وطلبات السحب، وأحداث المزوّدين اللى وراها. سياسة الخصوصية بتعدّد كل واحد وإزاى تطلب نسخة أو حذف.',
+      ar: 'إيميلك، واسمك الظاهر، وبلدك، والـhash بتاع كلمة السر، وسجلات الجلسات، وقيود سجل المعاملات، وطلبات السحب، وأحداث المزوّدين اللى وراها. سياسة الخصوصية بتعدّد كل واحد وإزاى تطلب نسخة أو حذف.',
     },
   },
   {
@@ -135,7 +135,7 @@ export const FAQ = [
     q: { en: 'Can I close my account?', ar: 'أقدر أقفل حسابى؟' },
     a: {
       en: 'Yes, through a support ticket. The account is closed and its sessions end, but the ledger entries stay: the ledger is the financial record and the database refuses to delete an entry. Ask for the account to be suspended if you want it to stop immediately.',
-      ar: 'أيوه، عن طريق تذكرة دعم. الحساب بيتقفل وجلساته بتنتهى، بس قيود الـledger بتفضل: الـledger هو السجل المالى والداتابيز بترفض حذف أى قيد. لو عايزه يقف على طول اطلب إيقاف الحساب.',
+      ar: 'أيوه، عن طريق تذكرة دعم. الحساب بيتقفل وجلساته بتنتهى، بس قيود سجل المعاملات بتفضل: هو السجل المالى والداتابيز بترفض حذف أى قيد. لو عايزه يقف على طول اطلب إيقاف الحساب.',
     },
   },
   {

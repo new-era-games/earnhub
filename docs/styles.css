@@ -545,20 +545,20 @@ small { font-size: 12.5px; }
   outline: none;
   border-color: var(--brand);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
-  background: #0c0f15;
+  background-color: #0c0f15;
 }
 .field input[aria-invalid='true'], .field input:user-invalid {
   border-color: var(--danger-line);
 }
-.field select {
+.field select, select:not([multiple]) {
   appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%), linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
-  background-position: calc(100% - 18px) 21px, calc(100% - 13px) 21px;
-  background-size: 5px 5px, 5px 5px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 4.4 6 8.2l3.8-3.8' fill='none' stroke='%23E5E7EB' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 12px;
   padding-inline-end: 34px;
 }
-html[dir='rtl'] .field select { background-position: 13px 21px, 18px 21px; }
+html[dir='rtl'] .field select, html[dir='rtl'] select:not([multiple]) { background-position: left 12px center; }
 
 .check {
   display: flex;
@@ -875,14 +875,23 @@ html[dir='rtl'] .field select { background-position: 13px 21px, 18px 21px; }
 /* -------------------------------- 15. admin ------------------------------ */
 .admin-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   padding-bottom: 4px;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
-.admin-nav .chip { flex: none; cursor: pointer; }
+.admin-nav .chip {
+  flex: none;
+  cursor: pointer;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.admin-nav .chip .ico { color: var(--gold); stroke-width: 2; opacity: 1; }
 .admin-nav .chip::before { display: none; }
-.admin-nav .chip.gold { background: var(--text); border-color: transparent; color: var(--ink); font-weight: 700; }
+.admin-nav .chip.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.admin-nav .chip.gold .ico { color: var(--gold-ink); }
 
 .kv { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .kv > div {
@@ -1140,11 +1149,11 @@ html[dir='rtl'] .card.unread { box-shadow: inset -2px 0 0 var(--brand); }
 
 .hero-strip .ico { width: 17px; height: 17px; color: var(--gold); margin-bottom: 2px; }
 
-/* The sign-out label is the first thing to go when space is short. */
-.signout-label { display: none; }
-
+/* A phone header has room for the language, the bell and the account; signing
+   out lives on the profile screen there, where it is a labelled button. */
+.topbar .signout { display: none; }
 @media (min-width: 640px) {
-  .signout-label { display: inline; }
+  .topbar .signout { display: inline-flex; }
 }
 
 
@@ -1215,10 +1224,15 @@ html[dir='rtl'] .card.unread { box-shadow: inset -2px 0 0 var(--brand); }
 .balance .money-wrap .coin { width: 26px; height: 26px; }
 .item .money-wrap { justify-content: flex-end; }
 
-/* Three quick actions on one line: the primary keeps the weight. */
-.quick-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.quick-actions .btn { padding: 0 8px; font-size: 12.5px; }
-@media (max-width: 359px) { .quick-actions { grid-template-columns: 1fr; } }
+/* Quick actions: primary on its own line, two supporting actions below. */
+.quick-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.quick-actions .btn { padding: 0 10px; font-size: 13px; }
+.quick-actions .btn:first-child { grid-column: 1 / -1; }
+@media (min-width: 720px) {
+  .quick-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .quick-actions .btn:first-child { grid-column: auto; }
+  .quick-actions .btn { padding: 0 8px; font-size: 12.5px; }
+}
 
 /* Arrows and chevrons point the way the language reads. */
 html[dir='rtl'] .ico-dir { transform: scaleX(-1); }

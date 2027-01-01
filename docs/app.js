@@ -60,8 +60,8 @@ function esc(value) {
 
 /* One icon set for the whole product. The sprite is in index.html; a name here
  * is the whole API, so an icon can never drift between two screens. */
-const icon = (name, cls = 'ico') =>
-  `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
+const icon = (name, cls = '') =>
+  `<svg class="ico${cls ? ' ' + cls : ''}" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
 
 /* Every screen opens the same way: where you are, one line of context, and the
  * actions that belong to that screen. */
@@ -524,7 +524,7 @@ function renderTopbar() {
         unread > 0 ? `<span class="bell-count">${unread > 9 ? '9+' : unread}</span>` : ''}</a>
       <a class="user-pill" href="#/profile" title="${esc(state.user.displayName)}">
         <span class="avatar">${esc(initial)}</span><span class="truncate">${esc(state.user.displayName)}</span></a>
-      <button class="btn btn-sm btn-ghost" data-action="logout" aria-label="${esc(t('topbar.signOut'))}" title="${esc(t('topbar.signOut'))}">${icon('logout')}<span class="signout-label">${t('topbar.signOut')}</span></button>`;
+      <button class="btn btn-sm btn-ghost signout" data-action="logout" aria-label="${esc(t('topbar.signOut'))}" title="${esc(t('topbar.signOut'))}">${icon('logout')}<span class="signout-label">${t('topbar.signOut')}</span></button>`;
   } else {
     right.innerHTML = `
       ${langButton}
@@ -1228,7 +1228,7 @@ async function renderReferrals() {
 async function renderProfile() {
   const me = state.user || (await api('/api/auth/me')).user;
   view.innerHTML = `
-    ${pageHead(t('profile.title'), t('field.email') + ': ' + esc(me.email))}
+    ${pageHead(t('profile.title'), t('profile.sub'))}
     <div class="card">
       <div class="row wrap" style="gap:12px">
         <span class="avatar" style="width:46px;height:46px;font-size:16px">${esc(String(me.displayName || '?').trim().charAt(0))}</span>
