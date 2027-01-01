@@ -1,4 +1,4 @@
-import { describe, it, before } from 'node:test';
+import { describe, it, test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp, fundReserve, noPlatformFee } from './helpers.js';
 import { normalizeUserQuery, searchUsers, userProfile } from '../src/services/admin-users.js';
@@ -86,5 +86,44 @@ describe('admin users: search, filters and a real profile', () => {
     const plain = await ctx.register('plain-users@test.local');
     assert.equal((await ctx.request('/api/admin/users', { token: plain.body.token })).status, 403);
     assert.equal((await ctx.request('/api/admin/users/' + ali.id, { token: plain.body.token })).status, 403);
+  });
+});
+
+describe('staging test-data cleanup is a deliberate, staging-only action', () => {
+  test('refuses when the deployment is not marked as staging', async () => {
+    const ctx = await makeApp({});
+    const admin = await ctx.makeAdmin();
+    const res = await ctx.request('/api/admin/users/purge-test-accounts', {
+      method: 'POST', token: admin.token, body: { confirm: 'PURGE' },
+    });
+    assert.equal(res.status, 409);
+  });
+
+  test('suspends the test accounts, keeps admins and refuses without the word', async () => {
+    const ctx = await makeApp({ STAGING_TEST_DATA: 'true' });
+    const admin = await ctx.makeAdmin();
+    const test1 = await ctx.register('junk1@test.local');
+    const test2 = await ctx.register('junk2@earnhub.test');
+    const real = await ctx.register('real.person@example.com');
+    const noConfirm = await ctx.request('/api/admin/users/purge-test-accounts', {
+      method: 'POST', token: admin.token, body: {},
+    });
+    assert.equal(noConfirm.status, 400);
+    const res = await ctx.request('/api/admin/users/purge-test-accounts', {
+      method: 'POST', token: admin.token, body: { confirm: 'PURGE' },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.purged, 2);
+    assert.equal(typeof res.body.ticketsClosed, 'number');
+    for (const u of [test1, test2]) {
+      const row = await ctx.db.get('SELECT status FROM users WHERE id = ?', [u.body.user.id]);
+      assert.equal(row.status, 'suspended');
+      const me = await ctx.request('/api/auth/me', { token: u.body.token });
+      assert.equal(me.status, 401, 'the test session is gone');
+    }
+    const kept = await ctx.db.get('SELECT status FROM users WHERE id = ?', [real.body.user.id]);
+    assert.equal(kept.status, 'active', 'a real address is untouched');
+    const owner = await ctx.db.get('SELECT status FROM users WHERE id = ?', [admin.user.id]);
+    assert.equal(owner.status, 'active', 'an admin is never purged');
   });
 });

@@ -39,6 +39,9 @@ export function loadConfig(overrides = {}) {
     // answers 503 and nothing is written: a security incident or a bad deploy
     // is paused, not half-served.
     maintenanceMode: bool(env.MAINTENANCE_MODE, false),
+    // Test-data cleanup is only offered on a deployment that says it is a
+    // staging build: purging accounts must never be one click away in production.
+    stagingTestData: bool(env.STAGING_TEST_DATA, false),
     minWithdrawalCents: Number(env.MIN_WITHDRAWAL_CENTS || 600),
     // A reward is withdrawable only after this many days. The provider pays us a
     // month after the month closes, so a reward earned on the 1st can arrive as

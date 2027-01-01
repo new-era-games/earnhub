@@ -31,6 +31,9 @@ OFFERWALLGG_UNITS_PER_USD = "100"
 # The payout schedule keeps its published values (40 days for the first request
 # per account, 10 days for every later one). The engine matches the approved
 # withdrawal policy; the schedule is only configurable so a build can be tested.
+# Staging is allowed to purge the test accounts a run leaves behind. The action
+# refuses on any deployment that does not set this.
+STAGING_TEST_DATA = "true"
 COOKIE_SAMESITE = "Lax"
 
 # Staging database, created 2026-12-29. The production database
