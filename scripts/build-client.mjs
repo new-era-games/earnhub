@@ -1,9 +1,20 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { CONTENT_PAGES, CONTENT_UPDATED } from '../docs/content.js';
 import { FAQ } from '../src/content/faq.js';
 import { POLICY_DOCS } from '../src/content/policies.js';
+
+// Writes land in one step. The test suite builds this project from more than one
+// test file at a time, and a plain writeFileSync leaves a window where a reader
+// sees a half-written file: that produced a failing test on CI for a file whose
+// content was correct. A rename is atomic, so a reader sees the old file or the
+// new one, never a partial one.
+function writeAtomic(url, content) {
+  const tmp = new URL(`${url.pathname}.${process.pid}.tmp`, url);
+  writeFileSync(tmp, content);
+  renameSync(tmp, url);
+}
 
 export function build() {
 
@@ -91,8 +102,8 @@ const dist = new URL('../dist/', import.meta.url);
 mkdirSync(dist, { recursive: true });
 writeFileSync(new URL('index.html', dist), out);
 // The app strips its favicon link, but a static page keeps one.
-writeFileSync(new URL('favicon.svg', dist), readFileSync(new URL('favicon.svg', docs)));
-writeFileSync(new URL('_headers', dist), [
+writeAtomic(new URL('favicon.svg', dist), readFileSync(new URL('favicon.svg', docs)));
+writeAtomic(new URL('_headers', dist), [
   // The icon never changes; a crawler asking for the sitemap hourly is enough.
   '/favicon.svg',
   '  Cache-Control: public, max-age=604800, immutable',
@@ -129,9 +140,9 @@ writeFileSync(new URL('_headers', dist), [
     .replace(cfg, cfgFor({ staging, adminOnly: true }))
     .replace('<title>EarnHub — Global Rewards Platform</title>', '<title>EarnHub Admin</title>');
   const adminCsp = cspFor(adminOut);
-  writeFileSync(new URL('index.html', distAdmin), adminOut);
-  writeFileSync(new URL('favicon.svg', distAdmin), readFileSync(new URL('favicon.svg', docs)));
-  writeFileSync(new URL('_headers', distAdmin), [
+  writeAtomic(new URL('index.html', distAdmin), adminOut);
+  writeAtomic(new URL('favicon.svg', distAdmin), readFileSync(new URL('favicon.svg', docs)));
+  writeAtomic(new URL('_headers', distAdmin), [
     '/*',
     `  Content-Security-Policy: ${adminCsp}`,
     // The panel has its own origin but no paid access control in front of it:
