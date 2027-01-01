@@ -152,6 +152,7 @@ export async function createWithdrawal(ctx, user, input) {
       status: 'requested', holdEntryId: null, createdAt, dueAt, sequence,
       network, networkConfirmed: Boolean(network), networkConfirmedAt,
       feeCents, netCents, fxRate, fxRateAt, fxEstimate,
+      fxSource: settings.fxSource, fxFetchedAt: settings.fxFetchedAt,
     });
   } catch (err) {
     if (!/UNIQUE/i.test(String(err && err.message))) throw err;
