@@ -1,4 +1,4 @@
-import { describe, it, before } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp, fundReserve, makeDueNow, noPlatformFee } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
@@ -239,5 +239,63 @@ describe('manual withdrawals: the rules a person has to follow', () => {
     assert.equal(again.status, 409);
     const paidNotes = await ctx.db.all("SELECT title FROM notifications WHERE user_id = ? AND kind = 'withdrawal'", [userId]);
     assert.ok(paidNotes.some((n) => /approved/i.test(n.title)));
+  });
+});
+
+describe('admin alerts: a new request reaches the owner without the panel', () => {
+  let ctx; let user; let admin; let sent; let realFetch;
+
+  before(async () => {
+    sent = [];
+    realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      sent.push({ url: String(url), body: JSON.parse(opts.body) });
+      return { ok: true, json: async () => ({ messageId: 'alert-1' }) };
+    };
+    ctx = await makeApp({
+      REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100',
+      EMAIL_TRANSPORT: 'brevo', EMAIL_API_KEY: 'k_test', EMAIL_FROM: 'EarnHub <earnhub.official0@gmail.com>',
+    });
+    await fundReserve(ctx.db, 1000000);
+    user = (await ctx.register('alert-user@test.local')).body;
+    admin = await ctx.makeAdmin('owner@earnhub.test');
+    await ctx.request('/api/admin/adjustments', {
+      method: 'POST', token: admin.token,
+      body: { userId: user.user.id, amountCents: 2000, reason: 'Test funding', idempotencyKey: 'alert-fund-1' },
+    });
+  });
+
+  after(() => { globalThis.fetch = realFetch; });
+
+  it('a new request writes an unread alert for the admin and emails the owner', async () => {
+    const created = await ctx.request('/api/withdrawals', {
+      method: 'POST', token: user.token,
+      body: { amountCents: 300, method: 'bank', destination: 'EG380019000500000000263180002' },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const res = await ctx.request('/api/admin/alerts', { token: admin.token });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.unread, 1);
+    assert.match(res.body.alerts[0].title, /New withdrawal request/);
+    const mail = sent.find((m) => String(m.url).includes('brevo'));
+    assert.ok(mail, 'an email went out');
+    assert.equal(mail.body.to[0].email, 'owner@earnhub.test');
+    assert.match(mail.body.subject, /needs your attention/);
+    const read = await ctx.request('/api/admin/alerts/read', { method: 'POST', token: admin.token, body: {} });
+    assert.equal(read.status, 200);
+    const after = await ctx.request('/api/admin/alerts', { token: admin.token });
+    assert.equal(after.body.unread, 0);
+  });
+
+  it('a second alert for the same request is not created', async () => {
+    const { alertAdmins } = await import('../src/services/admin-alerts.js');
+    const before = (await ctx.request('/api/admin/alerts', { token: admin.token })).body.unread;
+    const key = '/#/admin/withdrawals/wd_dedupe_test';
+    await alertAdmins(ctx, { capability: 'withdrawals.decide', title: 'New withdrawal request: 300 Nova', body: 'x', dedupeKey: key });
+    await alertAdmins(ctx, { capability: 'withdrawals.decide', title: 'New withdrawal request: 300 Nova', body: 'x', dedupeKey: key });
+    const after = (await ctx.request('/api/admin/alerts', { token: admin.token })).body.unread;
+    assert.equal(after, before + 1, 'one alert, not two');
+    const log = await ctx.db.get("SELECT action FROM admin_audit_log WHERE target_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", [key]);
+    assert.match(log.action, /admin_alert\.(sent|failed)/);
   });
 });

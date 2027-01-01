@@ -943,6 +943,11 @@ const DICT = {
   'admin.ov.fees': { en: 'Platform fees {amount}', ar: 'رسوم المنصة {amount}' },
   'admin.ov.pendingWithdrawals': { en: 'Pending withdrawals', ar: 'طلبات سحب معلّقة' },
   'admin.ov.position': { en: 'Coverage position', ar: 'موقف التغطية' },
+  'admin.alerts.title': { en: 'Needs attention', ar: 'محتاج انتباه' },
+  'admin.alerts.markRead': { en: 'Mark all read', ar: 'علّم الكل مقروء' },
+  'admin.alerts.marked': { en: 'Alerts marked read', ar: 'الإشعارات اتعلّمت مقروءة' },
+  'admin.alerts.open': { en: 'Open', ar: 'افتح' },
+
   'admin.ov.funded': { en: 'Fully funded', ar: 'مغطّى بالكامل' },
   'admin.ov.shortfall': { en: 'Shortfall {amount}', ar: 'نقص تغطية {amount}' },
   'admin.ov.liabilities': { en: 'Liabilities', ar: 'التزامات' },
@@ -3184,10 +3189,12 @@ function rangeTabs(active, action = 'admin-range') {
 
 async function adminOverview(draw) {
   const range = state.adminRange || 'daily';
-  const [overview, tickets] = await Promise.all([
+  const [overview, tickets, alerts] = await Promise.all([
     api(`/api/admin/overview?range=${range}`),
     api('/api/admin/support/tickets?status=open').catch(() => ({ tickets: [] })),
+    api('/api/admin/alerts').catch(() => ({ unread: 0, alerts: [] })),
   ]);
+  state.adminAlerts = alerts;
   const m = overview.money;
   const u = overview.users;
   draw(`
@@ -3205,6 +3212,18 @@ async function adminOverview(draw) {
       <div class="card"><div class="stat"><span class="k">${t('admin.ov.pendingWithdrawals')}</span><span class="v">${overview.withdrawals.pendingCount}</span></div>
         <div class="tiny muted">${money(overview.withdrawals.pendingCents)}</div></div>
     </div>
+
+    ${alerts.unread ? `<div class="card mt" style="border-color:var(--gold)">
+      <div class="row between" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <h3>${t('admin.alerts.title')} <span class="chip gold">${alerts.unread}</span></h3>
+        <button class="btn btn-sm" data-action="admin-alerts-read">${t('admin.alerts.markRead')}</button>
+      </div>
+      <div class="scroll-x"><table class="table"><tbody>${alerts.alerts.filter((a) => !a.read_at).map((a) => `<tr>
+        <td class="tiny muted">${esc((a.created_at || '').replace('T', ' ').slice(0, 16))}</td>
+        <td>${esc(a.title)}</td>
+        <td class="tiny muted">${esc(a.body || '')}</td>
+        <td><a class="btn btn-sm" href="${esc(a.link || '#/admin')}">${t('admin.alerts.open')}</a></td></tr>`).join('')}</tbody></table></div>
+    </div>` : ''}
 
     <div class="card mt">
       <div class="row between" style="align-items:center;gap:12px;flex-wrap:wrap">
@@ -4304,6 +4323,12 @@ async function handleAction(action, node, form, submitter = null) {
       const body = { decision: decision === 'approve' ? 'approve' : 'reject', note };
       await api(`/api/admin/withdrawals/${encodeURIComponent(node.dataset.id)}/decision`, { method: 'POST', body });
       toast(t('admin.wd.decided'));
+      render();
+      return;
+    }
+    if (action === 'admin-alerts-read') {
+      await api('/api/admin/alerts/read', { method: 'POST', body: {} });
+      toast(t('admin.alerts.marked'));
       render();
       return;
     }

@@ -537,6 +537,11 @@ export const DICT = {
   'admin.ov.fees': { en: 'Platform fees {amount}', ar: 'رسوم المنصة {amount}' },
   'admin.ov.pendingWithdrawals': { en: 'Pending withdrawals', ar: 'طلبات سحب معلّقة' },
   'admin.ov.position': { en: 'Coverage position', ar: 'موقف التغطية' },
+  'admin.alerts.title': { en: 'Needs attention', ar: 'محتاج انتباه' },
+  'admin.alerts.markRead': { en: 'Mark all read', ar: 'علّم الكل مقروء' },
+  'admin.alerts.marked': { en: 'Alerts marked read', ar: 'الإشعارات اتعلّمت مقروءة' },
+  'admin.alerts.open': { en: 'Open', ar: 'افتح' },
+
   'admin.ov.funded': { en: 'Fully funded', ar: 'مغطّى بالكامل' },
   'admin.ov.shortfall': { en: 'Shortfall {amount}', ar: 'نقص تغطية {amount}' },
   'admin.ov.liabilities': { en: 'Liabilities', ar: 'التزامات' },
