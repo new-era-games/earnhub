@@ -17,6 +17,12 @@ CPX_ENABLED = "false"
 # Offerwall.GG: enabled on staging for end-to-end tests only. The secret is a
 # Worker secret; this flag alone cannot credit anything without it.
 OFFERWALLGG_ENABLED = "true"
+# Moonetix offer wall: app id is public; the link salt and postback key are
+# Worker secrets and are not in this file.
+MOONETIX_APP_ID = "1230fe9b3a7405ae36e121b3"
+MOONETIX_UNITS_PER_USD = "100"
+MOONETIX_ENABLED = "true"
+MOONETIX_LIVE = "true"
 # Placement currency: Nova, 100 Nova = 1 USD. Must match the panel setting.
 OFFERWALLGG_UNITS_PER_USD = "100"
 COOKIE_SAMESITE = "Lax"

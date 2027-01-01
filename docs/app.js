@@ -656,12 +656,28 @@ function kindLabel(kind) {
 }
 
 async function renderTasks() {
-  const data = await api('/api/tasks');
+  const [data, wall] = await Promise.all([
+    api('/api/tasks'),
+    api('/api/earn/wall').catch(() => ({ available: false })),
+  ]);
+  // A provider task that cannot be claimed is not a task, it is a placeholder:
+  // it tells the visitor nothing they can do. The wall is what replaces it, and
+  // it only appears when the server says the provider is configured.
+  const tasks = data.tasks.filter((task) => task.verification !== 'provider' || task.completed);
   view.innerHTML = `
-    <div class="section-title"><h2>${t('tasks.title')}</h2><span class="chip">${t('tasks.openCount', { n: data.tasks.filter((x) => !x.completed).length })}</span></div>
+    <div class="section-title"><h2>${t('tasks.title')}</h2><span class="chip">${t('tasks.openCount', { n: tasks.filter((x) => !x.completed).length })}</span></div>
     <p class="small">${t('tasks.lede')}</p>
+    ${wall.available ? `<div class="card mt">
+      <div class="row between" style="align-items:center;gap:10px;flex-wrap:wrap">
+        <h3 style="margin:0">${t('offers.wallTitle')}</h3>
+        <span class="chip ok">${t('offers.wallLive')}</span>
+      </div>
+      <p class="small mt-sm">${t('offers.wallBody')}</p>
+      <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${t('offers.wallOpen')}</a>
+      <p class="tiny muted mt-sm">${t('offers.wallNote')}</p>
+    </div>` : ''}
     <div class="list mt">
-      ${data.tasks.map((task) => `
+      ${tasks.map((task) => `
         <div class="card tight">
           <div class="row between">
             <div>
@@ -682,11 +698,15 @@ async function renderTasks() {
           </div>
         </div>`).join('')}
     </div>
-    <div class="notice mt">${t('tasks.notice')}</div>`;
+    ${tasks.length ? '' : `<div class="card mt"><p class="small">${t('tasks.noneLeft')}</p></div>`}
+    <div class="notice mt">${wall.available ? t('tasks.noticeWall') : t('tasks.notice')}</div>`;
 }
 
 async function renderOffers() {
-  const data = await api('/api/offers');
+  const [data, wall] = await Promise.all([
+    api('/api/offers'),
+    api('/api/earn/wall').catch(() => ({ available: false })),
+  ]);
   const offers = data.offers || [];
   // An empty screen must say why it is empty. The server note is English-only
   // and written for an operator, so the visitor reads our own copy instead:
@@ -694,6 +714,12 @@ async function renderOffers() {
   if (!offers.length) {
     view.innerHTML = `
       <div class="section-title"><h2>${t('offers.title')}</h2><span class="chip off">${t('offers.notAvailable')}</span></div>
+      ${wall.available ? `<div class="card mt">
+        <h3>${t('offers.wallTitle')}</h3>
+        <p class="small">${t('offers.wallBody')}</p>
+        <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${t('offers.wallOpen')}</a>
+        <p class="tiny muted mt-sm">${t('offers.wallNote')}</p>
+      </div>` : ''}
       <div class="card mt">
         <h3>${t('offers.emptyTitle')}</h3>
         <p class="small">${t('offers.emptyBody')}</p>
