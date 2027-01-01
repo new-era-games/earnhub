@@ -686,7 +686,10 @@ async function renderTasks() {
 }
 
 async function renderOffers() {
-  const data = await api('/api/offers');
+  const [data, wall] = await Promise.all([
+    api('/api/offers'),
+    api('/api/earn/wall').catch(() => ({ available: false })),
+  ]);
   const offers = data.offers || [];
   // An empty screen must say why it is empty. The server note is English-only
   // and written for an operator, so the visitor reads our own copy instead:
@@ -694,6 +697,12 @@ async function renderOffers() {
   if (!offers.length) {
     view.innerHTML = `
       <div class="section-title"><h2>${t('offers.title')}</h2><span class="chip off">${t('offers.notAvailable')}</span></div>
+      ${wall.available ? `<div class="card mt">
+        <h3>${t('offers.wallTitle')}</h3>
+        <p class="small">${t('offers.wallBody')}</p>
+        <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${t('offers.wallOpen')}</a>
+        <p class="tiny muted mt-sm">${t('offers.wallNote')}</p>
+      </div>` : ''}
       <div class="card mt">
         <h3>${t('offers.emptyTitle')}</h3>
         <p class="small">${t('offers.emptyBody')}</p>

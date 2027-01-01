@@ -27,9 +27,47 @@ const AR_SECTION = {
   ],
 };
 
-function withSection(doc, lang, section) {
+
+const EN_SECTION_5 = {
+  h: '5. Withdrawal minimums and fees',
+  p: [
+    'Withdrawals are closed for users today. The manual withdrawal system has been built and tested on our staging environment; it is not open to accounts on the live service.',
+    'When it opens, every request is reviewed by a person and the transfer is sent by hand. The minimum is 600 Nova, the fee is 3% of the requested amount, and rewards become withdrawable after a 50-day holding period. All of these are shown before you confirm, and fees are never deducted silently.',
+    'No payout provider is connected to send withdrawals automatically, and nothing on this page should be read as one working.',
+  ],
+};
+
+const AR_SECTION_5 = {
+  h: '5. حد السحب والرسوم',
+  p: [
+    'السحب مقفول للمستخدمين حاليًا. نظام السحب اليدوي اتبنى واتجرب على بيئة الاختبار (staging) بتاعتنا؛ ومش مفتوح للحسابات على الخدمة الحية.',
+    'لما يفتح، كل طلب بيتراجع من شخص والتحويل بيتبعت بالإيد. الحد الأدنى 600 Nova، والرسوم 3% من مبلغ الطلب، والمكافآت بتبقى قابلة للسحب بعد فترة احتفاظ 50 يوم. كل ده بيظهر قبل ما تأكد، والرسوم عمرها ما بتتخصم فى الخفاء.',
+    'مفيش مزوّد دفع متوصل عشان يبعت السحب أوتوماتيك، ومفيش حاجة في الصفحة دي تتحق إن واحد شغال.',
+  ],
+};
+
+const EN_SECTION_6 = {
+  h: '6. Provider conditions',
+  p: [
+    'Each provider has its own rules about eligible countries, allowed traffic and payment timing. A provider can refuse a completion that the platform cannot override.',
+    'A provider shown as "not active" cannot be earned from at all. Integrating a provider does not activate it: an inactive provider shows no offers and can credit nothing until the platform turns it on.',
+  ],
+};
+
+const AR_SECTION_6 = {
+  h: '6. شروط المزوّدين',
+  p: [
+    'كل مزوّد عنده قواعده فى البلاد المؤهلة ونوع الترافيك وتوقيت الدفع. والمزوّد يقدر يرفض إنجاز والمنصة مش قادرة تلغى قراره.',
+    'المزوّد المكتوب عليه "مش مفعّل" مش ممكن تكسب منه خالص. وربط مزوّد مش معناه تفعيله: المزوّد غير المفعّل مش بيعرض عروض ومش بيقدر يضيف أى مكافأة لحد ما المنصة تفتحه.',
+  ],
+};
+
+function withSections(doc, lang, replacements) {
   const body = doc[lang];
-  const sections = body.sections.map((s) => (s.h.startsWith('4.') ? section : s));
+  const sections = body.sections.map((s) => {
+    const hit = Object.keys(replacements).find((prefix) => s.h.startsWith(prefix));
+    return hit ? replacements[hit] : s;
+  });
   return { title: body.title, summary: body.summary, sections };
 }
 
@@ -40,12 +78,12 @@ export const REWARDS_V2 = {
   key: 'rewards',
   version: 2,
   effectiveAt: null, // set to the approval date when it is published
-  en: withSection(CURRENT, 'en', EN_SECTION),
-  ar: withSection(CURRENT, 'ar', AR_SECTION),
+  en: withSections(CURRENT, 'en', { '4.': EN_SECTION, '5.': EN_SECTION_5, '6.': EN_SECTION_6 }),
+  ar: withSections(CURRENT, 'ar', { '4.': AR_SECTION, '5.': AR_SECTION_5, '6.': AR_SECTION_6 }),
   change: {
-    section: '4. Currency and amounts',
-    from: 'Amounts are stored in integer cents and shown in USD.',
-    to: 'Nova is the display unit at 100 Nova = 1 USD; storage stays integer cents and nothing stored is converted.',
+    sections: ['4. Currency and amounts', '5. Withdrawal minimums and fees', '6. Provider conditions'],
+    from: 'Amounts shown in USD; withdrawals described as closed because no payout provider is connected.',
+    to: 'Nova at 100 Nova = 1 USD with storage unchanged; the manual withdrawal system is built and tested on staging and stays closed to users; an integration does not activate a provider.',
   },
 };
 
