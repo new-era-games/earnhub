@@ -62,11 +62,13 @@ describe('moonetix adapter', () => {
   });
 
   test('reward decimals become integer cents', () => {
-    // The wall is 100 Coins per USD, so 150 Coins is $1.50 and 150 Nova.
-    assert.equal(moonetixToCents('150'), 150);
-    assert.equal(moonetixToCents('2.5'), 2);
-    assert.equal(moonetixToCents('250'), 250);
-    assert.equal(moonetixToCents('0.5'), 0);
+    // Pinned to 100 Coins per USD here so the assertion tests the decimal
+    // handling itself; the deployment rate is checked in its own test.
+    const at100 = { unitsPerUsd: 100 };
+    assert.equal(moonetixToCents('150', at100), 150);
+    assert.equal(moonetixToCents('2.5', at100), 2);
+    assert.equal(moonetixToCents('250', at100), 250);
+    assert.equal(moonetixToCents('0.5', at100), 0);
     assert.equal(moonetixToCents('-1'), null);
     assert.equal(moonetixToCents('abc'), null);
   });
@@ -305,5 +307,19 @@ describe('moonetix safe integration mode', () => {
     const wallet = await on.request('/api/wallet', { token: reg.body.token });
     assert.equal(wallet.body.wallet.balances.availableCents, 0);
     assert.equal(wallet.body.wallet.balances.pendingCents, 0);
+  });
+});
+
+describe('the Coins-per-dollar rate matches the offerwall panel', () => {
+  test('a $1 payout arrives as 65 Coins and credits 100 Nova', () => {
+    // Moonetix panel for offerwall 10000366: 100 Coins per $1 of earnings with a
+    // 65% user split, so a $1 payout is reward=65. 65 Coins is one dollar.
+    assert.equal(moonetixToCents('65', { unitsPerUsd: 65 }), 100);
+    assert.equal(moonetixToCents('1', { unitsPerUsd: 65 }), 1);
+    assert.equal(moonetixToCents('0.65', { unitsPerUsd: 65 }), 1);
+  });
+
+  test('reading 65 Coins as 100 per dollar would under-credit by a third', () => {
+    assert.equal(moonetixToCents('65', { unitsPerUsd: 100 }), 65);
   });
 });
