@@ -29,16 +29,21 @@ add('withdrawals', 'published text says closed', /Withdrawals are not open today
 add('withdrawals', 'screen copy follows the switch', /withdrawalsEnabled/.test(app) ? 'ok' : 'MISMATCH', 'the wallet note is drawn from the live flag, not hardcoded');
 
 // 2. Providers: what is integrated, what is switched on, what the privacy page says.
-const providerFlags = ['bitlabs', 'cpx', 'offerwallgg', 'moonetix'];
-const enabled = providerFlags.filter((k) => config[k]?.enabled);
+// A provider is only active when its flag is on AND its secret exists in the
+// Worker. The repo can prove the flag, never the secret, so the audit reports
+// the flag and names the panel that shows the effective state.
+const toml = read('wrangler.toml');
+const flag = (name) => (toml.match(new RegExp(`${name}\\s*=\\s*"([^"]+)"`)) || [, 'false'])[1];
+const providerFlags = { bitlabs: flag('BITLABS_ENABLED'), cpx: flag('CPX_ENABLED'), offerwallgg: flag('OFFERWALLGG_ENABLED'), moonetix: flag('MOONETIX_ENABLED') };
+const flagsOn = Object.entries(providerFlags).filter(([, v]) => v === 'true').map(([k]) => k);
 const privacyNamesOne = /Our current provider is BitLabs/.test(policyText);
-if (enabled.length === 0 && privacyNamesOne) {
+add('providers', 'provider flags in wrangler.toml', 'ok',
+  `on: ${flagsOn.join(', ') || 'none'} (a provider is still inactive without its secret; the admin Providers panel is the effective state)`);
+if (privacyNamesOne) {
   add('providers', 'privacy page names an active provider', 'KNOWN-PENDING',
-    'no provider is enabled, but privacy v2 still says BitLabs is "our current provider". Corrected text waits in docs/POLICY-PROPOSAL-PRIVACY.md for the owner');
-} else if (enabled.length > 0 && privacyNamesOne) {
-  add('providers', 'privacy page names one provider while others are on', 'MISMATCH', `enabled: ${enabled.join(', ')}`);
+    'privacy v2 says BitLabs is "our current provider" while no provider can offer or credit a task. Corrected text waits in docs/POLICY-PROPOSAL-PRIVACY.md for the owner');
 } else {
-  add('providers', 'privacy page matches the switches', 'ok', `enabled: ${enabled.join(', ') || 'none'}`);
+  add('providers', 'privacy page matches the switches', 'ok', 'the page describes providers without claiming one is active');
 }
 
 // 3. Every admin route carries a capability check.

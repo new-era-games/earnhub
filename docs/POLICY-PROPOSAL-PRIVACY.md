@@ -11,9 +11,12 @@ Prodege, LLC."
 
 Both halves are inaccurate as of today:
 
-- **No provider is active.** Every provider switch is off (`BITLABS_ENABLED`,
-  `CPX_ENABLED`, `OFFERWALLGG_ENABLED`, `MOONETIX_ENABLED` all false), no traffic
-  leaves the platform, and no task can be earned from any provider.
+- **No provider is active.** Activation needs both a switch and a secret in the
+  Worker. BitLabs, CPX and Moonetix have neither. Offerwall.GG has its staging
+  switch on (`OFFERWALLGG_ENABLED=true` in `wrangler.toml`, for end-to-end tests)
+  but no secret and no live flag, so it cannot offer a task or credit one: the
+  adapter reports `not_active`. On production no switch is on at all. No traffic
+  leaves the platform and no task can be earned from any provider today.
 - **The platform integrates four adapters**, not one: BitLabs, CPX Research,
   Offerwall.GG and Moonetix. Naming one of them as "our current provider" tells a
   reader that their data goes to a company it does not go to, and hides the ones
