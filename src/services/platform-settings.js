@@ -1,5 +1,6 @@
-import { nowIso } from '../db/repo.js';
+import { insertAudit, nowIso } from '../db/repo.js';
 import { errors } from '../core/errors.js';
+import { newId } from '../core/ids.js';
 
 /**
  * Platform-wide settings that an admin owns. Two live here for now:
@@ -92,7 +93,9 @@ export async function updatePlatformSettings(db, admin, patch = {}) {
       if (!Number.isFinite(rate) || rate <= 0 || rate > 1000) {
         throw errors.badRequest('fxEgpPerUsd must be a positive number you set yourself; there is no live rate source');
       }
+      const before = (await getPlatformSettings(db)).fxEgpPerUsd;
       await put(db, admin, 'fx_egp_per_usd', rate);
+      await logFxChange(db, { from: before, to: rate, source: 'manual', trigger: 'manual', adminId: admin?.id ?? null });
       // A manual rate is labelled as manual: the interface must never present it
       // as an automatic market rate.
       await put(db, admin, 'fx_rate_source', 'manual');
@@ -101,6 +104,25 @@ export async function updatePlatformSettings(db, admin, patch = {}) {
     }
   }
   return getPlatformSettings(db);
+}
+
+
+/**
+ * Every change to the EGP rate is written down, with the value it replaced, the
+ * source it came from and whether a person or the daily refresh made it. The
+ * settings row only ever holds the current number, so without this there is no
+ * way to answer "what was the rate when this withdrawal was priced".
+ */
+async function logFxChange(db, { from, to, source, trigger, adminId = null }) {
+  if (from === to) return;
+  await insertAudit(db, {
+    id: newId('aud'),
+    adminUserId: adminId || 'system',
+    action: 'fx.rate_changed',
+    targetType: 'platform_settings',
+    targetId: 'fx_egp_per_usd',
+    details: { from: from ?? null, to: to ?? null, source: source ?? null, trigger },
+  });
 }
 
 /** The fee on an amount, in cents, rounded down so we never over-charge. */
@@ -176,7 +198,9 @@ export async function refreshFxRate(db, { fetchImpl = globalThis.fetch, now = ne
     return { updated: false, stale: true, rate: current.fxEgpPerUsd, source: current.fxSource };
   }
   const at = now.toISOString();
+  const before = (await getPlatformSettings(db)).fxEgpPerUsd;
   await put(db, null, 'fx_egp_per_usd', fetched.rate);
+  await logFxChange(db, { from: before, to: fetched.rate, source: fetched.source, trigger: 'auto' });
   await put(db, null, 'fx_rate_source', 'auto');
   await put(db, null, 'fx_fetched_at', at);
   await put(db, null, 'fx_stale', '0');
