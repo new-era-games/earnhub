@@ -44,7 +44,12 @@ const clearedCookie = (config) => serializeCookie(config.cookieName, '', {
 export function registerAuthRoutes(router, ctx) {
   router.post('/api/auth/register', async (request) => {
     const body = await readJson(request);
-    const result = await registerUser(ctx, { ...body, ip: clientIp(request), userAgent: request.headers.get('user-agent') });
+    const result = await registerUser(ctx, {
+      ...body,
+      ip: clientIp(request),
+      userAgent: request.headers.get('user-agent'),
+      extraRequiredPolicies: ctx.config.policies?.extraRequired ?? [],
+    });
     const csrf = newToken();
     const response = json({ user: result.user, token: result.token, expiresAt: result.expiresAt, csrfToken: csrf }, 201);
     response.headers.append('set-cookie', sessionCookie(ctx.config, result.token, result.expiresAt));

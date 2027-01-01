@@ -1,0 +1,45 @@
+name: Uptime
+
+# External monitoring without buying anything: GitHub's runners are outside the
+# deployment, so a green run means the platform answered from the public internet.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the health endpoint
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL || 'https://earnhub-staging-api.printixsuport0.workers.dev/api/health' }}
+        run: |
+          node -e "
+          const url = process.env.HEALTH_URL;
+          (async () => {
+            const started = Date.now();
+            let body = null;
+            let status = 0;
+            for (let attempt = 1; attempt <= 3; attempt += 1) {
+              try {
+                const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+                status = res.status;
+                body = await res.json().catch(() => null);
+                if (res.ok && body && body.ok === true) {
+                  console.log('healthy', JSON.stringify({ status, ms: Date.now() - started, database: body.database }));
+                  process.exit(0);
+                }
+              } catch (err) {
+                status = status || 'error';
+                console.error('attempt ' + attempt + ' failed: ' + err.message);
+              }
+              await new Promise((r) => setTimeout(r, 5000));
+            }
+            console.error('UNHEALTHY ' + url + ' status=' + status + ' body=' + JSON.stringify(body));
+            process.exit(1);
+          })();
+          "

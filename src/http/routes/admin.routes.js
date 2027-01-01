@@ -2,7 +2,8 @@ import { errors } from '../../core/errors.js';
 import { json, readJson, clientIp } from '../responses.js';
 import { sendTicketReply } from '../../services/email-notifications.js';
 import { pickLang, langFromHeader } from '../../services/email-templates.js';
-import { emailStatus } from '../../services/email-notifications.js';
+import { emailStatus, emailServiceFor } from '../../services/email-notifications.js';
+import { renderEmail } from '../../services/email-templates.js';
 import { publicUser } from '../../services/auth.js';
 import { getWalletSummary, getStatement, getGlobalTotals } from '../../services/ledger.js';
 import { decideWithdrawal, recordPayout } from '../../services/withdrawals.js';
@@ -386,6 +387,34 @@ export function registerAdminRoutes(router, ctx) {
   });
 
 
+  /* ------------------------------- email ------------------------------- */
+
+  // Send one test message to the admin's own address. It exists so that the
+  // moment a provider key is added, someone can prove the path works without
+  // touching a user's inbox. With no key it refuses and says so.
+  router.post('/api/admin/email/test', async (request, { auth }) => {
+    const admin = requireCapability(auth, 'settings.write');
+    const email = emailServiceFor(ctx);
+    if (!email.configured) {
+      throw errors.unavailable(
+        'EMAIL_NOT_CONFIGURED',
+        'No email provider is configured. Set EMAIL_TRANSPORT, EMAIL_API_KEY and EMAIL_FROM, then try again.',
+        { feature: 'email' },
+      );
+    }
+    const message = renderEmail('password_changed', {
+      lang: pickLang(request.headers.get('accept-language')),
+      link: new URL(request.url).origin + '/#/',
+    });
+    const result = await email.send({
+      to: admin.email,
+      subject: `[test] ${message.subject}`,
+      text: `This is a test from the EarnHub admin panel. No account was changed.\n\n${message.text}`,
+      html: message.html,
+    });
+    return json({ sent: Boolean(result?.delivered), to: admin.email, transport: ctx.config.email.transport });
+  });
+
   /* ------------------------------- MFA -------------------------------- */
 
   router.get('/api/admin/mfa/status', async (request, { auth }) => {
@@ -401,6 +430,31 @@ export function registerAdminRoutes(router, ctx) {
 
   // Enrolment: returns the secret and the otpauth URI once. Nothing is enabled
   // until the admin proves the app works by sending back a valid code.
+  // Who is enrolled and who is not, so a gradual rollout can be followed without
+  // reading the database. Read-only; it cannot enrol anybody.
+  router.get('/api/admin/mfa/roster', async (request, { auth }) => {
+    requireCapability(auth, 'mfa.read');
+    const rows = await ctx.db.all(
+      `SELECT u.id, u.email, u.display_name, u.admin_role,
+              u.totp_enabled, u.totp_confirmed_at,
+              (SELECT COUNT(*) FROM admin_recovery_codes c WHERE c.user_id = u.id AND c.used_at IS NULL) AS unused_codes
+         FROM users u WHERE u.role = 'admin' AND u.status = 'active'
+        ORDER BY u.created_at`,
+    );
+    const admins = rows.map((r) => ({
+      id: r.id, email: r.email, displayName: r.display_name, adminRole: r.admin_role || 'super_admin',
+      mfaEnabled: Boolean(Number(r.totp_enabled)), confirmedAt: r.totp_confirmed_at,
+      unusedRecoveryCodes: Number(r.unused_codes ?? 0),
+    }));
+    return json({
+      admins,
+      enrolled: admins.filter((a) => a.mfaEnabled).length,
+      total: admins.length,
+      // Nothing here enforces anything: the switch is the owner's.
+      enforced: false,
+    });
+  });
+
   router.post('/api/admin/mfa/enrol', async (request, { auth }) => {
     const admin = requireCapability(auth, 'mfa.self');
     const secret = generateTotpSecret();

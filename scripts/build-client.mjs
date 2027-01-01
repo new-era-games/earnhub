@@ -8,6 +8,8 @@ import { POLICY_DOCS } from '../src/content/policies.js';
 export function build() {
 
 const docs = new URL('../docs/', import.meta.url);
+// The public origin, when the build knows it: canonical links and og:url.
+const SITE = String(process.env.SITE_URL || '').replace(/\/+$/, '');
 const html = readFileSync(new URL('index.html', docs), 'utf8');
 const css = readFileSync(new URL('styles.css', docs), 'utf8');
 // The interface strings ship in the same single-file bundle. Both files are
@@ -35,6 +37,14 @@ let out = html
   .replace('<link rel="icon" href="favicon.svg" type="image/svg+xml" />', '')
   .replace('<script src="config.js"></script>', `<script>\n${cfg}\n</script>`)
   .replace('<script type="module" src="app.js"></script>', `<script type="module">\n${i18n}\n${content}\n${app}\n</script>`);
+
+// The app shell gets the same canonical and social identity the content pages
+// carry, so the home page is not the one page a crawler cannot resolve.
+if (SITE) {
+  out = out.replace('</head>', `<link rel="canonical" href="${SITE}/" />
+<meta property="og:url" content="${SITE}/" />
+</head>`);
+}
 
 // --- Content-Security-Policy ------------------------------------------------
 // Every inline script gets a SHA-256 hash, so script-src needs no
@@ -126,7 +136,8 @@ writeFileSync(new URL('_headers', dist), [
   // A provider reviewing the site, a crawler, and a reader with JavaScript off
   // all get the real text at a real URL, in both languages. The app renders the
   // same source at #/about, so the two can never drift apart.
-  const SITE = String(process.env.SITE_URL || '').replace(/\/+$/, '');
+
+
   const written = writeContentPages({ css, dist, site: SITE });
 
   console.log('wrote src/client-html.js', out.length, 'bytes');
@@ -233,7 +244,13 @@ function pageHtml({ page, lang, css, site }) {
 <meta name="description" content="${escHtml(body.description)}" />
 <meta property="og:title" content="${escHtml(body.title)} · EarnHub" />
 <meta property="og:description" content="${escHtml(body.description)}" />
-<meta property="og:type" content="website" />
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="EarnHub" />
+<meta property="og:locale" content="${lang === 'ar' ? 'ar_EG' : 'en_US'}" />
+<meta property="og:url" content="https://getearnhub.pages.dev${langPath(page.path, lang)}" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="${escHtml(body.title)} · EarnHub" />
+<meta name="twitter:description" content="${escHtml(body.description)}" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />${canonical}
 <style>
 ${css}

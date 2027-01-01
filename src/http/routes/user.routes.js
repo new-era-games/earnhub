@@ -286,7 +286,7 @@ export function registerUserRoutes(router, ctx) {
   router.get('/api/policies/status', async (request, { auth }) => {
     const user = requireUser(auth);
     const url = new URL(request.url);
-    return json(await consentStatus(ctx.db, user.id, url.searchParams.get('lang') || 'en'));
+    return json(await consentStatus(ctx.db, user.id, url.searchParams.get('lang') || 'en', ctx.config.policies?.extraRequired ?? []));
   });
 
   router.get('/api/policies/:key', async (request, { params }) => {
@@ -300,7 +300,7 @@ export function registerUserRoutes(router, ctx) {
     const recorded = await recordAcceptances(ctx.db, user, body.keys, {
       ip: clientIp(request), userAgent: request.headers.get('user-agent'),
     });
-    return json({ recorded, status: await consentStatus(ctx.db, user.id) });
+    return json({ recorded, status: await consentStatus(ctx.db, user.id, 'en', ctx.config.policies?.extraRequired ?? []) });
   });
 
   /* ------------------------------- faq ----------------------------- */
