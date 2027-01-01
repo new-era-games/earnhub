@@ -88,7 +88,7 @@ describe('withdrawal cycle: request -> approve -> payout, and request -> reject'
     const id = list.body.withdrawals[0].id;
     const res = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: admin.token,
-      body: { idempotencyKey: 'pay-cycle-1', providerRef: 'BANK-TX-9911', note: 'Manual bank transfer' },
+      body: { idempotencyKey: 'pay-cycle-1', providerRef: 'BANK-TX-9911', note: 'Manual bank transfer', proofType: 'bank_transfer', proofRef: 'receipt-9911.pdf' },
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.payoutExecuted, false);
@@ -105,7 +105,7 @@ describe('withdrawal cycle: request -> approve -> payout, and request -> reject'
     const id = list.body.withdrawals[0].id;
     const res = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: admin.token,
-      body: { idempotencyKey: 'pay-cycle-1', providerRef: 'BANK-TX-9911' },
+      body: { idempotencyKey: 'pay-cycle-1', providerRef: 'BANK-TX-9911', proofType: 'bank_transfer', proofRef: 'receipt-9911.pdf' },
     });
     assert.equal(res.body.duplicate, true);
     const b = await buckets();
@@ -165,5 +165,79 @@ describe('withdrawals stay closed by default', () => {
     assert.equal(res.body.error.code, 'WITHDRAWALS_DISABLED');
     const rows = await ctx.db.all('SELECT * FROM withdrawal_requests');
     assert.equal(rows.length, 0);
+  });
+});
+
+describe('manual withdrawals: the rules a person has to follow', () => {
+  let ctx; let user; let admin; let userId;
+
+  before(async () => {
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await fundReserve(ctx.db, 1000000);
+    const u = await ctx.register('manual@test.local');
+    user = u.body; userId = u.body.user.id;
+    admin = await ctx.makeAdmin('manual-admin@test.local');
+    await ctx.request('/api/admin/adjustments', {
+      method: 'POST', token: admin.token,
+      body: { userId, amountCents: 2000, reason: 'Test funding', idempotencyKey: 'manual-fund-1' },
+    });
+  });
+
+  const request = async (amount = 300) => {
+    const res = await ctx.request('/api/withdrawals', {
+      method: 'POST', token: user.token, body: { amountCents: amount, method: 'bank', destination: 'EG380019000500000000263180002' },
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    await makeDueNow(ctx.db, res.body.withdrawal.id);
+    return res.body.withdrawal.id;
+  };
+
+  it('a rejection without a reason is refused, and moves no money', async () => {
+    const id = await request();
+    const res = await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
+      method: 'POST', token: admin.token, body: { decision: 'reject' },
+    });
+    assert.equal(res.status, 400);
+    const row = await ctx.db.get('SELECT status FROM withdrawal_requests WHERE id = ?', [id]);
+    assert.equal(row.status, 'requested');
+    // Clear the open request so the next case starts clean.
+    await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
+      method: 'POST', token: admin.token, body: { decision: 'reject', note: 'cleanup' },
+    });
+  });
+
+  it('a rejection with a reason returns the hold and tells the user why', async () => {
+    const id = await request();
+    const res = await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
+      method: 'POST', token: admin.token, body: { decision: 'reject', note: 'Destination name does not match' },
+    });
+    assert.equal(res.status, 200);
+    const notes = await ctx.db.all("SELECT title, body FROM notifications WHERE user_id = ? AND kind = 'withdrawal'", [userId]);
+    assert.ok(notes.some((n) => /rejected/i.test(n.title) && /Destination name does not match/.test(n.body || '')));
+  });
+
+  it('marking paid needs a reference and a proof', async () => {
+    const id = await request();
+    await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
+      method: 'POST', token: admin.token, body: { decision: 'approve' },
+    });
+    const noProof = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
+      method: 'POST', token: admin.token, body: { providerRef: 'BANK-1', idempotencyKey: 'manual-pay-1' },
+    });
+    assert.equal(noProof.status, 400);
+    const withProof = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
+      method: 'POST', token: admin.token,
+      body: { providerRef: 'BANK-1', proofType: 'bank_transfer', proofRef: 'receipt-1.pdf', idempotencyKey: 'manual-pay-1' },
+    });
+    assert.equal(withProof.status, 200);
+    const row = await ctx.db.get('SELECT status FROM withdrawal_requests WHERE id = ?', [id]);
+    assert.equal(row.status, 'paid');
+    // A paid request cannot be decided again.
+    const again = await ctx.request(`/api/admin/withdrawals/${id}/decision`, {
+      method: 'POST', token: admin.token, body: { decision: 'reject', note: 'late' },
+    });
+    assert.equal(again.status, 409);
+    const paidNotes = await ctx.db.all("SELECT title FROM notifications WHERE user_id = ? AND kind = 'withdrawal'", [userId]);
+    assert.ok(paidNotes.some((n) => /approved/i.test(n.title)));
   });
 });

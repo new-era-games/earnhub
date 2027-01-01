@@ -74,7 +74,7 @@ describe('admin finance report: five states, no double counting', () => {
     await makeDueNow(ctx.db, id);
     await ctx.request('/api/admin/withdrawals/' + id + '/decision', { method: 'POST', token: admin.token, body: { decision: 'approve' } });
     const paid = await ctx.request('/api/admin/withdrawals/' + id + '/payment', {
-      method: 'POST', token: admin.token, body: { providerRef: 'BANK-FIN-1', idempotencyKey: 'fr-pay-1' },
+      method: 'POST', token: admin.token, body: { providerRef: 'BANK-FIN-1', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'fr-pay-1' },
     });
     assert.equal(paid.status, 200);
 

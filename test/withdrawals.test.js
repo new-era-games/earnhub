@@ -127,7 +127,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
       method: 'POST', token: adminToken, body: { decision: 'approve' },
     });
     const res = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
-      method: 'POST', token: adminToken, body: { idempotencyKey: 'pay-1', providerRef: '' },
+      method: 'POST', token: adminToken, body: { idempotencyKey: 'pay-1', providerRef: '' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(res.status, 400);
     assert.equal((await ctx.db.all('SELECT * FROM withdrawal_payments')).length, 0);
@@ -155,7 +155,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     const id = list.body.withdrawals.find((w) => w.status === 'paid').id;
     const again = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
       method: 'POST', token: adminToken,
-      body: { idempotencyKey: 'pay-2', providerRef: 'BANK-TX-99001' },
+      body: { idempotencyKey: 'pay-2', providerRef: 'BANK-TX-99001' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(again.status, 200);
     assert.equal(again.body.duplicate, true);
@@ -168,7 +168,7 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     });
     assert.equal(created.status, 201);
     const res = await ctx.request(`/api/admin/withdrawals/${created.body.withdrawal.id}/payment`, {
-      method: 'POST', token: adminToken, body: { idempotencyKey: 'pay-3', providerRef: 'X-1' },
+      method: 'POST', token: adminToken, body: { idempotencyKey: 'pay-3', providerRef: 'X-1' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'NOT_APPROVED');
@@ -186,9 +186,35 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     const off = await makeApp({ REWARD_MATURITY_DAYS: '0', MIN_WITHDRAWAL_CENTS: '100' });
     const admin = await off.makeAdmin();
     const res = await off.request('/api/admin/withdrawals/wd_any/payment', {
-      method: 'POST', token: admin.token, body: { idempotencyKey: 'pay-off', providerRef: 'X-1' },
+      method: 'POST', token: admin.token, body: { idempotencyKey: 'pay-off', providerRef: 'X-1' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'WITHDRAWALS_DISABLED');
+  });
+
+  it('pins the rate, its source and the fetch time onto the request', async () => {
+    const { updatePlatformSettings } = await import('../src/services/platform-settings.js');
+    const fresh = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await fundReserve(fresh.db, 1000000);
+    const u = await fresh.register('fx-pin@test.local');
+    const a = await fresh.makeAdmin('fx-admin@test.local');
+    await fresh.request('/api/admin/adjustments', {
+      method: 'POST', token: a.token,
+      body: { userId: u.body.user.id, amountCents: 1000, reason: 'Test funding', idempotencyKey: 'fx-fund-1' },
+    });
+    await updatePlatformSettings(fresh.db, { id: a.user.id }, { fxEgpPerUsd: 53.45, withdrawalFeeBp: 300 });
+    const res = await fresh.request('/api/withdrawals', {
+      method: 'POST', token: u.body.token, body: { amountCents: 300, method: 'bank', destination: 'EG0002' },
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const row = await fresh.db.get('SELECT * FROM withdrawal_requests WHERE id = ?', [res.body.withdrawal.id]);
+    assert.equal(Number(row.fx_rate), 53.45);
+    assert.equal(row.fx_source, 'manual');
+    assert.ok(row.fx_fetched_at, 'the fetch time is stored with the rate');
+    assert.equal(Number(row.fee_cents), 9, '3% of 300');
+    assert.equal(Number(row.net_cents), 291);
+    await updatePlatformSettings(fresh.db, { id: a.user.id }, { fxEgpPerUsd: 60 });
+    const after = await fresh.db.get('SELECT * FROM withdrawal_requests WHERE id = ?', [res.body.withdrawal.id]);
+    assert.equal(Number(after.fx_rate), 53.45, 'the request keeps the rate it was priced at');
   });
 });

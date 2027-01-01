@@ -46,7 +46,7 @@ describe('platform withdrawal fee: 3% by default, a setting not a constant', () 
     await makeDueNow(ctx.db, id);
     await ctx.request(`/api/admin/withdrawals/${id}/decision`, { method: 'POST', token: adminToken, body: { decision: 'approve' } });
     const paid = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
-      method: 'POST', token: adminToken, body: { providerRef: 'FEE-REF-1', idempotencyKey: 'fee-pay-1' },
+      method: 'POST', token: adminToken, body: { providerRef: 'FEE-REF-1', proofType: 'bank_transfer', proofRef: 'proof-ref', idempotencyKey: 'fee-pay-1' },
     });
     assert.equal(paid.status, 200);
     const b = await computeBalances(ctx.db, userId);

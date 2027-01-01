@@ -291,7 +291,39 @@ export const MIGRATIONS = [
   { version: 16, name: 'one_open_withdrawal_per_user', up: migrateOneOpenWithdrawal },
   { version: 17, name: 'list_order_indexes', up: migrateListOrderIndexes },
   { version: 18, name: 'policy_acceptance_language', up: migrateAcceptanceLanguage },
+  { version: 19, name: 'withdrawal_fx_provenance', up: migrateWithdrawalFxProvenance },
+  { version: 20, name: 'manual_payout_methods', up: migrateManualPayoutMethods },
 ];
+
+/**
+ * Every payout method is manual in this phase: a person reviews the request,
+ * sends the transfer from the platform's own account, and records the reference
+ * and the proof. The column exists so the interface can say so, and so an
+ * automated method can be added later without changing what a row means.
+ */
+async function migrateManualPayoutMethods(db) {
+  try {
+    await db.exec("ALTER TABLE withdrawal_methods ADD COLUMN payout_mode TEXT NOT NULL DEFAULT 'manual'");
+  } catch (err) {
+    if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+  }
+}
+
+/**
+ * The rate a withdrawal was priced at has to be pinned to the request, with the
+ * source it came from and the moment it was fetched. The platform setting only
+ * ever holds the current number, so without this a request made today cannot be
+ * explained once the daily refresh has moved the rate.
+ */
+async function migrateWithdrawalFxProvenance(db) {
+  const add = async (sql) => {
+    try { await db.exec(sql); } catch (err) {
+      if (!/duplicate column|already exists/i.test(String(err && err.message))) throw err;
+    }
+  };
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN fx_source TEXT');
+  await add('ALTER TABLE withdrawal_requests ADD COLUMN fx_fetched_at TEXT');
+}
 
 // The acceptance record is evidence. The version, the time, the address and the
 // agent were already kept; the language the person actually read was not, and a

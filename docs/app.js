@@ -1616,7 +1616,7 @@ async function adminWithdrawalDetail(draw, id) {
       <h3>${t('admin.wd.decide')}</h3>
       <form data-action="admin-wd-decision" data-id="${esc(w.id)}">
         <div class="field"><label for="wd-note">${t('admin.wd.note')}</label>
-          <input id="wd-note" name="note" placeholder="${esc(t('admin.wd.notePlaceholder'))}" /></div>
+          <input id="wd-note" name="note" required placeholder="${esc(t('admin.wd.notePlaceholder'))}" /></div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <button class="btn btn-gold" type="submit" name="decision" value="approve">${t('admin.wd.approve')}</button>
           <button class="btn" type="submit" name="decision" value="reject">${t('admin.wd.reject')}</button>
@@ -1632,9 +1632,9 @@ async function adminWithdrawalDetail(draw, id) {
         ${w.network ? `<div class="field"><label for="wd-network">${t('admin.wd.network')}</label>
           <input id="wd-network" name="network" required placeholder="${esc(w.network)}" /></div>` : ''}
         <div class="field"><label for="wd-proof-type">${t('admin.wd.proofType')}</label>
-          <input id="wd-proof-type" name="proofType" placeholder="txid / receipt" /></div>
+          <input id="wd-proof-type" name="proofType" required placeholder="txid / receipt" /></div>
         <div class="field"><label for="wd-proof">${t('admin.wd.proof')}</label>
-          <input id="wd-proof" name="proofRef" placeholder="${esc(t('admin.wd.proofPlaceholder'))}" /></div>
+          <input id="wd-proof" name="proofRef" required placeholder="${esc(t('admin.wd.proofPlaceholder'))}" /></div>
         <div class="field"><label for="wd-pay-note">${t('admin.wd.note')}</label>
           <input id="wd-pay-note" name="note" /></div>
         <button class="btn btn-gold" type="submit">${t('admin.wd.recordButton')}</button>

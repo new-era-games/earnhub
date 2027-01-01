@@ -7,6 +7,7 @@ import {
   insertWithdrawal, getBalanceCents, getWithdrawal, setWithdrawalDecision, nowIso,
   countOpenWithdrawals, insertWithdrawalPayment, getWithdrawalPayment, getWithdrawalPaymentByKey,
 } from '../db/repo.js';
+import { notify } from './notifications.js';
 import { postLedgerEntry } from './ledger.js';
 import { flagActivity } from './fraud.js';
 import { withdrawableCentsForUser, platformCoverage } from './coverage.js';
@@ -152,6 +153,7 @@ export async function createWithdrawal(ctx, user, input) {
       status: 'requested', holdEntryId: null, createdAt, dueAt, sequence,
       network, networkConfirmed: Boolean(network), networkConfirmedAt,
       feeCents, netCents, fxRate, fxRateAt, fxEstimate,
+      fxSource: settings.fxSource, fxFetchedAt: settings.fxFetchedAt,
     });
   } catch (err) {
     if (!/UNIQUE/i.test(String(err && err.message))) throw err;
@@ -218,6 +220,12 @@ export async function decideWithdrawal(ctx, admin, withdrawalId, decision, note)
     throw errors.conflict('ALREADY_DECIDED', 'This request has already been approved', { status: request.status });
   }
   if (!['approve', 'reject'].includes(decision)) throw errors.badRequest('decision must be approve or reject');
+  // A rejection always carries a reason the user can read: the money comes back,
+  // but "why" is the difference between a fair decision and a silent one.
+  const reason = String(note || '').trim();
+  if (decision === 'reject' && reason.length < 3) {
+    throw errors.badRequest('A rejection needs a reason the user can read');
+  }
 
   if (decision === 'approve') {
     // The payout schedule is a rule, not a note: a request cannot be approved
@@ -230,6 +238,13 @@ export async function decideWithdrawal(ctx, admin, withdrawalId, decision, note)
       decisionBy: admin.id,
       decisionAt: nowIso(),
       note: note || 'Approved for manual payout (no payout provider connected)',
+    });
+    await notify(db, {
+      userId: request.user_id,
+      kind: 'withdrawal',
+      title: 'Withdrawal approved',
+      body: 'Your withdrawal was approved and is queued for payment.',
+      link: '/#/wallet',
     });
   } else {
     await postLedgerEntry(db, {
@@ -256,7 +271,14 @@ export async function decideWithdrawal(ctx, admin, withdrawalId, decision, note)
       status: 'rejected',
       decisionBy: admin.id,
       decisionAt: nowIso(),
-      note: note || 'Rejected',
+      note: reason,
+    });
+    await notify(db, {
+      userId: request.user_id,
+      kind: 'withdrawal',
+      title: 'Withdrawal rejected',
+      body: `Your withdrawal was rejected and the held amount was returned to your balance. Reason: ${reason}`,
+      link: '/#/wallet',
     });
   }
   return getWithdrawal(db, withdrawalId);
@@ -327,6 +349,14 @@ export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
   if (providerRef.length < 3) {
     throw errors.badRequest('A payment reference from the payout provider is required');
   }
+  // A reference alone is a claim. The proof is what makes it checkable, and it
+  // is required before a request can be marked paid.
+  const proofType = String(input.proofType || '').trim();
+  const proofRef = String(input.proofRef || '').trim();
+  if (!proofType || proofRef.length < 3) {
+    throw errors.badRequest('Proof of the transfer is required before a request can be marked paid',
+      { needs: ['proofType', 'proofRef'] });
+  }
   const paidAt = String(input.paidAt || nowIso());
 
   const grossCents = Number(request.amount_cents);
@@ -338,8 +368,8 @@ export async function recordPayout(ctx, admin, withdrawalId, input = {}) {
     amountCents: grossCents,
     method: request.method,
     providerRef,
-    proofType: input.proofType ? String(input.proofType).slice(0, 40) : null,
-    proofRef: input.proofRef ? String(input.proofRef).slice(0, 500) : null,
+    proofType: proofType.slice(0, 40),
+    proofRef: proofRef.slice(0, 500),
     note: input.note ? String(input.note).slice(0, 500) : null,
     recordedBy: admin.id,
     idempotencyKey,

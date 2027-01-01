@@ -57,7 +57,7 @@ describe('four balances derived from the ledger', () => {
     await makeDueNow(ctx.db, id);
     await ctx.request(`/api/admin/withdrawals/${id}/decision`, { method: 'POST', token: adminToken, body: { decision: 'approve' } });
     const paid = await ctx.request(`/api/admin/withdrawals/${id}/payment`, {
-      method: 'POST', token: adminToken, body: { idempotencyKey: 'k1', providerRef: 'REF-1' },
+      method: 'POST', token: adminToken, body: { idempotencyKey: 'k1', providerRef: 'REF-1' , proofType: 'bank_transfer', proofRef: 'proof-ref'},
     });
     assert.equal(paid.status, 200);
     b = await computeBalances(ctx.db, userId);
@@ -73,7 +73,7 @@ describe('four balances derived from the ledger', () => {
     });
     const id = created.body.withdrawal.id;
     await makeDueNow(ctx.db, id);
-    await ctx.request(`/api/admin/withdrawals/${id}/decision`, { method: 'POST', token: adminToken, body: { decision: 'reject' } });
+    await ctx.request(`/api/admin/withdrawals/${id}/decision`, { method: 'POST', token: adminToken, body: { decision: 'reject', note: 'Destination could not be verified' } });
     const b = await computeBalances(ctx.db, userId);
     assert.equal(b.reservedCents, 0);
     assert.equal(b.availableCents, 300);
