@@ -49,6 +49,20 @@ describe('email plumbing', () => {
       admin = await ctx.makeAdmin('admin-mail@test.local');
     });
 
+
+    it('a password change sends the password-changed mail in the reader\'s language', async () => {
+      const reg = await ctx.register('pw-change@test.local');
+      const res = await ctx.request('/api/me/password', {
+        method: 'POST', token: reg.body.token,
+        body: { currentPassword: 'TestPassword123', newPassword: 'TestPassword456' },
+        headers: { 'accept-language': 'ar-EG,ar;q=0.9' },
+      });
+      assert.equal(res.status, 200);
+      const mail = sent.at(-1);
+      assert.equal(mail.url, 'https://api.resend.com/emails');
+      assert.match(mail.body.subject, /[\u0600-\u06FF]/, 'the subject is Arabic');
+      assert.equal(mail.body.to[0], 'pw-change@test.local');
+    });
     it('sends the verification mail in Arabic when the reader is Arabic', async () => {
       const res = await ctx.request('/api/auth/verify-email/request', {
         method: 'POST', token, headers: { 'accept-language': 'ar-EG,ar;q=0.9' },

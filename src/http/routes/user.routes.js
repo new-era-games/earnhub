@@ -10,7 +10,7 @@ import { listOffers, listWithdrawalsForUser, listReferrals, listCompletions, upd
 import { hashPassword, verifyPassword, passwordProblems } from '../../core/password.js';
 import { revokeAllSessions } from '../../db/repo.js';
 import { listNotifications, unreadCount, markRead, markAllRead, notify } from '../../services/notifications.js';
-import { sendTicketOpened } from '../../services/email-notifications.js';
+import { sendTicketOpened, sendPasswordChanged } from '../../services/email-notifications.js';
 import { pickLang, langFromHeader } from '../../services/email-templates.js';
 import { createTicket, listTickets, getTicket, addMessage } from '../../services/support.js';
 import { getSettings, updateSettings } from '../../services/settings.js';
@@ -190,6 +190,13 @@ export function registerUserRoutes(router, ctx) {
       password_hash: await hashPassword(String(body.newPassword), ctx.config.passwordCost),
     });
     await revokeAllSessions(ctx.db, user.id);
+    // The reader is told their password changed, so a change they did not make
+    // is visible. A mail failure never fails the change itself.
+    await sendPasswordChanged(ctx, {
+      user,
+      lang: langFromHeader(request.headers.get('accept-language')),
+      origin: new URL(request.url).origin,
+    });
     return json({ ok: true, message: 'Password changed. Please sign in again.' });
   });
 
