@@ -111,3 +111,66 @@ test('the route is completely off when no bootstrap secret is configured', async
   assert.equal(res.status, 503);
   assert.equal(res.body.error.code, 'BOOTSTRAP_DISABLED');
 });
+
+test('an admin address can be changed, and only with the secret', async () => {
+  const ctx = await makeApp();
+  const admin = await ctx.makeAdmin('old-address@test.local');
+  const live = await ctx.request('/api/auth/me', { token: admin.token });
+  assert.equal(live.status, 200);
+
+  const change = (body, secret = SECRET) => ctx.request('/api/bootstrap/change-admin-email', {
+    method: 'POST', body, headers: { 'x-bootstrap-secret': secret },
+  });
+
+  const res = await change({ email: 'old-address@test.local', newEmail: 'New-Address@Test.local' });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.to, 'new-address@test.local', 'the address is stored lowercased');
+
+  // Same account: same id, same role, nothing else moved.
+  const row = await ctx.db.get('SELECT id, email, role, admin_role, email_verified FROM users WHERE id = ?', [admin.user.id]);
+  assert.equal(row.email, 'new-address@test.local');
+  assert.equal(row.role, 'admin');
+  assert.equal(Number(row.email_verified), 0, 'a new address starts unverified');
+
+  // The old session is dead, the old address cannot sign in, the new one can.
+  assert.equal((await ctx.request('/api/auth/me', { token: admin.token })).status, 401);
+  const oldLogin = await ctx.request('/api/auth/login', {
+    method: 'POST', body: { email: 'old-address@test.local', password: 'AdminPassword123' },
+  });
+  assert.equal(oldLogin.status, 401);
+  const newLogin = await ctx.request('/api/auth/login', {
+    method: 'POST', body: { email: 'new-address@test.local', password: 'AdminPassword123' },
+  });
+  assert.equal(newLogin.status, 200);
+
+  const audit = await ctx.db.get(
+    "SELECT details FROM admin_audit_log WHERE action = 'admin.email_changed' AND target_id = ?", [admin.user.id],
+  );
+  assert.ok(audit, 'the change is audited');
+  assert.match(audit.details, /old-address@test\.local/);
+});
+
+test('the address change refuses a wrong secret, a taken address and a non-admin', async () => {
+  const ctx = await makeApp();
+  const admin = await ctx.makeAdmin('change-a@test.local');
+  await ctx.register('taken@test.local');
+  await ctx.register('plain-change@test.local');
+
+  const call = (body, secret = SECRET) => ctx.request('/api/bootstrap/change-admin-email', {
+    method: 'POST', body, headers: { 'x-bootstrap-secret': secret },
+  });
+
+  assert.equal((await call({ email: 'change-a@test.local', newEmail: 'taken@test.local' })).status, 409);
+  assert.equal((await call({ email: 'plain-change@test.local', newEmail: 'other@test.local' })).status, 403);
+  assert.equal((await call({ email: 'nobody@test.local', newEmail: 'other@test.local' })).status, 403);
+  assert.equal((await call({ email: 'change-a@test.local', newEmail: 'not-an-email' })).status, 400);
+  assert.equal((await call({ email: 'change-a@test.local', newEmail: 'fresh@test.local' }, 'wrong')).status, 403);
+
+  // Nothing changed, and the account still signs in on its own address.
+  const row = await ctx.db.get('SELECT email FROM users WHERE id = ?', [admin.user.id]);
+  assert.equal(row.email, 'change-a@test.local');
+  const login = await ctx.request('/api/auth/login', {
+    method: 'POST', body: { email: 'change-a@test.local', password: 'AdminPassword123' },
+  });
+  assert.equal(login.status, 200);
+});

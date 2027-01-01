@@ -1,7 +1,7 @@
 import { errors } from '../../core/errors.js';
 import { json, readJson, clientIp } from '../responses.js';
 import { serializeCookie } from '../cookies.js';
-import { registerUser, loginUser, logout, publicUser } from '../../services/auth.js';
+import { registerUser, loginUser, logout, publicUser, EMAIL_RE } from '../../services/auth.js';
 import { getUserByEmail, insertUser, countUsersWithRole, nowIso, insertAudit, revokeAllSessions } from '../../db/repo.js';
 import { hashPassword, passwordProblems } from '../../core/password.js';
 import { newId, newToken, randomReferralCode, sha256, safeEqualHex } from '../../core/ids.js';
@@ -171,5 +171,53 @@ export function registerAuthRoutes(router, ctx) {
       userId: user.id, kind: 'admin_password_recovered', severity: 'high', ip: clientIp(request),
     });
     return json({ recovered: true, userId: user.id, sessionsRevoked: true, at: now });
+  });
+
+  /**
+   * Owner-side address change for an admin account.
+   *
+   * Same guard and the same reasons as the recovery above: it needs the
+   * operator's bootstrap secret, it only touches an account that is already an
+   * admin, it refuses an address another account already holds, it signs every
+   * session out so the account signs in again with the new address, and it
+   * writes both records. Nothing else about the account changes: same id, same
+   * role, same ledger.
+   */
+  router.post('/api/bootstrap/change-admin-email', async (request) => {
+    const { config, db } = ctx;
+    if (!config.bootstrapSecret) {
+      throw errors.unavailable('BOOTSTRAP_DISABLED', 'This route is disabled: set BOOTSTRAP_SECRET on the server to use it.');
+    }
+    const provided = request.headers.get('x-bootstrap-secret') || '';
+    if (!safeEqualHex(sha256(provided), sha256(config.bootstrapSecret))) {
+      await flagActivity(db, { kind: 'bootstrap_bad_secret', severity: 'high', ip: clientIp(request) });
+      throw errors.forbidden('Invalid bootstrap secret');
+    }
+    const body = await readJson(request);
+    const from = String(body.email || '').trim().toLowerCase();
+    const to = String(body.newEmail || '').trim().toLowerCase();
+    if (!from || !to) throw errors.badRequest('Both the current and the new address are required');
+    if (!EMAIL_RE.test(to)) throw errors.badRequest('Enter a valid email address');
+
+    const user = await getUserByEmail(db, from);
+    // The same answer for an unknown address and a non-admin one, so the route
+    // cannot be used to learn which addresses are admins.
+    if (!user || user.role !== 'admin') throw errors.forbidden('Not an admin account');
+    if (to === from) throw errors.badRequest('The new address is the current address');
+    if (await getUserByEmail(db, to)) throw errors.conflict('EMAIL_TAKEN', 'An account with this email already exists');
+
+    const now = nowIso();
+    await db.run('UPDATE users SET email = ?, email_verified = 0, updated_at = ? WHERE id = ?', [to, now, user.id]);
+    // A new address is unverified until its owner proves it, and every session of
+    // the account ends so nobody keeps a session tied to the old address.
+    await revokeAllSessions(db, user.id, now);
+    await insertAudit(db, {
+      id: newId('aud'), adminUserId: user.id, action: 'admin.email_changed',
+      targetType: 'user', targetId: user.id, details: { from, to }, ip: clientIp(request), createdAt: now,
+    });
+    await flagActivity(db, {
+      userId: user.id, kind: 'admin_email_changed', severity: 'high', ip: clientIp(request),
+    });
+    return json({ changed: true, userId: user.id, from, to, sessionsRevoked: true, at: now });
   });
 }
