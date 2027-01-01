@@ -93,6 +93,18 @@ writeFileSync(new URL('index.html', dist), out);
 // The app strips its favicon link, but a static page keeps one.
 writeFileSync(new URL('favicon.svg', dist), readFileSync(new URL('favicon.svg', docs)));
 writeFileSync(new URL('_headers', dist), [
+  // The icon never changes; a crawler asking for the sitemap hourly is enough.
+  '/favicon.svg',
+  '  Cache-Control: public, max-age=604800, immutable',
+  '',
+  '/sitemap.xml',
+  '  Cache-Control: public, max-age=3600',
+  '',
+  '/robots.txt',
+  '  Cache-Control: public, max-age=3600',
+  '',
+  // Everything else, HTML included, revalidates on every load: a launch week
+  // changes copy more often than a browser cache should be trusted.
   '/*',
   `  Content-Security-Policy: ${CSP}`,
   '  X-Content-Type-Options: nosniff',
@@ -122,6 +134,10 @@ writeFileSync(new URL('_headers', dist), [
   writeFileSync(new URL('_headers', distAdmin), [
     '/*',
     `  Content-Security-Policy: ${adminCsp}`,
+    // The panel has its own origin but no paid access control in front of it:
+    // keep it out of every index and out of every intermediary cache.
+    '  X-Robots-Tag: noindex, nofollow',
+    '  Cache-Control: private, no-store',
     '  X-Content-Type-Options: nosniff',
     '  Referrer-Policy: no-referrer',
     '  X-Frame-Options: DENY',
