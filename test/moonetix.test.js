@@ -62,9 +62,11 @@ describe('moonetix adapter', () => {
   });
 
   test('reward decimals become integer cents', () => {
-    assert.equal(moonetixToCents('150'), 15000);
-    assert.equal(moonetixToCents('2.5'), 250);
-    assert.equal(moonetixToCents('0.2357'), 24);
+    // The wall is 100 Coins per USD, so 150 Coins is $1.50 and 150 Nova.
+    assert.equal(moonetixToCents('150'), 150);
+    assert.equal(moonetixToCents('2.5'), 2);
+    assert.equal(moonetixToCents('250'), 250);
+    assert.equal(moonetixToCents('0.5'), 0);
     assert.equal(moonetixToCents('-1'), null);
     assert.equal(moonetixToCents('abc'), null);
   });
@@ -145,13 +147,13 @@ describe('moonetix postbacks', () => {
     const first = await ctx.request(signedUrl({ user: user.id, tx: 'tx-100', reward: '2.5', status: '1', payout: '0.9' }));
     assert.equal(first.status, 200);
     assert.equal(first.body.credited, true);
-    assert.equal(first.body.amountCents, 250);
-    assert.equal((await wallet()).availableCents, 250);
+    assert.equal(first.body.amountCents, 2);
+    assert.equal((await wallet()).availableCents, 2);
 
     const again = await ctx.request(signedUrl({ user: user.id, tx: 'tx-100', reward: '2.5', status: '1' }));
     assert.equal(again.status, 200);
     assert.equal(again.body.duplicate, true);
-    assert.equal((await wallet()).availableCents, 250);
+    assert.equal((await wallet()).availableCents, 2);
   });
 
   test('a reversal takes the same reward back, once', async () => {

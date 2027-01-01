@@ -73,14 +73,26 @@ export function moonetixLinkHash(userId, salt) {
   return hmacHex(salt, String(userId));
 }
 
+/**
+ * Moonetix reports the reward in the offerwall's own currency, not in dollars:
+ * their wall is configured at 100 Coins per USD, and 100 Coins = 1 USD = 100
+ * Nova here. Reading that number as dollars would credit 100x too much, so the
+ * conversion always divides by the configured rate.
+ */
+export const MOONETIX_DEFAULT_UNITS_PER_USD = 100;
+
 /** Provider amounts are decimal strings in the offerwall currency; money is integer cents. */
-export function moonetixToCents(value) {
+export function moonetixToCents(value, { unitsPerUsd = MOONETIX_DEFAULT_UNITS_PER_USD, roundUp = false } = {}) {
   const str = String(value ?? '').trim();
   if (!/^\d+(\.\d{1,6})?$/.test(str)) return null;
+  const perUsd = Number(unitsPerUsd);
+  if (!Number.isFinite(perUsd) || perUsd <= 0) return null;
   const [whole, frac = ''] = str.split('.');
-  const cents = Number(whole) * 100 + Math.round(Number((frac + '000000').slice(0, 6)) / 10000);
-  if (!Number.isSafeInteger(cents)) return null;
-  return cents;
+  const micros = Number(whole) * 1000000 + Number((frac + '000000').slice(0, 6));
+  if (!Number.isSafeInteger(micros)) return null;
+  const exact = (micros / 1000000) / perUsd * 100;
+  const cents = roundUp ? Math.ceil(exact) : Math.floor(exact);
+  return Number.isFinite(cents) ? cents : null;
 }
 
 /** Moonetix sends status as 1 or 2. Anything else is not a status we act on. */
@@ -151,7 +163,10 @@ export const moonetixPostbackAdapter = {
       status,
       statusRaw,
       rewardRaw: readParam(query, map.reward).trim(),
-      amountCents: moonetixToCents(readParam(query, map.reward).trim()),
+      amountCents: moonetixToCents(readParam(query, map.reward).trim(), {
+        unitsPerUsd: config?.moonetix?.unitsPerUsd ?? MOONETIX_DEFAULT_UNITS_PER_USD,
+        roundUp: status === 'reversed',
+      }),
       payoutUsd: readParam(query, map.payout).trim(),
       providerEventId: readParam(query, map.eventId).trim(),
       offerId: readParam(query, map.offerId).trim(),
