@@ -191,4 +191,30 @@ describe('withdrawals with the flag enabled (ledger mechanics only)', () => {
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'WITHDRAWALS_DISABLED');
   });
+
+  it('pins the rate, its source and the fetch time onto the request', async () => {
+    const { updatePlatformSettings } = await import('../src/services/platform-settings.js');
+    const fresh = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '100' });
+    await fundReserve(fresh.db, 1000000);
+    const u = await fresh.register('fx-pin@test.local');
+    const a = await fresh.makeAdmin('fx-admin@test.local');
+    await fresh.request('/api/admin/adjustments', {
+      method: 'POST', token: a.token,
+      body: { userId: u.body.user.id, amountCents: 1000, reason: 'Test funding', idempotencyKey: 'fx-fund-1' },
+    });
+    await updatePlatformSettings(fresh.db, { id: a.user.id }, { fxEgpPerUsd: 53.45, withdrawalFeeBp: 300 });
+    const res = await fresh.request('/api/withdrawals', {
+      method: 'POST', token: u.body.token, body: { amountCents: 300, method: 'bank', destination: 'EG0002' },
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const row = await fresh.db.get('SELECT * FROM withdrawal_requests WHERE id = ?', [res.body.withdrawal.id]);
+    assert.equal(Number(row.fx_rate), 53.45);
+    assert.equal(row.fx_source, 'manual');
+    assert.ok(row.fx_fetched_at, 'the fetch time is stored with the rate');
+    assert.equal(Number(row.fee_cents), 9, '3% of 300');
+    assert.equal(Number(row.net_cents), 291);
+    await updatePlatformSettings(fresh.db, { id: a.user.id }, { fxEgpPerUsd: 60 });
+    const after = await fresh.db.get('SELECT * FROM withdrawal_requests WHERE id = ?', [res.body.withdrawal.id]);
+    assert.equal(Number(after.fx_rate), 53.45, 'the request keeps the rate it was priced at');
+  });
 });
