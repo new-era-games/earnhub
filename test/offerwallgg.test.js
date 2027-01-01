@@ -103,9 +103,13 @@ describe('offerwall.gg postbacks', () => {
     assert.equal((await wallet()).availableCents, 0);
   });
 
-  test('an unknown user is refused after the signature check', async () => {
+  test('an unknown user is accepted and ignored after the signature check', async () => {
+    // Their own dashboard check posts a made-up user id and needs a 2xx back.
     const res = await ctx.request(signed({ userId: 'usr_doesnotexist', transactionId: 'tx-2', currencyAmount: '1.00', status: 'credited' }));
-    assert.equal(res.status, 404);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ignored, 'unknown-user');
+    assert.equal(res.body.credited, false);
+    assert.equal((await wallet()).availableCents, 0);
   });
 
   test('currencyAmount is read in the placement currency, not in dollars', async () => {
