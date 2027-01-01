@@ -1,4 +1,4 @@
-import { describe, it, before } from 'node:test';
+import { describe, it, test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp, fundReserve } from './helpers.js';
 import { can, capabilitiesOf, ADMIN_ROLES, CAPABILITIES } from '../src/services/admin-roles.js';
@@ -234,5 +234,42 @@ describe('granting admin access to an existing account', () => {
       method: 'POST', token: admin.token, body: { email: 'owner-account@test.local', adminRole: 'root' },
     });
     assert.equal(badRole.status, 400);
+  });
+});
+
+describe('revoking an admin: the demo account must not keep a privileged row', () => {
+  let ctx; let owner; let demo;
+
+  before(async () => {
+    ctx = await makeApp({});
+    owner = await ctx.makeAdmin({ email: 'owner-admin@test.local' });
+    demo = await ctx.register('demo-admin@test.local');
+    await ctx.db.run("UPDATE users SET role = 'admin', admin_role = 'super_admin' WHERE id = ?", [demo.body.user.id]);
+  });
+
+  test('refuses to revoke the only active admin', async () => {
+    const only = await ctx.request(`/api/admin/users/${owner.user.id}/revoke-admin`, {
+      method: 'POST', token: owner.token, body: {},
+    });
+    assert.equal(only.status, 400, 'an admin cannot revoke themselves');
+  });
+
+  test('drops the role, suspends the account and ends its sessions', async () => {
+    const revoked = await ctx.request(`/api/admin/users/${demo.body.user.id}/revoke-admin`, {
+      method: 'POST', token: owner.token, body: { note: 'demo account' },
+    });
+    assert.equal(revoked.status, 200);
+    assert.equal(revoked.body.user.role, 'user');
+    assert.equal(revoked.body.user.status, 'suspended');
+    const row = await ctx.db.get('SELECT role, admin_role, status FROM users WHERE id = ?', [demo.body.user.id]);
+    assert.equal(row.role, 'user');
+    assert.equal(row.admin_role, null);
+    assert.equal(row.status, 'suspended');
+    const me = await ctx.request('/api/auth/me', { token: demo.body.token });
+    assert.equal(me.status, 401, 'the old session no longer works');
+    const again = await ctx.request(`/api/admin/users/${demo.body.user.id}/revoke-admin`, {
+      method: 'POST', token: owner.token, body: {},
+    });
+    assert.equal(again.status, 400, 'a user that is not an admin is refused');
   });
 });
