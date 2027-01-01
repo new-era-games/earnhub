@@ -107,6 +107,9 @@ export function loadConfig(overrides = {}) {
       linkSalt: env.MOONETIX_LINK_SALT || '',
       appId: env.MOONETIX_APP_ID || '',
       currency: env.MOONETIX_CURRENCY || 'USD',
+      // Coins per USD on the offerwall. Their wall is set to 100, and 100 Coins
+      // is 1 USD is 100 Nova here. Must match the panel setting.
+      unitsPerUsd: Number(env.MOONETIX_UNITS_PER_USD || 100),
       // Macro names are chosen in the offerwall's Postback section; these are
       // the documented defaults and MOONETIX_PARAM_MAP (JSON) overrides them.
       params: parseParamMap(env.MOONETIX_PARAM_MAP),

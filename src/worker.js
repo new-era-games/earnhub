@@ -44,6 +44,7 @@ function configFromEnv(env) {
     MOONETIX_POSTBACK_KEY: env.MOONETIX_POSTBACK_KEY || '',
     MOONETIX_LINK_SALT: env.MOONETIX_LINK_SALT || '',
     MOONETIX_APP_ID: env.MOONETIX_APP_ID || '',
+    MOONETIX_UNITS_PER_USD: env.MOONETIX_UNITS_PER_USD || '100',
     EMAIL_TRANSPORT: env.EMAIL_TRANSPORT || 'none',
     EMAIL_API_KEY: env.EMAIL_API_KEY || '',
     EMAIL_FROM: env.EMAIL_FROM || 'no-reply@earnhub.invalid',
