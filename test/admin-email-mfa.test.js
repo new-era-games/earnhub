@@ -1,4 +1,4 @@
-import { describe, it, before, after } from 'node:test';
+import { describe, it, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from './helpers.js';
 
@@ -91,5 +91,27 @@ describe('admin email test button and MFA roster', () => {
       assert.equal(row.unusedRecoveryCodes, 8);
       assert.equal(res.body.enrolled, 0);
     });
+  });
+});
+
+describe('MFA enforcement is a deployment switch, not a screen', () => {
+  test('an unenrolled admin is refused sensitive actions when it is on', async () => {
+    const ctx = await makeApp({ ADMIN_MFA_ENFORCED: 'true' });
+    const admin = await ctx.makeAdmin();
+    const res = await ctx.request('/api/admin/finance/reserve', {
+      method: 'POST', token: admin.token,
+      body: { amountCents: 1000, direction: 'in', reason: 'enforcement test', ref: 'x' },
+    });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, 'MFA_ENROLMENT_REQUIRED');
+    const status = await ctx.request('/api/admin/mfa/roster', { token: admin.token });
+    assert.equal(status.body.enforced, true);
+  });
+
+  test('it stays off by default', async () => {
+    const ctx = await makeApp({});
+    const admin = await ctx.makeAdmin();
+    const status = await ctx.request('/api/admin/mfa/roster', { token: admin.token });
+    assert.equal(status.body.enforced, false);
   });
 });

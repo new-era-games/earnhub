@@ -34,6 +34,8 @@ OFFERWALLGG_UNITS_PER_USD = "100"
 # Staging is allowed to purge the test accounts a run leaves behind. The action
 # refuses on any deployment that does not set this.
 STAGING_TEST_DATA = "true"
+# Every admin needs an enrolled authenticator before a sensitive action runs.
+ADMIN_MFA_ENFORCED = "true"
 COOKIE_SAMESITE = "Lax"
 
 # Staging database, created 2026-12-29. The production database

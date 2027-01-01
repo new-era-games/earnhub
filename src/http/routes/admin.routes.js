@@ -37,7 +37,15 @@ import {
  */
 async function requireMfa(ctx, admin, request) {
   const row = await ctx.db.get('SELECT totp_secret, totp_enabled FROM users WHERE id = ?', [admin.id]);
-  if (!row || !Number(row.totp_enabled)) return true; // not enrolled yet
+  // An admin who has not enrolled is refused once the deployment enforces a
+  // second factor: an optional factor protects only the admins who chose it.
+  if (!row || !Number(row.totp_enabled)) {
+    if (ctx.config.adminMfaEnforced) {
+      throw new AppError(403, 'MFA_ENROLMENT_REQUIRED',
+        'This deployment requires a second factor for admin actions. Enrol an authenticator in the panel first.');
+    }
+    return true; // not enrolled, and the deployment does not require it
+  }
   const code = String(request.headers.get('x-mfa-code') ?? '').trim();
   if (!code) {
     // 401 like any other missing factor, but with its own code: the session is
@@ -512,8 +520,9 @@ export function registerAdminRoutes(router, ctx) {
       admins,
       enrolled: admins.filter((a) => a.mfaEnabled).length,
       total: admins.length,
-      // Nothing here enforces anything: the switch is the owner's.
-      enforced: false,
+      // Enforcement is a deployment decision, not a screen: when it is on, an
+      // admin without an enrolled authenticator is refused by requireMfa.
+      enforced: Boolean(ctx.config.adminMfaEnforced),
     });
   });
 
