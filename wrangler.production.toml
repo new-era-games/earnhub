@@ -13,7 +13,7 @@ workers_dev = true
 
 [vars]
 NODE_ENV = "production"
-CLIENT_ORIGIN = "https://earnhub-f3q.pages.dev"
+CLIENT_ORIGIN = "https://getearnhub.pages.dev"
 # Withdrawals stay closed in production until the payout rails are real: a live
 # manual payout needs tested routes, and no route has a real transfer behind it.
 WITHDRAWALS_ENABLED = "false"
@@ -26,7 +26,7 @@ OFFERWALLGG_ENABLED = "false"
 MOONETIX_ENABLED = "false"
 MOONETIX_LIVE = "false"
 MOONETIX_APP_ID = "1230fe9b3a7405ae36e121b3"
-MOONETIX_UNITS_PER_USD = "100"
+MOONETIX_UNITS_PER_USD = "65"
 OFFERWALLGG_UNITS_PER_USD = "100"
 COOKIE_SAMESITE = "Lax"
 
