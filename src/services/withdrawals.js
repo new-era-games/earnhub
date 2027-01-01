@@ -26,7 +26,7 @@ export async function createWithdrawal(ctx, user, input) {
   if (!config.withdrawalsEnabled) {
     throw errors.conflict(
       'WITHDRAWALS_DISABLED',
-      'Withdrawals are not enabled yet: no payout provider is connected. No request was created and no money moved.',
+      'Withdrawals are not open yet. No request was created and no money moved.',
     );
   }
   const amountCents = Number(input.amountCents);
