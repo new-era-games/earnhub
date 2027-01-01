@@ -59,6 +59,19 @@ export function methodServesCountry(row, country) {
 }
 
 /**
+ * Whether a method belongs in this user's list at all.
+ *
+ * An unknown country hides nothing. An account whose profile has no country set
+ * used to see only the worldwide routes, which reads as "the local methods are
+ * missing". The country filters the list when we know it; an incomplete profile
+ * is never a reason to hide a route.
+ */
+export function methodAvailableInCountry(row, country) {
+  if (!normalizeCountry(country)) return true;
+  return methodServesCountry(row, country);
+}
+
+/**
  * The minimum a user may actually request for a method. The server refuses
  * anything below the platform minimum, so a method can raise that floor but
  * never lower it: a stored 500 with a 600 platform minimum must show 600, or
@@ -114,9 +127,16 @@ export async function listMethodsForUser(db, user, config = {}) {
   const settings = await getPlatformSettings(db);
   const platformMinCents = Number(settings.minWithdrawalCents ?? config?.minWithdrawalCents) || null;
   const country = normalizeCountry(user?.country);
-  const visible = rows
-    .filter((row) => row.state !== 'disabled' && methodServesCountry(row, user?.country))
+  const offered = rows.filter((row) => row.state !== 'disabled');
+  const visible = offered
+    .filter((row) => methodAvailableInCountry(row, user?.country))
     .map((row) => publicMethod(row, { platformMinCents }));
+  // A method that exists but is hidden by the country is not a missing method:
+  // the user has to know it is there and why they cannot see it, otherwise the
+  // list looks like the platform only pays in crypto.
+  const hiddenByCountry = offered
+    .filter((row) => !methodAvailableInCountry(row, user?.country))
+    .map((row) => ({ id: row.id, label: row.label, countries: String(row.countries || '') }));
   // The EGP figure is an Egypt-only display. It is decided here, from the same
   // country field that decides which methods a user sees, so a user outside
   // Egypt is never sent a rate at all and the two can never disagree.
@@ -124,6 +144,9 @@ export async function listMethodsForUser(db, user, config = {}) {
   return {
     country,
     methods: visible,
+    hiddenByCountry,
+    countryUnknown: !country,
+    needsCountry: !country || hiddenByCountry.length > 0,
     fxEligible,
     // The platform fee and the display-only rate travel with the list so the
     // form can show the gross, the fee, the net and an EGP estimate before the
@@ -244,7 +267,15 @@ export async function setMethodState(db, admin, id, input = {}) {
   }
 
   if (state === 'live') {
-    if (row.live_blocked_reason) {
+    // A blocked route can only be unblocked by an admin who says, in writing,
+    // who confirmed the route: the block exists so nobody switches on a route
+    // that an outside party has not acknowledged.
+    const routeConfirmed = input.confirmRoute === true;
+    if (routeConfirmed && !reason) {
+      throw errors.conflict('REASON_REQUIRED',
+        'Confirming the route needs a written reason: who confirmed it and how');
+    }
+    if (row.live_blocked_reason && !routeConfirmed) {
       throw errors.conflict('ROUTE_NOT_CONFIRMED',
         'This method cannot go live yet: the route itself is not confirmed',
         { reason: row.live_blocked_reason });
@@ -266,16 +297,24 @@ export async function setMethodState(db, admin, id, input = {}) {
   }
 
   const at = new Date().toISOString();
+  const routeConfirmed = state === 'live' && input.confirmRoute === true && Boolean(row.live_blocked_reason);
   await db.run(
     `UPDATE withdrawal_methods
         SET state = ?, state_reason = ?, last_test_reference = ?, last_tested_at = ?,
-            updated_by = ?, updated_at = ?
+            live_blocked_reason = ?, updated_by = ?, updated_at = ?
       WHERE id = ?`,
     [state, reason || row.state_reason || null,
       testReference || row.last_test_reference || null,
       testReference ? at : row.last_tested_at || null,
+      routeConfirmed ? null : row.live_blocked_reason ?? null,
       admin.id, at, row.id],
   );
+  if (routeConfirmed) {
+    await logEvent(db, {
+      methodId: row.id, action: 'route-confirmed', fromState: row.state, toState: state,
+      detail: `cleared: ${row.live_blocked_reason} — ${reason}`, actorId: admin.id,
+    });
+  }
   await logEvent(db, {
     methodId: row.id, action: 'state', fromState: row.state, toState: state,
     detail: testReference ? `test ${testReference}` : reason, actorId: admin.id,

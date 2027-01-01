@@ -355,13 +355,8 @@ export function registerAdminRoutes(router, ctx) {
     const admin = requireCapability(auth, 'withdrawals.decide');
     const body = await readJson(request);
     const updated = await decideWithdrawal(ctx, admin, params.id, String(body.decision || ''), body.note);
-    await notify(ctx.db, {
-      userId: updated.user_id,
-      kind: 'withdrawal',
-      title: `Withdrawal ${updated.status}`,
-      body: body.note ? String(body.note).slice(0, 200) : 'Your withdrawal request was reviewed.',
-      link: '#/wallet',
-    });
+    // The decision notifies the user itself, with the reason and the refund. A
+    // second notification here told the same person twice about one decision.
     await insertAudit(ctx.db, {
       id: newId('aud'), adminUserId: admin.id, action: `withdrawal.${body.decision}`,
       targetType: 'withdrawal', targetId: params.id,

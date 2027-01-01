@@ -259,6 +259,45 @@ function askMfaCode(message) {
   });
 }
 
+/**
+ * A one-line text question, drawn in the page.
+ *
+ * window.prompt is blocked inside embedded browsers, so an admin action that
+ * relied on it failed with no visible reason. This is the same question in a
+ * form the page can actually draw.
+ */
+function askText({ title, label, hint, required = false, value = '' } = {}) {
+  if (typeof document === 'undefined' || !document.body) {
+    return Promise.resolve(String((globalThis.prompt && globalThis.prompt(title || label || '')) || '').trim());
+  }
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-backdrop';
+    wrap.innerHTML = `<div class="card modal-card">
+      <h3>${esc(title || '')}</h3>
+      ${hint ? `<p class="small muted">${esc(hint)}</p>` : ''}
+      <div class="field"><label for="ask-text">${esc(label || '')}</label>
+        <input id="ask-text" value="${esc(value)}" /></div>
+      <div class="row" style="gap:8px">
+        <button class="btn btn-primary" type="button" data-act="ok">${esc(t('admin.ask.ok'))}</button>
+        <button class="btn" type="button" data-act="cancel">${esc(t('admin.ask.cancel'))}</button>
+      </div>
+    </div>`;
+    const input = wrap.querySelector('input');
+    const close = (result) => { wrap.remove(); resolve(result); };
+    const ok = () => {
+      const answer = String(input.value || '').trim();
+      if (required && !answer) { input.focus(); return; }
+      close(answer);
+    };
+    wrap.querySelector('[data-act="ok"]').addEventListener('click', ok);
+    wrap.querySelector('[data-act="cancel"]').addEventListener('click', () => close(null));
+    wrap.addEventListener('keydown', (event) => { if (event.key === 'Enter') ok(); });
+    document.body.appendChild(wrap);
+    input.focus();
+  });
+}
+
 async function api(path, { method = 'GET', body, headers: extraHeaders, retryCsrf = true, mfaRetried = false } = {}) {
   if (state.mode === 'preview') {
     const snap = await loadSnapshot();
@@ -957,6 +996,15 @@ document.addEventListener('change', (event) => {
 
 function withdrawalMethodsHtml(data) {
   const list = (data && data.methods) || [];
+  // Say it out loud when the list is short because the profile has no country.
+  // Without this the list silently looks like the platform only offers crypto.
+  const countryNote = data && data.countryUnknown
+    ? `<div class="card mt-sm"><p class="small">${t('wm.countryUnknown')}</p>
+       <a class="btn btn-sm mt-sm" href="#/profile">${t('wm.setCountryCta')}</a></div>`
+    : (data && data.needsCountry
+      ? `<div class="card mt-sm"><p class="small">${t('wm.setCountry', { n: data.hiddenByCountry.length })}</p>
+       <a class="btn btn-sm mt-sm" href="#/profile">${t('wm.setCountryCta')}</a></div>`
+      : '');
   const head = `<div class="section-title"><h2>${t('wm.title')}</h2><span class="chip">${list.length}</span></div>`;
   if (!list.length) {
     const note = data && data.country ? t('wm.none') : t('wm.countryMissing');
@@ -964,6 +1012,7 @@ function withdrawalMethodsHtml(data) {
   }
   return `${head}
     <p class="tiny muted">${t('wm.lede')}</p>
+    ${countryNote}
     <div class="list mt-sm">${list.map((m) => {
       const stateChip = m.state === 'live'
         ? `<span class="chip ok">${t('wm.state.live')}</span>`
@@ -2333,16 +2382,33 @@ async function handleAction(action, node, form, submitter = null) {
     }
     if (action === 'method-state') {
       const next = node.dataset.state;
-      const reason = window.prompt(t('admin.methods.reasonPrompt', { state: t(`admin.methods.state.${next}`) }), '');
+      const reason = await askText({
+        title: t('admin.methods.stateChange'),
+        label: t('admin.methods.reasonPrompt', { state: t(`admin.methods.state.${next}`) }),
+        required: next === 'live',
+      });
       if (reason === null) return;
       const body = { state: next };
-      if (String(reason).trim()) body.reason = String(reason).trim();
+      if (reason) body.reason = reason;
       if (next === 'live') {
-        const ref = window.prompt(t('admin.methods.testReferencePrompt'), '');
+        const ref = await askText({ title: t('admin.methods.stateChange'), label: t('admin.methods.testReferencePrompt'), required: true });
         if (!ref) { toast(t('admin.methods.testReferenceNeeded'), 'err'); return; }
-        body.testReference = String(ref).trim();
+        body.testReference = ref;
       }
-      await api(`/api/admin/withdrawal-methods/${encodeURIComponent(node.dataset.id)}/state`, { method: 'POST', body });
+      const endpoint = `/api/admin/withdrawal-methods/${encodeURIComponent(node.dataset.id)}/state`;
+      try {
+        await api(endpoint, { method: 'POST', body });
+      } catch (err) {
+        if (err.code !== 'ROUTE_NOT_CONFIRMED') throw err;
+        const confirmedBy = await askText({
+          title: t('admin.methods.routeConfirmTitle'),
+          hint: t('admin.methods.routeConfirmHint'),
+          label: t('admin.methods.routeConfirmReason'),
+          required: true,
+        });
+        if (!confirmedBy) return;
+        await api(endpoint, { method: 'POST', body: { ...body, reason: confirmedBy, confirmRoute: true } });
+      }
       toast(t('admin.methods.stateChanged'));
       render();
       return;

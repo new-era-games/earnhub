@@ -1,7 +1,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp, fundReserve } from './helpers.js';
-import { validateCryptoDestination, methodServesCountry, normalizeCountry } from '../src/services/withdrawal-methods.js';
+import { validateCryptoDestination, methodServesCountry, methodAvailableInCountry, normalizeCountry } from '../src/services/withdrawal-methods.js';
 
 describe('withdrawal methods: three states, nothing live by default', () => {
   let ctx; let admin; let user; let adminToken;
@@ -149,5 +149,103 @@ describe('country matching', () => {
     assert.equal(methodServesCountry({ countries: 'EG' }, 'EG'), true);
     assert.equal(methodServesCountry({ countries: 'EG' }, 'US'), false);
     assert.equal(methodServesCountry({ countries: 'EG' }, null), false, 'an unknown country never sees a local method');
+  });
+
+  it('an unknown country hides nothing: the list is unfiltered, not crypto-only', () => {
+    assert.equal(methodAvailableInCountry({ countries: 'EG' }, null), true);
+    assert.equal(methodAvailableInCountry({ countries: 'EG' }, ''), true);
+    assert.equal(methodAvailableInCountry({ countries: 'EG' }, 'US'), false, 'a known country still filters');
+  });
+});
+
+describe('an account with no country set sees every payout method', () => {
+  let ctx; let adminToken; let token;
+
+  before(async () => {
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    const admin = await ctx.makeAdmin();
+    adminToken = admin.token;
+    for (const id of ['eg_instapay', 'usdt_binance']) {
+      const cfg = await ctx.request(`/api/admin/withdrawal-methods/${id}/config`, {
+        method: 'POST', token: adminToken,
+        body: { feeFlatCents: 0, minCents: 500, etaDaysMin: 1, etaDaysMax: 2 },
+      });
+      assert.equal(cfg.status, 200);
+      const state = await ctx.request(`/api/admin/withdrawal-methods/${id}/state`, {
+        method: 'POST', token: adminToken,
+        body: { state: 'live', testReference: `STAGING-DUMMY-${id}`, reason: 'staging dry run, no real transfer' },
+      });
+      assert.equal(state.status, 200);
+    }
+    const user = await ctx.register('ncountry@test.local');
+    token = user.body.token;
+  });
+
+  it('lists the local methods too, and says the list is unfiltered', async () => {
+    const mine = await ctx.request('/api/withdrawal-methods', { token });
+    assert.equal(mine.body.country, null);
+    assert.equal(mine.body.countryUnknown, true);
+    assert.equal(mine.body.needsCountry, true);
+    assert.ok(mine.body.methods.some((m) => m.id === 'eg_instapay'), 'the Egyptian method is not hidden from an account with no country');
+    assert.equal(mine.body.hiddenByCountry.length, 0, 'nothing is hidden, so nothing is reported as hidden');
+    assert.equal(mine.body.fxEligible, false, 'no country means no EGP estimate');
+  });
+
+  it('does not refuse the request for country reasons while the country is unknown', async () => {
+    await fundReserve(ctx.db, 100000, 'funding');
+    const me = await ctx.request('/api/auth/me', { token });
+    await ctx.db.run(
+      'INSERT INTO ledger_entries (id, user_id, kind, amount_cents, currency, ref_type, ref_id, idempotency_key, memo, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      ['le_nc1', me.body.user.id, 'admin_adjustment', 2000, 'USD', null, null, 'adj-nc1', 'test', 'test', new Date().toISOString()],
+    );
+    const res = await ctx.request('/api/withdrawals', {
+      method: 'POST', token,
+      body: { amountCents: 500, method: 'eg_instapay', destination: 'ncountry@instapay' },
+    });
+    assert.equal(res.status, 201);
+  });
+});
+
+describe('a blocked payout route needs a written confirmation to go live', () => {
+  let ctx; let adminToken;
+
+  before(async () => {
+    ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true', MIN_WITHDRAWAL_CENTS: '500' });
+    const admin = await ctx.makeAdmin();
+    adminToken = admin.token;
+    await ctx.request('/api/admin/withdrawal-methods/eg_instapay_bank/config', {
+      method: 'POST', token: adminToken,
+      body: { feeFlatCents: 0, minCents: 500, etaDaysMin: 1, etaDaysMax: 3 },
+    });
+  });
+
+  it('refuses live without the route confirmation, and refuses it without a reason', async () => {
+    const blocked = await ctx.request('/api/admin/withdrawal-methods/eg_instapay_bank/state', {
+      method: 'POST', token: adminToken, body: { state: 'live', testReference: 'BANK-TEST-1', reason: 'tested' },
+    });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.error.code, 'ROUTE_NOT_CONFIRMED');
+
+    const noReason = await ctx.request('/api/admin/withdrawal-methods/eg_instapay_bank/state', {
+      method: 'POST', token: adminToken, body: { state: 'live', testReference: 'BANK-TEST-1', confirmRoute: true },
+    });
+    assert.equal(noReason.status, 409);
+    assert.equal(noReason.body.error.code, 'REASON_REQUIRED');
+  });
+
+  it('clears the block with a reason and records it in the audit trail', async () => {
+    const live = await ctx.request('/api/admin/withdrawal-methods/eg_instapay_bank/state', {
+      method: 'POST', token: adminToken,
+      body: {
+        state: 'live', testReference: 'BANK-TEST-1', confirmRoute: true,
+        reason: 'InstaPay confirmed the bank route in writing',
+      },
+    });
+    assert.equal(live.status, 200);
+    assert.equal(live.body.method.state, 'live');
+    assert.equal(live.body.method.live_blocked_reason, null);
+
+    const events = await ctx.request('/api/admin/withdrawal-methods/eg_instapay_bank/events', { token: adminToken });
+    assert.ok(events.body.events.some((e) => e.action === 'route-confirmed'), 'the confirmation is in the audit trail');
   });
 });

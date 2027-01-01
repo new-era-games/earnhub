@@ -44,6 +44,13 @@ export function loadConfig(overrides = {}) {
     // month after the month closes, so a reward earned on the 1st can arrive as
     // late as day 60; the owner set the user-facing window to 50 days.
     rewardMaturityDays: Number(env.REWARD_MATURITY_DAYS || 50),
+    // The payout schedule: the first request per account is due this many days
+    // after it is made, every later one after its own. 40/10 is the published
+    // rule; the values are deployment config so a staging build can run the
+    // manual payout cycle on the day it is written instead of waiting six
+    // weeks. Production leaves them at the defaults.
+    firstPayoutDays: Number(env.FIRST_PAYOUT_DAYS ?? 40),
+    laterPayoutDays: Number(env.LATER_PAYOUT_DAYS ?? 10),
     dailyEarningCapCents: Number(env.DAILY_EARNING_CAP_CENTS || 500),
     maxLoginAttemptsPerWindow: Number(env.MAX_LOGIN_ATTEMPTS || 8),
     loginWindowMinutes: Number(env.LOGIN_WINDOW_MINUTES || 15),
