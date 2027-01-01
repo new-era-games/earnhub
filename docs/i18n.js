@@ -10,6 +10,63 @@
 export const LANGS = ['en', 'ar'];
 
 export const DICT = {
+  /* --------------------------- interface copy --------------------------- */
+  'admin.lede': {
+    en: 'The operator panel: money, people, providers and the audit trail.',
+    ar: 'لوحة التشغيل: الفلوس، الحسابات، المزوّدين، وسجل كل إجراء.',
+  },
+  'ref.yourCode': { en: 'Your code', ar: 'الكود بتاعك' },
+  'wallet.title': { en: 'Wallet', ar: 'المحفظة' },
+  /* Tasks the platform ships: the same task, named in both languages. */
+  'task.profile-country.title': { en: 'Add your country to your profile', ar: 'ضيف بلدك فى حسابك' },
+  'task.profile-country.body': {
+    en: 'Set the country you live in from the Profile tab. Payouts and tax rules depend on it later.',
+    ar: 'اختار البلد اللى عايش فيها من صفحة حسابك. طرق الدفع والضرايب بتعتمد عليها بعدين.',
+  },
+  'task.invite-a-friend.title': { en: 'Invite a friend who completes a task', ar: 'ادعُ صاحبك وخلّيه يخلّص مهمة' },
+  'task.invite-a-friend.body': {
+    en: 'Share your referral code. The reward unlocks once your friend finishes their first verified task.',
+    ar: 'شارك كود الدعوة بتاعك. المكافأة بتتفتح لما صاحبك يخلّص أول مهمة متحقق منها.',
+  },
+  'task.watch-rewarded-ad.title': { en: 'Watch a rewarded ad', ar: 'اتفرج على إعلان مكافأة' },
+  'task.watch-rewarded-ad.body': {
+    en: 'Rewarded video from an ad network. Requires a connected rewarded-ads provider.',
+    ar: 'فيديو مكافأة من شبكة إعلانات. محتاج مزوّد إعلانات مكافأة متوصّل.',
+  },
+  'task.complete-survey.title': { en: 'Complete a paid survey', ar: 'خلّص استبيان مدفوع' },
+  'task.complete-survey.body': {
+    en: 'A survey from a panel provider. The reward posts after the provider confirms the completion.',
+    ar: 'استبيان من مزوّد. المكافأة بتتسجل بعد ما المزوّد يأكد الإنجاز.',
+  },
+  'task.sponsored-offer.title': { en: 'Try a sponsored offer', ar: 'جرّب عرض مموّل' },
+  'task.sponsored-offer.body': {
+    en: 'An offer from a provider. It pays once the provider confirms the action on its side.',
+    ar: 'عرض من مزوّد. بيدفع بعد ما المزوّد يأكد الإجراء عنده.',
+  },
+  'task.ads-offerwall-entry.title': { en: 'Rewarded ads wall', ar: 'حائط إعلانات المكافأة' },
+  'task.ads-offerwall-entry.body': {
+    en: 'Open the ads wall when a rewarded-ads provider is connected.',
+    ar: 'افتح حائط الإعلانات لما مزوّد إعلانات المكافأة يتوصّل.',
+  },
+  'task.surveys-offerwall-entry.title': { en: 'Surveys wall', ar: 'حائط الاستبيانات' },
+  'task.surveys-offerwall-entry.body': {
+    en: 'Open the surveys wall when a survey provider is connected.',
+    ar: 'افتح حائط الاستبيانات لما مزوّد الاستبيانات يتوصّل.',
+  },
+  'task.cat.onboarding': { en: 'Onboarding', ar: 'البداية' },
+  'task.cat.ad': { en: 'Rewarded ads', ar: 'إعلانات مكافأة' },
+  'task.cat.survey': { en: 'Surveys', ar: 'استبيانات' },
+  'task.cat.offer': { en: 'Offers', ar: 'عروض' },
+  'chart.empty': { en: 'No activity in this range yet.', ar: 'مفيش نشاط فى الفترة دى لسه.' },
+  'ui.welcome': { en: 'Welcome back, {name}', ar: 'أهلًا بيك، {name}' },
+  'ui.overview': {
+    en: 'Your balance, today’s limit and the next thing worth doing.',
+    ar: 'رصيدك، حد النهاردة، والخطوة اللى تستاهل تبدأ بيها.',
+  },
+  'ui.viewAll': { en: 'View all', ar: 'شوف الكل' },
+  'strip.ledger': { en: 'Every balance from an append-only ledger', ar: 'كل رصيد من ledger بيضيف بس' },
+  'strip.security': { en: 'Server-side sessions, scrypt hashing', ar: 'جلسات على السيرفر وتشفير scrypt' },
+  'strip.lang': { en: 'Arabic and English, RTL and LTR', ar: 'عربى وإنجليزى، RTL وLTR' },
   /* ------------------------------ shell ------------------------------- */
   'app.title': { en: 'EarnHub — Global Rewards Platform', ar: 'EarnHub — منصة مكافآت عالمية' },
   'loading': { en: 'Loading…', ar: 'جارٍ التحميل…' },

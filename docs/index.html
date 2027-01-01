@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#070b1f" />
+<meta name="theme-color" content="#0b1020" />
 <title>EarnHub — Global Rewards Platform</title>
 <meta name="description" content="EarnHub: earn rewards from rewarded ads, paid surveys, microtasks, sponsored offers and referrals. Balances are ledger-backed and server-verified." />
 <meta property="og:title" content="EarnHub — Global Rewards Platform" />
@@ -11,15 +11,108 @@
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="EarnHub" />
 <meta property="og:url" content="https://getearnhub.pages.dev/" />
-<meta name="twitter:card" content="summary" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta property="og:image" content="assets/og-image.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:image" content="assets/og-image.png" />
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png" />
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/alex-arabic.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div id="splash" aria-hidden="true"><div class="splash-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#g-mark"/></svg></div></div>
+  <!-- One icon set for the whole product: 24px grid, 1.7px stroke, round caps.
+       Referenced from markup as <svg class="ico"><use href="#i-name"/></svg>. -->
+  <svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="g-mark" viewBox="0 0 64 64">
+      <defs>
+        <linearGradient id="mGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE9A8"/><stop offset=".38" stop-color="#F8CB5C"/><stop offset=".72" stop-color="#E9AE2E"/><stop offset="1" stop-color="#C98A15"/></linearGradient>
+        <linearGradient id="mRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFDF95"/><stop offset=".5" stop-color="#F2BE45"/><stop offset="1" stop-color="#C08A18"/></linearGradient>
+        <linearGradient id="mNavy" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#14265F"/><stop offset=".55" stop-color="#0A1440"/><stop offset="1" stop-color="#060B24"/></linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill="url(#mNavy)"/>
+      <g transform="rotate(-22 32 33)"><ellipse cx="32" cy="33" rx="24" ry="10.8" fill="none" stroke="url(#mRing)" stroke-width="4"/></g>
+      <g transform="skewX(-9) translate(3.4 0)"><path d="M20 16.5h26.5l-1.9 6.1H26.6v6.9h14.9l-1.8 6.1H26.6v6.6h18.2l-1.9 6.1H20z" fill="url(#mGold)"/></g>
+    </symbol>
+    <symbol id="i-nova" viewBox="0 0 24 24">
+      <defs>
+        <linearGradient id="novaFace" x1="0.15" y1="0" x2="0.85" y2="1">
+          <stop offset="0" stop-color="#FFE7A8"/><stop offset="0.45" stop-color="#EBC24E"/><stop offset="1" stop-color="#C08A18"/>
+        </linearGradient>
+        <linearGradient id="novaCrystal" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#FFF3CE"/><stop offset="1" stop-color="#F0C24E"/>
+        </linearGradient>
+      </defs>
+      <circle cx="12" cy="12" r="8.8" fill="url(#novaFace)" stroke="#A87C10" stroke-width="1"/>
+      <circle cx="12" cy="12" r="6.4" fill="none" stroke="#FFF3CE" stroke-width="0.8" opacity="0.7"/>
+      <path d="M12 5.4l4.4 3.2-1.7 7.6H9.3L7.6 8.6z" fill="url(#novaCrystal)" stroke="#B8890F" stroke-width="0.7" stroke-linejoin="round"/>
+      <path d="M12 5.4v10.8M7.6 8.6h8.8" stroke="#B8890F" stroke-width="0.55" opacity="0.65"/>
+    </symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.6 12 4l8 6.6V20a1 1 0 0 1-1 1h-4.2v-6H9.2v6H5a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M3.5 8.5A2.5 2.5 0 0 1 6 6h11a2 2 0 0 1 2 2v1.5"/><path d="M3.5 8.5V17A2.5 2.5 0 0 0 6 19.5h13a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H6"/><circle cx="16.5" cy="14.5" r="1.1"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M15.5 20v-1.6a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.2" cy="7.6" r="3.6"/><path d="M17 4.4a3.6 3.6 0 0 1 0 6.6M21 20v-1.6a4 4 0 0 0-3-3.8"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M5 20c0-3.4 3.1-5.6 7-5.6s7 2.2 7 5.6"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9.2a6 6 0 1 0-12 0c0 4.6-1.8 5.8-1.8 5.8h15.6S18 13.8 18 9.2"/><path d="M10.3 19.2a2 2 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2l7 2.8v5.4c0 4.4-2.9 8-7 9.4-4.1-1.4-7-5-7-9.4V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.2 2.5 4.8 13.4h5.9l-1 8.1 8.5-11H12.3z"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5 9.4 17.4 19.5 6.6"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M8.2 12.4l2.6 2.6 5-5.2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.3 16.3 21 21"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3.5 5.5h17l-6.4 7.4V20l-4.2-2.2v-4.9z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.5M8 11l4 4 4-4M4 20h16"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V9.5M8 13l4-4 4 4M4 4h16"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14.5 4H18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3.5"/><path d="M9.5 8 5.5 12l4 4M5.5 12h9"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.6 2.7 2.6 14.5 0 17.2-2.6-2.7-2.6-14.5 0-17.2z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.2" y="10" width="15.6" height="10.2" rx="2.2"/><path d="M8.2 10V7.4a3.8 3.8 0 0 1 7.6 0V10"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.2" width="18" height="13.6" rx="2.2"/><path d="M3.6 6.8 12 13l8.4-6.2"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.6" r="4.1"/><path d="M11 12.6 20 3.6M16.6 3.6H20v3.4"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.4M12 7.9h.01"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3.2 20h17.6z"/><path d="M12 10v4.2M12 17h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.2V12l3.4 2"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.4" y="5.4" width="17.2" height="15.2" rx="2.2"/><path d="M8 3.4v4M16 3.4v4M3.4 10.4h17.2"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4.5 20V11M11.5 20V5M18.5 20v-6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.4M12 18.8v2.4M4.5 7.6l2 1.2M17.5 15.2l2 1.2M4.5 16.4l2-1.2M17.5 8.8l2-1.2"/></symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 8.4A2.4 2.4 0 0 1 6.4 6h11.2A2.4 2.4 0 0 1 20 8.4v1.3a2.3 2.3 0 0 0 0 4.6v1.3a2.4 2.4 0 0 1-2.4 2.4H6.4A2.4 2.4 0 0 1 4 15.6v-1.3a2.3 2.3 0 0 0 0-4.6z"/><path d="M14 6.4v11.2"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.4" y="8.4" width="17.2" height="4" rx="1.2"/><path d="M5.4 12.4V20h13.2v-7.6M12 8.4V20"/><path d="M12 8.4C12 5.4 10.5 3.4 8.6 3.9S7.2 8.4 12 8.4M12 8.4c0-3 1.5-5 3.4-4.5S16.8 8.4 12 8.4"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12.4" rx="2.2"/><path d="M3 10.4h18M7 15.2h3.4"/></symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3.2 10 12 4l8.8 6M5.4 10v9.4h13.2V10M9.4 19.4V14h5.2v5.4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.4 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/></symbol>
+    <symbol id="i-trend-up" viewBox="0 0 24 24"><path d="M4 16.5 10 10.5l3.6 3.6L20 7.7M15.4 7.7H20v4.6"/></symbol>
+    <symbol id="i-trend-down" viewBox="0 0 24 24"><path d="M4 7.5 10 13.5l3.6-3.6L20 16.3M15.4 16.3H20v-4.6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.4a8 8 0 1 0-2.4 5.9M20 4.8v6.4h-6.4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11.4" height="11.4" rx="2.2"/><path d="M15 5.6H6.6A2.2 2.2 0 0 0 4.4 7.8V16"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4.5 19.5h4L20 8l-4-4L4.5 15.5z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.2 7V4.8h5.6V7M6.4 7l.9 13h9.4l.9-13"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.6 12S6.2 5.8 12 5.8 21.4 12 21.4 12 17.8 18.2 12 18.2 2.6 12 2.6 12z"/><circle cx="12" cy="12" r="2.9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12.4h3.8l2.4 5.8 3.9-12.4 2.4 6.6H21"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.4h7.6L18.4 8v12.6H6z"/><path d="M13.4 3.4V8h5"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9M12 16.9h.01"/></symbol>
+    <symbol id="i-smartphone" viewBox="0 0 24 24"><rect x="7" y="2.6" width="10" height="18.8" rx="2.4"/><path d="M10.8 18.2h2.4"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8.6h13.4l-3.2-3.2M20 15.4H6.6l3.2 3.2"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.4 19 12 8 18.6z"/></symbol>
+  </svg>
+
   <div id="banner" class="banner" hidden></div>
   <header class="topbar" id="topbar">
-    <a class="brand" href="#/">
-      <span class="brand-mark">EH</span>
+    <a class="brand" href="#/" aria-label="EarnHub">
+      <span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <use href="#g-mark"/>
+        </svg></span>
       <span class="brand-text">Earn<b>Hub</b></span>
     </a>
     <div class="topbar-right" id="topbar-right"></div>
