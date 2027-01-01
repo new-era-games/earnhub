@@ -31,7 +31,7 @@ const TOTAL = Number(arg('requests', '300'));
 const CONCURRENCY = Number(arg('concurrency', '12'));
 const ORIGIN = arg('origin', 'https://getearnhub.pages.dev');
 
-const MAX_TOTAL = 400;
+const MAX_TOTAL = 520;
 const MAX_CONCURRENCY = 16;
 
 if (!/staging/.test(BASE) && !has('i-know-what-im-doing')) {
@@ -155,6 +155,36 @@ async function main() {
   const writePhase = summarise('withdrawal attempts (must be refused)', writeResults);
   const writeCodes = [...new Set(writeResults.map((r) => r.json?.error?.code).filter(Boolean))];
 
+  // Write paths that move no money, on the same throwaway account: a ticket and
+  // its messages, profile edits and notification reads. Nothing here can create
+  // a reward, a ledger entry or a withdrawal.
+  const ticket = await call('/api/support/tickets', {
+    method: 'POST', token,
+    body: { category: 'account', subject: 'Load test ticket', message: 'This ticket was created by the load test and moves no money.' },
+  });
+  const writes = [];
+  if (ticket.status === 201) {
+    const ticketId = ticket.json.ticket.id;
+    writes.push(summarise('ticket messages (20 at once)', await pool(
+      Array.from({ length: 20 }, (_, i) => async () => call(`/api/support/tickets/${ticketId}/messages`, {
+        method: 'POST', token, body: { message: `load test message ${i}` },
+      })), 10,
+    )));
+    writes.push(summarise('profile edits (20 at once)', await pool(
+      Array.from({ length: 20 }, (_, i) => async () => call('/api/me', {
+        method: 'PATCH', token, body: { displayName: `Load Test ${i % 3}` },
+      })), 10,
+    )));
+    const notes = await call('/api/notifications', { token });
+    const firstNote = (notes.json?.notifications ?? [])[0];
+    if (firstNote) {
+      writes.push(summarise('mark-read (20 at once, same id)', await pool(
+        Array.from({ length: 20 }, () => async () => call(`/api/notifications/${firstNote.id}/read`, { method: 'POST', token })), 10,
+      )));
+    }
+  }
+  const writePhaseAll = writes.length ? writes : [summarise('write paths', [{ status: ticket.status, ms: ticket.ms }])];
+
   // Logged-out reads, which is what a visitor and a crawler do.
   const anonJobs = Array.from({ length: 20 }, () => async () => call('/api/providers'));
   const anonPhase = summarise('anonymous reads', await pool(anonJobs, 5));
@@ -168,7 +198,7 @@ async function main() {
     }
   }
 
-  const all = [readsPhase, burstPhase, writePhase, anonPhase];
+  const all = [readsPhase, burstPhase, writePhase, ...writePhaseAll, anonPhase];
   const serverErrors = all.reduce((n, p) => n + Object.entries(p.statuses)
     .filter(([code]) => Number(code) >= 500).reduce((m, [, count]) => m + count, 0), 0);
 
@@ -186,6 +216,7 @@ async function main() {
     limits: { totalRequests: TOTAL, concurrency: CONCURRENCY, maxTotal: MAX_TOTAL, maxConcurrency: MAX_CONCURRENCY },
     testUser: email,
     phases: all,
+    writePaths: writePhaseAll,
     withdrawalErrorCodes: writeCodes,
     moneyTables: money,
     countsError,

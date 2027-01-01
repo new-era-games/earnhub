@@ -133,3 +133,15 @@ The scheduled sweep also does housekeeping, and only housekeeping
 The ledger, provider events, withdrawals, audit log, tickets and users are never
 touched by the sweep: they are the record. The sweep reports what it removed in
 its result, so a cron log shows it.
+
+
+## The three scripts that produce evidence
+
+| script | what it proves | touches money? |
+| --- | --- | --- |
+| `node scripts/load-test.mjs` | staging reads and non-money writes under concurrency, money tables unchanged | no |
+| `node scripts/load-write.mjs` | write-path invariants in-process on a throwaway database (duplicate postbacks, concurrent claims, ledger idempotency) | isolated database only |
+| `node scripts/e2e-staging.mjs` | the full user journey against the deployed staging site | no |
+| `node scripts/readiness.mjs` | engineering readiness and launch readiness, computed from a fixed item list | no |
+
+CI runs `load-write` on every push and `e2e-staging` on every push to main.

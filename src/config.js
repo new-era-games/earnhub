@@ -105,6 +105,11 @@ export function loadConfig(overrides = {}) {
       from: env.EMAIL_FROM || 'no-reply@earnhub.invalid',
       verifyTtlHours: Number(env.EMAIL_VERIFY_TTL_HOURS || 24),
       resetTtlMinutes: Number(env.PASSWORD_RESET_TTL_MINUTES || 30),
+      // A hung or slow provider must not hold a request open, and a retry must
+      // not turn into a loop: three attempts, ten seconds each, at most.
+      timeoutMs: Number(env.EMAIL_TIMEOUT_MS || 10000),
+      maxAttempts: Number(env.EMAIL_MAX_ATTEMPTS || 3),
+      retryBaseMs: Number(env.EMAIL_RETRY_BASE_MS || 500),
     },
     providers: {
       ads: provider('ads', 'Rewarded Ads', 'Only networks whose terms allow incentivized traffic.'),
