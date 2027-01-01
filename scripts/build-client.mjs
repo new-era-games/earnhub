@@ -142,11 +142,15 @@ writeAtomic(new URL('_headers', dist), [
   // Pages project so the admin surface has its own origin.
   const distAdmin = new URL('../dist-admin/', import.meta.url);
   mkdirSync(distAdmin, { recursive: true });
+  // The panel lives on its own origin, so it advertises its own URL rather than
+  // the player site's (ADMIN_SITE_URL, falling back to SITE_URL).
+  const adminSite = String(process.env.ADMIN_SITE_URL || SITE).replace(/\/+$/, '');
   const adminOut = out
     .replace(cfg, cfgFor({ staging, adminOnly: true }))
     .replace('<title>EarnHub — Global Rewards Platform</title>', '<title>EarnHub Admin</title>');
-  const adminCsp = cspFor(adminOut);
-  writeAtomic(new URL('index.html', distAdmin), adminOut);
+  const adminOutWithSite = SITE && adminSite !== SITE ? adminOut.replaceAll(SITE, adminSite) : adminOut;
+  const adminCsp = cspFor(adminOutWithSite);
+  writeAtomic(new URL('index.html', distAdmin), adminOutWithSite);
   writeAtomic(new URL('favicon.svg', distAdmin), readFileSync(new URL('favicon.svg', docs)));
   cpSync(new URL('fonts/', docs), new URL('fonts/', distAdmin), { recursive: true });
   cpSync(new URL('assets/', docs), new URL('assets/', distAdmin), { recursive: true });
@@ -275,7 +279,7 @@ function pageHtml({ page, lang, css, site }) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#070b1f" />
+<meta name="theme-color" content="#0b1020" />
 <title>${escHtml(body.title)} · EarnHub</title>
 <meta name="description" content="${escHtml(body.description)}" />
 <meta property="og:title" content="${escHtml(body.title)} · EarnHub" />
@@ -283,7 +287,7 @@ function pageHtml({ page, lang, css, site }) {
 <meta property="og:type" content="article" />
 <meta property="og:site_name" content="EarnHub" />
 <meta property="og:locale" content="${lang === 'ar' ? 'ar_EG' : 'en_US'}" />
-<meta property="og:url" content="https://getearnhub.pages.dev${langPath(page.path, lang)}" />
+${site ? `<meta property="og:url" content="${site}${langPath(page.path, lang)}" />` : ''}
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="${escHtml(body.title)} · EarnHub" />
 <meta name="twitter:description" content="${escHtml(body.description)}" />
@@ -295,7 +299,7 @@ ${css}
 <body class="doc">
   <header class="topbar">
     <a class="brand" href="/">
-      <span class="brand-mark">EH</span>
+      <span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="dg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7DE9B"/><stop offset=".5" stop-color="#D4A017"/><stop offset="1" stop-color="#A87C10"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="#0B1020"/><g transform="rotate(-22 32 33)"><ellipse cx="32" cy="33" rx="24" ry="10.8" fill="none" stroke="url(#dg)" stroke-width="4"/></g><g transform="skewX(-9) translate(3.4 0)"><path d="M20 16.5h26.5l-1.9 6.1H26.6v6.9h14.9l-1.8 6.1H26.6v6.6h18.2l-1.9 6.1H20z" fill="url(#dg)"/></g></svg></span>
       <span class="brand-text">Earn<b>Hub</b></span>
     </a>
     <div class="topbar-right">

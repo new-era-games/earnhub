@@ -52,7 +52,7 @@ describe('interface strings (Arabic + English)', () => {
     assert.equal(translate('en', 'tasks.openCount', { n: 3 }), '3 open');
     assert.equal(translate('ar', 'tasks.openCount', { n: 3 }), '3 متاحة');
     assert.equal(translate('en', 'no.such.key'), 'no.such.key');
-    assert.equal(translate('ar', 'toast.claimed', { amount: '$1.50 USD' }), '+$1.50 USD اتسجلت فى الـledger');
+    assert.equal(translate('ar', 'toast.claimed', { amount: '$1.50 USD' }), '+$1.50 USD اتسجلت فى السجل');
   });
 
   it('picks a language from storage, then the browser, and defaults to English', () => {
