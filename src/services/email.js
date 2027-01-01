@@ -53,6 +53,67 @@ export function createEmailService(config) {
   const maxAttempts = Math.max(1, Number(config.email.maxAttempts ?? 3));
   const retryBaseMs = Math.max(0, Number(config.email.retryBaseMs ?? 500));
 
+  /**
+   * Brevo's transactional endpoint. It exists here for one reason: a verified
+   * single sender address can be used without owning a domain, which is the only
+   * zero-cost route to a real user's inbox. Deliverability is weaker than a
+   * domain-authenticated sender, and the caller is expected to know that.
+   */
+  async function postBrevo({ payload, idempotencyKey }) {
+    const key = config.email.apiKey;
+    const from = String(config.email.from || '');
+    const match = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/) || [null, '', from.trim()];
+    const sender = { email: match[2], ...(match[1] ? { name: match[1] } : {}) };
+    let last = { code: 'EMAIL_SEND_FAILED', status: 0, retryable: true, providerMessage: null };
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let res;
+      try {
+        res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': key,
+            'content-type': 'application/json',
+            accept: 'application/json',
+            ...(idempotencyKey ? { 'x-mailin-custom': String(idempotencyKey).slice(0, 200) } : {}),
+          },
+          body: JSON.stringify({
+            sender,
+            to: payload.to.map((address) => ({ email: address })),
+            subject: payload.subject,
+            textContent: payload.text,
+            ...(payload.html ? { htmlContent: payload.html } : {}),
+          }),
+          signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined,
+        });
+      } catch (err) {
+        last = {
+          code: 'EMAIL_TRANSPORT_ERROR',
+          status: 0,
+          retryable: true,
+          providerMessage: boundedMessage(err?.name === 'TimeoutError' ? 'timed out' : err?.message, key),
+          attempts: attempt,
+        };
+        if (attempt < maxAttempts) await sleep(retryBaseMs * attempt);
+        continue;
+      }
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) return { ok: true, id: body?.messageId ?? null, attempts: attempt };
+      last = {
+        code: 'EMAIL_SEND_FAILED',
+        status: res.status,
+        retryable: RETRYABLE_STATUS.has(res.status),
+        providerMessage: boundedMessage(body?.message ?? body?.error?.message, key),
+        attempts: attempt,
+      };
+      if (!last.retryable) break;
+      if (attempt < maxAttempts) {
+        const wait = retryAfterMs(res.headers) ?? retryBaseMs * attempt;
+        await sleep(wait);
+      }
+    }
+    return { ok: false, ...last };
+  }
+
   async function postResend({ payload, idempotencyKey }) {
     const key = config.email.apiKey;
     let last = { code: 'EMAIL_SEND_FAILED', status: 0, retryable: true, providerMessage: null };
@@ -147,6 +208,26 @@ export function createEmailService(config) {
           ...(html ? { html } : {}),
         };
         const result = await postResend({ payload, idempotencyKey });
+        sent.push({
+          to, subject, text, html, at: new Date().toISOString(),
+          id: result.id, attempts: result.attempts,
+        });
+        return { delivered: true, transport, id: result.id, attempts: result.attempts };
+      }
+      if (transport === 'brevo') {
+        // Same shape as Resend, different trade: no domain needed, a verified
+        // sender address instead, and a lower reputation ceiling.
+        if (!config.email.apiKey) {
+          throw errors.unavailable('EMAIL_NOT_CONFIGURED',
+            'No email provider key is configured, so no message was sent.', { feature: 'email' });
+        }
+        const payload = { from: config.email.from, to: [to], subject, text, ...(html ? { html } : {}) };
+        const result = await postBrevo({ payload, idempotencyKey });
+        if (!result.ok) {
+          throw errors.unavailable('EMAIL_TRANSPORT_ERROR',
+            `The email provider refused the message (${result.status || 'network'}). Nothing was delivered.`,
+            { status: result.status, attempts: result.attempts, providerMessage: result.providerMessage });
+        }
         sent.push({
           to, subject, text, html, at: new Date().toISOString(),
           id: result.id, attempts: result.attempts,
