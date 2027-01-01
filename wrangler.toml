@@ -7,7 +7,10 @@ workers_dev = true
 [vars]
 CLIENT_ORIGIN = "https://earnhub-staging.pages.dev,https://earnhub-staging-api.printixsuport0.workers.dev"
 NODE_ENV = "production"
-WITHDRAWALS_ENABLED = "false"
+# Withdrawals are open on staging only, at the owner's request, so he can run a
+# request end to end himself. Production is a separate deployment and stays
+# closed: nothing here touches it.
+WITHDRAWALS_ENABLED = "true"
 EMAIL_TRANSPORT = "brevo"
 EMAIL_FROM = "EarnHub <earnhub.official0@gmail.com>"
 # Reward providers stay off until the owner approves activation. These are the
@@ -17,8 +20,20 @@ CPX_ENABLED = "false"
 # Offerwall.GG: enabled on staging for end-to-end tests only. The secret is a
 # Worker secret; this flag alone cannot credit anything without it.
 OFFERWALLGG_ENABLED = "true"
+# Moonetix offer wall: app id is public; the link salt and postback key are
+# Worker secrets and are not in this file.
+MOONETIX_APP_ID = "1230fe9b3a7405ae36e121b3"
+MOONETIX_UNITS_PER_USD = "100"
+MOONETIX_ENABLED = "true"
+MOONETIX_LIVE = "true"
 # Placement currency: Nova, 100 Nova = 1 USD. Must match the panel setting.
 OFFERWALLGG_UNITS_PER_USD = "100"
+# The payout schedule is 40 days for the first request per account and 10 days
+# for every later one. Staging sets both to 0 so the manual payout cycle (request
+# -> reject -> refund -> request -> mark paid) can be run on the day it is
+# written; production keeps the published 40/10 defaults.
+FIRST_PAYOUT_DAYS = "0"
+LATER_PAYOUT_DAYS = "0"
 COOKIE_SAMESITE = "Lax"
 
 # Staging database, created 2026-12-29. The production database

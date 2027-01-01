@@ -6,6 +6,7 @@ import { listAvailableTasks, claimTask } from '../../services/tasks.js';
 import { createWithdrawal } from '../../services/withdrawals.js';
 import { listMethodsForUser } from '../../services/withdrawal-methods.js';
 import { providerStatus } from '../../services/providers.js';
+import { moonetixWallUrl } from '../../providers/moonetix-postback.js';
 import { listOffers, listWithdrawalsForUser, listReferrals, listCompletions, updateUserProfile, getUserById } from '../../db/repo.js';
 import { hashPassword, verifyPassword, passwordProblems } from '../../core/password.js';
 import { revokeAllSessions } from '../../db/repo.js';
@@ -95,6 +96,20 @@ export function registerUserRoutes(router, ctx) {
       })),
       note: 'Offers are only credited by a signed provider callback. Nothing can be completed while the provider is not configured.',
     });
+  });
+
+  // The offer wall belongs to the provider, and the link that opens it is signed
+  // here: the salt never reaches the browser, and a user cannot change the id in
+  // the URL to earn into somebody else's account.
+  router.get('/api/earn/wall', async (request, { auth }) => {
+    const user = requireUser(auth);
+    const m = ctx.config.moonetix || {};
+    if (!(m.enabled && m.live && m.secret && m.linkSalt && m.appId)) {
+      return json({ available: false, provider: 'moonetix', reason: 'not_active' });
+    }
+    const url = moonetixWallUrl({ appId: m.appId, userId: user.id, salt: m.linkSalt });
+    if (!url) return json({ available: false, provider: 'moonetix', reason: 'not_configured' });
+    return json({ available: true, provider: 'moonetix', label: 'Moonetix', url });
   });
 
   router.post('/api/offers/:id/start', async (request, { auth, params }) => {

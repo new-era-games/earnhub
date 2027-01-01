@@ -81,3 +81,37 @@ describe('payout schedule and reversal safety', () => {
     assert.match(String(latest.decision_note || ''), /reversed the reward/i);
   });
 });
+
+describe('the payout schedule is deployment config, so a staging build can exercise it', () => {
+  test('the default stays 40 days for the first request and 10 for the next', async () => {
+    const ctx = await makeApp({ WITHDRAWALS_ENABLED: 'true' });
+    assert.equal(ctx.config.firstPayoutDays, 40);
+    assert.equal(ctx.config.laterPayoutDays, 10);
+  });
+
+  test('a deployment that sets the days to 0 makes the request due immediately', async () => {
+    const ctx = await makeApp({
+      REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'true', FIRST_PAYOUT_DAYS: '0', LATER_PAYOUT_DAYS: '0',
+    });
+    await noPlatformFee(ctx.db);
+    await fundReserve(ctx.db, 100000);
+    const reg = await ctx.register('sameday@test.local');
+    const admin = await ctx.makeAdmin();
+    await ctx.db.run(
+      'INSERT INTO ledger_entries (id, user_id, kind, amount_cents, currency, ref_type, ref_id, idempotency_key, memo, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      ['le_sameday1', reg.body.user.id, 'admin_adjustment', 5000, 'USD', null, null, 'sameday-1', 'test', 'test', new Date().toISOString()],
+    );
+    const req = await ctx.request('/api/withdrawals', {
+      method: 'POST', token: reg.body.token,
+      body: { amountCents: 1000, method: 'vodafone_cash', destination: '01000000000' },
+    });
+    assert.equal(req.status, 201);
+    const row = await ctx.db.get('SELECT * FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC', [reg.body.user.id]);
+    assert.ok(Date.parse(row.due_at) <= Date.now() + 1000, 'due now, so the manual payout cycle can run the same day');
+    const approved = await ctx.request(`/api/admin/withdrawals/${row.id}/decision`, {
+      method: 'POST', token: admin.token, body: { decision: 'approve', note: 'same-day staging cycle' },
+    });
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.withdrawal.status, 'approved');
+  });
+});

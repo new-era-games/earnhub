@@ -259,6 +259,45 @@ function askMfaCode(message) {
   });
 }
 
+/**
+ * A one-line text question, drawn in the page.
+ *
+ * window.prompt is blocked inside embedded browsers, so an admin action that
+ * relied on it failed with no visible reason. This is the same question in a
+ * form the page can actually draw.
+ */
+function askText({ title, label, hint, required = false, value = '' } = {}) {
+  if (typeof document === 'undefined' || !document.body) {
+    return Promise.resolve(String((globalThis.prompt && globalThis.prompt(title || label || '')) || '').trim());
+  }
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-backdrop';
+    wrap.innerHTML = `<div class="card modal-card">
+      <h3>${esc(title || '')}</h3>
+      ${hint ? `<p class="small muted">${esc(hint)}</p>` : ''}
+      <div class="field"><label for="ask-text">${esc(label || '')}</label>
+        <input id="ask-text" value="${esc(value)}" /></div>
+      <div class="row" style="gap:8px">
+        <button class="btn btn-primary" type="button" data-act="ok">${esc(t('admin.ask.ok'))}</button>
+        <button class="btn" type="button" data-act="cancel">${esc(t('admin.ask.cancel'))}</button>
+      </div>
+    </div>`;
+    const input = wrap.querySelector('input');
+    const close = (result) => { wrap.remove(); resolve(result); };
+    const ok = () => {
+      const answer = String(input.value || '').trim();
+      if (required && !answer) { input.focus(); return; }
+      close(answer);
+    };
+    wrap.querySelector('[data-act="ok"]').addEventListener('click', ok);
+    wrap.querySelector('[data-act="cancel"]').addEventListener('click', () => close(null));
+    wrap.addEventListener('keydown', (event) => { if (event.key === 'Enter') ok(); });
+    document.body.appendChild(wrap);
+    input.focus();
+  });
+}
+
 async function api(path, { method = 'GET', body, headers: extraHeaders, retryCsrf = true, mfaRetried = false } = {}) {
   if (state.mode === 'preview') {
     const snap = await loadSnapshot();
@@ -656,12 +695,28 @@ function kindLabel(kind) {
 }
 
 async function renderTasks() {
-  const data = await api('/api/tasks');
+  const [data, wall] = await Promise.all([
+    api('/api/tasks'),
+    api('/api/earn/wall').catch(() => ({ available: false })),
+  ]);
+  // A provider task that cannot be claimed is not a task, it is a placeholder:
+  // it tells the visitor nothing they can do. The wall is what replaces it, and
+  // it only appears when the server says the provider is configured.
+  const tasks = data.tasks.filter((task) => task.verification !== 'provider' || task.completed);
   view.innerHTML = `
-    <div class="section-title"><h2>${t('tasks.title')}</h2><span class="chip">${t('tasks.openCount', { n: data.tasks.filter((x) => !x.completed).length })}</span></div>
+    <div class="section-title"><h2>${t('tasks.title')}</h2><span class="chip">${t('tasks.openCount', { n: tasks.filter((x) => !x.completed).length })}</span></div>
     <p class="small">${t('tasks.lede')}</p>
+    ${wall.available ? `<div class="card mt">
+      <div class="row between" style="align-items:center;gap:10px;flex-wrap:wrap">
+        <h3 style="margin:0">${t('offers.wallTitle')}</h3>
+        <span class="chip ok">${t('offers.wallLive')}</span>
+      </div>
+      <p class="small mt-sm">${t('offers.wallBody')}</p>
+      <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${t('offers.wallOpen')}</a>
+      <p class="tiny muted mt-sm">${t('offers.wallNote')}</p>
+    </div>` : ''}
     <div class="list mt">
-      ${data.tasks.map((task) => `
+      ${tasks.map((task) => `
         <div class="card tight">
           <div class="row between">
             <div>
@@ -682,11 +737,15 @@ async function renderTasks() {
           </div>
         </div>`).join('')}
     </div>
-    <div class="notice mt">${t('tasks.notice')}</div>`;
+    ${tasks.length ? '' : `<div class="card mt"><p class="small">${t('tasks.noneLeft')}</p></div>`}
+    <div class="notice mt">${wall.available ? t('tasks.noticeWall') : t('tasks.notice')}</div>`;
 }
 
 async function renderOffers() {
-  const data = await api('/api/offers');
+  const [data, wall] = await Promise.all([
+    api('/api/offers'),
+    api('/api/earn/wall').catch(() => ({ available: false })),
+  ]);
   const offers = data.offers || [];
   // An empty screen must say why it is empty. The server note is English-only
   // and written for an operator, so the visitor reads our own copy instead:
@@ -694,6 +753,12 @@ async function renderOffers() {
   if (!offers.length) {
     view.innerHTML = `
       <div class="section-title"><h2>${t('offers.title')}</h2><span class="chip off">${t('offers.notAvailable')}</span></div>
+      ${wall.available ? `<div class="card mt">
+        <h3>${t('offers.wallTitle')}</h3>
+        <p class="small">${t('offers.wallBody')}</p>
+        <a class="btn btn-primary btn-block mt-sm" href="${esc(wall.url)}" target="_blank" rel="noopener">${t('offers.wallOpen')}</a>
+        <p class="tiny muted mt-sm">${t('offers.wallNote')}</p>
+      </div>` : ''}
       <div class="card mt">
         <h3>${t('offers.emptyTitle')}</h3>
         <p class="small">${t('offers.emptyBody')}</p>
@@ -931,6 +996,15 @@ document.addEventListener('change', (event) => {
 
 function withdrawalMethodsHtml(data) {
   const list = (data && data.methods) || [];
+  // Say it out loud when the list is short because the profile has no country.
+  // Without this the list silently looks like the platform only offers crypto.
+  const countryNote = data && data.countryUnknown
+    ? `<div class="card mt-sm"><p class="small">${t('wm.countryUnknown')}</p>
+       <a class="btn btn-sm mt-sm" href="#/profile">${t('wm.setCountryCta')}</a></div>`
+    : (data && data.needsCountry
+      ? `<div class="card mt-sm"><p class="small">${t('wm.setCountry', { n: data.hiddenByCountry.length })}</p>
+       <a class="btn btn-sm mt-sm" href="#/profile">${t('wm.setCountryCta')}</a></div>`
+      : '');
   const head = `<div class="section-title"><h2>${t('wm.title')}</h2><span class="chip">${list.length}</span></div>`;
   if (!list.length) {
     const note = data && data.country ? t('wm.none') : t('wm.countryMissing');
@@ -938,6 +1012,7 @@ function withdrawalMethodsHtml(data) {
   }
   return `${head}
     <p class="tiny muted">${t('wm.lede')}</p>
+    ${countryNote}
     <div class="list mt-sm">${list.map((m) => {
       const stateChip = m.state === 'live'
         ? `<span class="chip ok">${t('wm.state.live')}</span>`
@@ -2307,16 +2382,33 @@ async function handleAction(action, node, form, submitter = null) {
     }
     if (action === 'method-state') {
       const next = node.dataset.state;
-      const reason = window.prompt(t('admin.methods.reasonPrompt', { state: t(`admin.methods.state.${next}`) }), '');
+      const reason = await askText({
+        title: t('admin.methods.stateChange'),
+        label: t('admin.methods.reasonPrompt', { state: t(`admin.methods.state.${next}`) }),
+        required: next === 'live',
+      });
       if (reason === null) return;
       const body = { state: next };
-      if (String(reason).trim()) body.reason = String(reason).trim();
+      if (reason) body.reason = reason;
       if (next === 'live') {
-        const ref = window.prompt(t('admin.methods.testReferencePrompt'), '');
+        const ref = await askText({ title: t('admin.methods.stateChange'), label: t('admin.methods.testReferencePrompt'), required: true });
         if (!ref) { toast(t('admin.methods.testReferenceNeeded'), 'err'); return; }
-        body.testReference = String(ref).trim();
+        body.testReference = ref;
       }
-      await api(`/api/admin/withdrawal-methods/${encodeURIComponent(node.dataset.id)}/state`, { method: 'POST', body });
+      const endpoint = `/api/admin/withdrawal-methods/${encodeURIComponent(node.dataset.id)}/state`;
+      try {
+        await api(endpoint, { method: 'POST', body });
+      } catch (err) {
+        if (err.code !== 'ROUTE_NOT_CONFIRMED') throw err;
+        const confirmedBy = await askText({
+          title: t('admin.methods.routeConfirmTitle'),
+          hint: t('admin.methods.routeConfirmHint'),
+          label: t('admin.methods.routeConfirmReason'),
+          required: true,
+        });
+        if (!confirmedBy) return;
+        await api(endpoint, { method: 'POST', body: { ...body, reason: confirmedBy, confirmRoute: true } });
+      }
       toast(t('admin.methods.stateChanged'));
       render();
       return;

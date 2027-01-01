@@ -1,5 +1,5 @@
 import { errors } from '../core/errors.js';
-import { methodServesCountry, validateCryptoDestination } from './withdrawal-methods.js';
+import { methodAvailableInCountry, validateCryptoDestination } from './withdrawal-methods.js';
 import { getPlatformSettings, feeForAmount, egpEstimate } from './platform-settings.js';
 import { newestWithdrawableCreditAt } from './coverage.js';
 import { newId } from '../core/ids.js';
@@ -13,7 +13,9 @@ import { postLedgerEntry } from './ledger.js';
 import { flagActivity } from './fraud.js';
 import { withdrawableCentsForUser, platformCoverage } from './coverage.js';
 
-// First payout per account is 40 days after the request; later ones 10 days.
+// The published payout schedule: 40 days for the first request per account, 10
+// for every later one. They are defaults; the deployment config can move them,
+// which is how a staging build exercises the payout cycle without waiting.
 export const FIRST_PAYOUT_DAYS = 40;
 export const LATER_PAYOUT_DAYS = 10;
 
@@ -66,19 +68,19 @@ export async function createWithdrawal(ctx, user, input) {
   // A method we know about must be live and must serve this country. An unknown
   // method is only tolerated while nothing at all is live (staging plumbing).
   if (named) {
-    const usable = named.state === 'live' && methodServesCountry(named, user.country);
+    const usable = named.state === 'live' && methodAvailableInCountry(named, user.country);
     if (!usable) {
       throw errors.conflict('METHOD_NOT_AVAILABLE',
         'That withdrawal method is not available yet. Choose one of the offered methods.',
-        { state: named.state, offered: live.filter((m) => methodServesCountry(m, user.country)).map((m) => m.id) });
+        { state: named.state, offered: live.filter((m) => methodAvailableInCountry(m, user.country)).map((m) => m.id) });
     }
   }
   if (live.length) {
-    const chosen = live.find((m) => m.id === method && methodServesCountry(m, user.country));
+    const chosen = live.find((m) => m.id === method && methodAvailableInCountry(m, user.country));
     if (!chosen) {
       throw errors.conflict('METHOD_NOT_AVAILABLE',
         'That withdrawal method is not available for your country. Choose one of the offered methods.',
-        { offered: live.filter((m) => methodServesCountry(m, user.country)).map((m) => m.id) });
+        { offered: live.filter((m) => methodAvailableInCountry(m, user.country)).map((m) => m.id) });
     }
     if (chosen.requires_network) {
       const checked = validateCryptoDestination(input.network, input.destination);
@@ -131,7 +133,11 @@ export async function createWithdrawal(ctx, user, input) {
   // sequence is stored on the row so the rule is per account, not per balance.
   const prior = await db.get('SELECT COUNT(*) AS c FROM withdrawal_requests WHERE user_id = ?', [user.id]);
   const sequence = Number(prior?.c ?? 0) + 1;
-  const payoutDays = sequence === 1 ? FIRST_PAYOUT_DAYS : LATER_PAYOUT_DAYS;
+  const configuredFirst = Number(config.firstPayoutDays ?? FIRST_PAYOUT_DAYS);
+  const configuredLater = Number(config.laterPayoutDays ?? LATER_PAYOUT_DAYS);
+  const payoutDays = sequence === 1
+    ? (Number.isFinite(configuredFirst) ? configuredFirst : FIRST_PAYOUT_DAYS)
+    : (Number.isFinite(configuredLater) ? configuredLater : LATER_PAYOUT_DAYS);
   // The payout is due at the later of two dates: the request-handling delay for
   // this account, and the day the newest credit behind it has fully aged. The
   // second one is a floor, never an earlier payout.

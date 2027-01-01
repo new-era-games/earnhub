@@ -46,7 +46,7 @@ function checks() {
   const section4 = (doc, lang) => doc[lang].sections.find((x) => x.h.startsWith('4.')).p.join(' ');
   add('the changed section introduces no fee, minimum or percentage',
     !/(\d+\s?%|minimum|الحد الأدنى|fee|رسوم)/i.test(section4(REWARDS_V2, 'en') + section4(REWARDS_V2, 'ar')), null);
-  add('only section 4 differs from the published version', (() => {
+  add('only the three named sections differ from the published version', (() => {
     const current = POLICY_DOCS.find((d) => d.key === 'rewards');
     const cur = current.en.sections.map((s) => s.h);
     const next = REWARDS_V2.en.sections.map((s) => s.h);
@@ -54,7 +54,8 @@ function checks() {
     const changed = current.en.sections
       .map((s, i) => (s.p.join() === REWARDS_V2.en.sections[i].p.join() ? null : s.h))
       .filter(Boolean);
-    return sameHeadings && changed.length === 1 && changed[0].startsWith('4.');
+    const expected = ['4.', '5.', '6.'];
+    return sameHeadings && changed.length === expected.length && expected.every((prefix) => changed.some((h) => h.startsWith(prefix)));
   })(), null);
   return out;
 }
@@ -77,7 +78,7 @@ const results = checks();
 const failed = results.filter((r) => !r.ok);
 
 console.log('Rewards policy: prepared version 2 (NOT published)');
-console.log(`change: ${REWARDS_V2.change.section} — ${REWARDS_V2.change.from}  ->  ${REWARDS_V2.change.to}`);
+console.log(`change: ${REWARDS_V2.change.sections.join(' + ')} — ${REWARDS_V2.change.from}  ->  ${REWARDS_V2.change.to}`);
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}`);
 
 if (has('sql')) {

@@ -13,12 +13,12 @@ describe('prepared rewards policy version 2', () => {
     assert.match(JSON.stringify(rewards.en.sections), /shown in USD/);
   });
 
-  it('the draft changes one section and keeps the rest byte-identical', () => {
+  it('the draft changes only the named sections and keeps the rest byte-identical', () => {
     const current = POLICY_DOCS.find((d) => d.key === 'rewards');
     const changed = current.en.sections
       .map((s, i) => (s.p.join('|') === REWARDS_V2.en.sections[i].p.join('|') ? null : s.h))
       .filter(Boolean);
-    assert.deepEqual(changed, ['4. Currency and amounts']);
+    assert.deepEqual(changed, ['4. Currency and amounts', '5. Withdrawal minimums and fees', '6. Provider conditions']);
     assert.equal(current.en.sections.length, REWARDS_V2.en.sections.length);
   });
 
