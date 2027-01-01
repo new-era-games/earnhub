@@ -2,7 +2,7 @@ import { errors } from '../../core/errors.js';
 import { json, readJson, clientIp } from '../responses.js';
 import { serializeCookie } from '../cookies.js';
 import { registerUser, loginUser, logout, publicUser } from '../../services/auth.js';
-import { getUserByEmail, insertUser, countUsersWithRole, nowIso } from '../../db/repo.js';
+import { getUserByEmail, insertUser, countUsersWithRole, nowIso, insertAudit, revokeAllSessions } from '../../db/repo.js';
 import { hashPassword, passwordProblems } from '../../core/password.js';
 import { newId, newToken, randomReferralCode, sha256, safeEqualHex } from '../../core/ids.js';
 import { flagActivity } from '../../services/fraud.js';
@@ -123,5 +123,53 @@ export function registerAuthRoutes(router, ctx) {
     await insertUser(db, admin);
     await flagActivity(db, { userId: admin.id, kind: 'admin_bootstrapped', severity: 'info', ip: clientIp(request) });
     return json({ user: publicUser({ ...admin, password_hash: admin.passwordHash }) }, 201);
+  });
+
+  /**
+   * Owner-side recovery for an admin account.
+   *
+   * Email is not configured on every deployment, so the normal reset flow can be
+   * dead exactly when an owner is locked out. This is the break-glass path: it
+   * needs the operator's bootstrap secret (a Worker secret, never in the
+   * repository), it only ever touches an account that is already an admin, it
+   * signs every existing session of that account out, and it leaves two written
+   * records. It is off entirely when no bootstrap secret is configured.
+   */
+  router.post('/api/bootstrap/recover-admin', async (request) => {
+    const { config, db } = ctx;
+    if (!config.bootstrapSecret) {
+      throw errors.unavailable('BOOTSTRAP_DISABLED', 'Recovery is disabled: set BOOTSTRAP_SECRET on the server to use it.');
+    }
+    const provided = request.headers.get('x-bootstrap-secret') || '';
+    if (!safeEqualHex(sha256(provided), sha256(config.bootstrapSecret))) {
+      await flagActivity(db, { kind: 'bootstrap_bad_secret', severity: 'high', ip: clientIp(request) });
+      throw errors.forbidden('Invalid bootstrap secret');
+    }
+    const body = await readJson(request);
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    if (!email) throw errors.badRequest('An email is required');
+    const problems = passwordProblems(password);
+    if (problems.length) throw errors.badRequest('A strong password is required', { problems });
+
+    const user = await getUserByEmail(db, email);
+    // A non-admin address is refused with the same answer as an unknown one, so
+    // this route cannot be used to probe which addresses are admins.
+    if (!user || user.role !== 'admin') throw errors.forbidden('Not an admin account');
+
+    const now = nowIso();
+    const passwordHash = await hashPassword(password, ctx.config.passwordCost);
+    await db.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [passwordHash, now, user.id]);
+    // Every existing session of that account is revoked: a recovery that left a
+    // stolen session alive would not be a recovery.
+    await revokeAllSessions(db, user.id, now);
+    await insertAudit(db, {
+      id: newId('aud'), adminUserId: user.id, action: 'admin.password_recovered',
+      targetType: 'user', targetId: user.id, details: { email: user.email }, ip: clientIp(request), createdAt: now,
+    });
+    await flagActivity(db, {
+      userId: user.id, kind: 'admin_password_recovered', severity: 'high', ip: clientIp(request),
+    });
+    return json({ recovered: true, userId: user.id, sessionsRevoked: true, at: now });
   });
 }

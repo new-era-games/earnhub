@@ -194,6 +194,29 @@ exercised by the drill named in each.
   beneficiary is a money event: freeze it and tell the owner.
 - **Decides**: the owner, on whether to notify the user in writing.
 
+### 1b. An owner is locked out of the admin panel
+
+Email is not configured on every deployment, so the normal reset flow can be dead
+exactly when it is needed. The break-glass path is `POST /api/bootstrap/recover-admin`:
+
+```bash
+curl -sS -X POST https://<api-host>/api/bootstrap/recover-admin \
+  -H "content-type: application/json" \
+  -H "x-bootstrap-secret: $BOOTSTRAP_SECRET" \
+  -d '{"email":"<admin email>","password":"<new password>"}'
+```
+
+What it does: writes a fresh password hash on that account, revokes every session
+it has, and writes one `admin.password_recovered` row in the admin audit log and
+one high-severity activity row. What it refuses: a wrong secret (403 and a
+`bootstrap_bad_secret` signal), a non-admin address (403, with the same answer as
+an unknown address so it cannot be used to probe), a weak password (400, nothing
+written), and any call at all when `BOOTSTRAP_SECRET` is unset (503
+`BOOTSTRAP_DISABLED`). Tests: `test/admin-recovery.test.js`.
+
+It is blocked while maintenance mode is on, because that switch refuses every API
+route but health. Lift the pause first if both are needed.
+
 ### 2. Personal data is exposed
 
 See "If personal data is exposed" above. The short version: contain, then write
