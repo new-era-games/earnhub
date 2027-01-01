@@ -352,3 +352,14 @@ body.doc { padding-bottom: 40px; }
   .doc-main h1 { font-size: 24px; }
   .doc-main { padding: 4px 14px 32px; }
 }
+
+/* A second-factor prompt: the one dialog the admin panel needs, so an enrolled
+   admin can still save settings, record a payout or move a method to live. */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(3, 6, 20, 0.72);
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px;
+}
+.modal-card { width: min(420px, 100%); }
+.modal-card h3 { margin: 0 0 8px; }

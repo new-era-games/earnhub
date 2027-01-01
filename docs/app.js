@@ -228,7 +228,38 @@ function errorText(code, fallback) {
   return fallback;
 }
 
-async function api(path, { method = 'GET', body, headers: extraHeaders, retryCsrf = true } = {}) {
+/**
+ * A second-factor prompt.
+ *
+ * Six admin actions require a code once the admin has enrolled. Without this,
+ * enrolling would lock the admin out of the panels that need one, because the
+ * forms had no field for it. The code is kept in memory for the session, asked
+ * for once per action that needs it, and never written anywhere.
+ */
+function askMfaCode(message) {
+  // Outside a browser (tests, the preview harness) there is no DOM to draw in.
+  if (typeof document === 'undefined' || !document.body) {
+    return Promise.resolve(String((globalThis.prompt && globalThis.prompt(message || '')) || '').trim());
+  }
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-backdrop';
+    wrap.innerHTML = `<div class="card modal-card">
+      <h3>${esc(t('admin.mfa.promptTitle'))}</h3>
+      <p class="small muted">${esc(message || t('admin.mfa.promptBody'))}</p>
+      <div class="field"><label for="mfa-prompt">${esc(t('admin.mfa.codeOrRecovery'))}</label>
+        <input id="mfa-prompt" inputmode="numeric" autocomplete="one-time-code" /></div>
+      <button class="btn btn-primary btn-block" type="button">${esc(t('admin.mfa.promptSend'))}</button>
+    </div>`;
+    const close = (value) => { wrap.remove(); resolve(value); };
+    wrap.querySelector('button').addEventListener('click', () => close(String(wrap.querySelector('input').value || '').trim()));
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(String(wrap.querySelector('input').value || '').trim()); });
+    document.body.appendChild(wrap);
+    wrap.querySelector('input').focus();
+  });
+}
+
+async function api(path, { method = 'GET', body, headers: extraHeaders, retryCsrf = true, mfaRetried = false } = {}) {
   if (state.mode === 'preview') {
     const snap = await loadSnapshot();
     const key = `${method} ${path.split('?')[0]}`;
@@ -260,6 +291,17 @@ async function api(path, { method = 'GET', body, headers: extraHeaders, retryCsr
     // One repair attempt: fetch a token, then repeat the same request.
     if (res.status === 403 && e.code === 'CSRF_REQUIRED' && retryCsrf && method !== 'GET' && method !== 'HEAD') {
       if (await refreshCsrf()) return api(path, { method, body, headers: extraHeaders, retryCsrf: false });
+    }
+    // A second factor is a prompt, not a dead end: ask once, retry once.
+    if (!mfaRetried && (e.code === 'MFA_REQUIRED' || e.code === 'MFA_INVALID')) {
+      const code = await askMfaCode(e.code === 'MFA_INVALID' ? t('admin.mfa.promptAgain') : null);
+      if (code) {
+        return api(path, {
+          method, body, retryCsrf,
+          headers: { ...(extraHeaders || {}), 'x-mfa-code': code },
+          mfaRetried: true,
+        });
+      }
     }
     throw new ApiError(res.status, e.code || 'ERROR',
       errorText(e.code, e.message || t('api.failed', { status: res.status })), e.details);
@@ -1132,7 +1174,8 @@ async function adminMfa(draw) {
     ${pending ? `<div class="card gold mt-sm">
       <p class="small">${t('admin.mfa.secret')}</p>
       <p class="mono">${esc(pending.secret)}</p>
-      <p class="tiny muted">${esc(pending.otpauthUri)}</p>
+      <p class="small mt-sm">${t('admin.mfa.openApp')}</p>
+      <p class="tiny"><a class="mono" href="${esc(pending.otpauthUri)}">${esc(pending.otpauthUri)}</a></p>
       <p class="small mt-sm">${t('admin.mfa.codes')}</p>
       <p class="mono">${pending.recoveryCodes.map(esc).join(' · ')}</p>
       <form class="mt-sm" data-action="mfa-confirm">

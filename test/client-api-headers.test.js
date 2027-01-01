@@ -16,10 +16,16 @@ function extractApi() {
   assert.ok(start > 0, 'api() exists in the panel source');
   const end = source.indexOf('\n}\n', start);
   const body = source.slice(start, end + 3);
+  // The prompt and its helper live above api(); they are extracted together so a
+  // retry with a second factor can be exercised without a browser.
+  const promptStart = source.indexOf('function askMfaCode(');
+  const promptEnd = source.indexOf('\n}\n', promptStart) + 3;
+  const promptSrc = source.slice(promptStart, promptEnd);
+  const escSrc = 'function esc(v) { return String(v ?? "").replace(/[&<>"\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", \'"\': "&quot;" })[c]); }';
   const factory = new Function(
     'state', 't', 'setBanner', 'ApiError', 'errorText', 'csrfFromCookie',
     'refreshCsrf', 'loadSnapshot', 'PREVIEW_ROUTES',
-    `${body}\nreturn api;`,
+    `${escSrc}\n${promptSrc}\n${body}\nreturn api;`,
   );
   const state = { apiBase: 'https://api.test', mode: 'live', user: { id: 'usr_1' } };
   const ApiError = class extends Error {
@@ -63,4 +69,34 @@ test('a dead session still signs the admin out', async () => {
   stubFetch(401, { error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
   await assert.rejects(() => api('/api/admin/me'));
   assert.equal(state.user, null, 'a real 401 clears the session');
+});
+
+test('a second factor is asked for once and the request is retried with it', async () => {
+  const { api } = extractApi();
+  const calls = [];
+  let n = 0;
+  globalThis.fetch = async (url, options) => {
+    calls.push(options.headers);
+    n += 1;
+    if (n === 1) return { ok: false, status: 401, json: async () => ({ error: { code: 'MFA_REQUIRED' } }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  globalThis.prompt = () => '123456';
+  const result = await api('/api/admin/settings', { method: 'POST', body: { minWithdrawalCents: 600 } });
+  assert.deepEqual(result, { ok: true });
+  assert.equal(calls.length, 2, 'one retry, not a loop');
+  assert.equal(calls[0]['x-mfa-code'], undefined);
+  assert.equal(calls[1]['x-mfa-code'], '123456', 'the code travelled on the retry');
+});
+
+test('a wrong code surfaces the error instead of prompting forever', async () => {
+  const { api } = extractApi();
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return { ok: false, status: 401, json: async () => ({ error: { code: 'MFA_INVALID', message: 'Invalid' } }) };
+  };
+  globalThis.prompt = () => '000000';
+  await assert.rejects(() => api('/api/admin/settings', { method: 'POST', body: {} }), (e) => e.code === 'MFA_INVALID');
+  assert.equal(calls, 2, 'prompted once, retried once, then stopped');
 });
