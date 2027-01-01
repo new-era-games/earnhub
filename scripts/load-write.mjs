@@ -72,7 +72,7 @@ async function main() {
   const payer = await signup('load-write-payer@test.local', '198.51.100.1');
   await ctx.request('/api/me', { method: 'PATCH', token: payer.body.token, body: { country: 'EG' } });
   const samePostback = postbackUrl({
-    userId: payer.body.user.id, transactionId: 'load-tx-1', currencyAmount: '1.00', status: 'credited',
+    userId: payer.body.user.id, transactionId: 'load-tx-1', currencyAmount: '100', status: 'credited',
   });
   {
     const latencies = [];
@@ -87,7 +87,7 @@ async function main() {
     const balance = (await ctx.request('/api/wallet', { token: payer.body.token })).body.wallet.balances;
     results.push({
       scenario: 'duplicate postbacks (50 at once)',
-      invariant: 'exactly one credit, one ledger entry, balance 100',
+      invariant: 'exactly one credit, one ledger entry, balance 100 (100 Nova = $1)',
       held: ok.length === 50 && credited.length === 1 && Number(entries[0].n) === 1 && balance.availableCents === 100,
       observed: {
         accepted: ok.length, credited: credited.length, duplicates: responses.filter((r) => r.body?.duplicate).length,
