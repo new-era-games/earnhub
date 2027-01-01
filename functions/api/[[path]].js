@@ -10,12 +10,16 @@
 // strips any Domain attribute from Set-Cookie so the browser keeps the cookie
 // host-only on the Pages origin.
 
-// The staging Pages project proxies to the staging Worker. Production keeps
-// its own deployment; nothing here points at the production Worker.
-const UPSTREAM = 'https://earnhub-staging-api.printixsuport0.workers.dev';
+// Which Worker this Pages project proxies to is a per-project setting, not a
+// build artifact: the staging project leaves API_UPSTREAM unset and gets the
+// staging Worker, and the production project sets it to the production Worker.
+// Hardcoding it here is how a production deploy once pointed at staging.
+const DEFAULT_UPSTREAM = 'https://earnhub-staging-api.printixsuport0.workers.dev';
 
 export async function onRequest(context) {
   const { request } = context;
+  const configured = context.env && context.env.API_UPSTREAM ? String(context.env.API_UPSTREAM) : '';
+  const UPSTREAM = configured && /^https:\/\//.test(configured) ? configured.replace(/\/+$/, '') : DEFAULT_UPSTREAM;
   const incoming = new URL(request.url);
   const target = new URL(incoming.pathname + incoming.search, UPSTREAM);
 
