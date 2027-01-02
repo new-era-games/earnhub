@@ -2,6 +2,8 @@ import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
+import { insertTask } from '../src/db/repo.js';
+import { newId } from '../src/core/ids.js';
 
 describe('tasks and reward claims', () => {
   let ctx; let token; let userId;
@@ -10,6 +12,13 @@ describe('tasks and reward claims', () => {
     const res = await ctx.register('worker@test.local', { displayName: 'Worker' });
     token = res.body.token;
     userId = res.body.user.id;
+    // The seed carries onboarding tasks only: the offer wall is the earning
+    // source, so a provider-verified task is created here for the claim path.
+    await insertTask(ctx.db, {
+      id: newId('tsk'), slug: 'test-provider-task', title: 'Provider task fixture',
+      description: 'Fixture', category: 'offer', rewardCents: 5, verification: 'provider',
+      provider: 'ads', sortOrder: 90,
+    });
   });
 
   it('requires authentication to list tasks', async () => {
@@ -20,14 +29,14 @@ describe('tasks and reward claims', () => {
   it('lists the seeded tasks with rewards', async () => {
     const res = await ctx.request('/api/tasks', { token });
     assert.equal(res.status, 200);
-    assert.ok(res.body.tasks.length >= 5);
+    assert.ok(res.body.tasks.length >= 2);
     const slugs = res.body.tasks.map((t) => t.slug);
     assert.ok(slugs.includes('profile-country'));
-    assert.ok(slugs.includes('watch-rewarded-ad'));
+    assert.ok(slugs.includes('test-provider-task'));
   });
 
   it('refuses a provider-verified task while the provider is not configured', async () => {
-    const res = await ctx.request('/api/tasks/watch-rewarded-ad/claim', {
+    const res = await ctx.request('/api/tasks/test-provider-task/claim', {
       method: 'POST', token, headers: { 'idempotency-key': 'claim-ad-0001' },
     });
     assert.equal(res.status, 409);

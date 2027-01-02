@@ -23,36 +23,6 @@ export const SEED_TASKS = [
     verification: 'server',
     sortOrder: 20,
   },
-  {
-    slug: 'watch-rewarded-ad',
-    title: 'Watch a rewarded ad',
-    description: 'Rewarded video from an ad network. Requires a connected rewarded-ads provider.',
-    category: 'ad',
-    rewardCents: 5,
-    verification: 'provider',
-    provider: 'ads',
-    sortOrder: 30,
-  },
-  {
-    slug: 'complete-survey',
-    title: 'Complete a paid survey',
-    description: 'Survey wall survey. Requires a connected survey provider that permits incentivized traffic.',
-    category: 'survey',
-    rewardCents: 120,
-    verification: 'provider',
-    provider: 'surveys',
-    sortOrder: 40,
-  },
-  {
-    slug: 'sponsored-offer',
-    title: 'Finish a sponsored offer',
-    description: 'Sponsored offer completion. Requires a connected offerwall provider.',
-    category: 'offer',
-    rewardCents: 250,
-    verification: 'provider',
-    provider: 'offers',
-    sortOrder: 50,
-  },
 ];
 
 export const SEED_OFFERS = [

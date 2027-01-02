@@ -201,6 +201,10 @@ const DOC_PAGES = [
   { path: 'faq', nav: { en: 'FAQ', ar: 'أسئلة شائعة' }, kind: 'faq' },
   { path: 'terms', nav: { en: 'Terms and conditions', ar: 'الشروط والأحكام' }, kind: 'doc', docKey: 'terms' },
   { path: 'privacy', nav: { en: 'Privacy policy', ar: 'سياسة الخصوصية' }, kind: 'doc', docKey: 'privacy' },
+  // The rewards policy is a published document like the other two, but it is
+  // not a top-level nav entry: it is read from the link the wallet and the FAQ
+  // point at, and from the sitemap, so the header keeps three policy links.
+  { path: 'rewards-policy', nav: { en: 'Rewards policy', ar: 'سياسة المكافآت' }, kind: 'doc', docKey: 'rewards', inNav: false },
 ];
 
 const escHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -272,6 +276,7 @@ function pageHtml({ page, lang, css, site }) {
     ? `آخر تحديث للمحتوى ${CONTENT_UPDATED}.`
     : `Content last updated ${CONTENT_UPDATED}.`;
   const navLinks = DOC_PAGES
+    .filter((item) => item.inNav !== false)
     .map((item) => `<a class="link small" href="${langPath(item.path, lang)}">${escHtml(item.nav[lang])}</a>`)
     .join('');
   return `<!doctype html>

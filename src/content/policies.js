@@ -6,8 +6,8 @@
 export const POLICY_DOCS = [
   {
     key: 'terms',
-    version: 2,
-    effectiveAt: '2026-12-30',
+    version: 3,
+    effectiveAt: '2027-01-02',
     en: {
       title: 'Terms of Service',
       summary: 'Who can use EarnHub, what the account rules are, and how earning, rewards and withdrawals work.',
@@ -39,7 +39,7 @@ export const POLICY_DOCS = [
           h: '4. How earning works',
           p: [
             'A task is verified on the server before anything is credited. A claim that has already been paid is never paid a second time.',
-            'Rewards from providers (offers, surveys, rewarded ads) are credited only when the provider itself sends a signed callback. A provider that is not active cannot be earned from, and the interface labels it as not active.',
+            'Rewards from providers (offers and surveys) are credited only when the provider itself sends a signed callback. A provider that is not active cannot be earned from, and the interface labels it as not active.',
             'Balances are computed from an append-only ledger. No stored balance field can drift from the transaction history, and the database refuses to edit or delete a ledger entry.',
           ],
         },
@@ -54,9 +54,10 @@ export const POLICY_DOCS = [
         {
           h: '6. Withdrawals',
           p: [
-            'Withdrawals are not open today. No payout provider is connected, so the withdrawal endpoint refuses every request and no money moves.',
-            'When withdrawals open, the minimum amount and any fee will be shown on the wallet page before you request. A request reserves the amount from your available balance; a rejection returns it in full.',
-            'A payout is only recorded with a reference from the payment provider. Recording a payout is bookkeeping, not a promise that money has left the bank.',
+            'Withdrawals are not open today. Until they open, the withdrawal endpoint refuses every request and no money moves.',
+          'Withdrawals open only after an official announcement on this page and on the wallet page. Anything said before that announcement that withdrawals are open is not correct.',
+            'When withdrawals open, every request is reviewed by a person and the transfer is sent by hand. The minimum amount and the fee are shown on the wallet page before you request. A request reserves the amount from your available balance, and a rejection returns it in full.',
+            'A payout is recorded with its transfer reference and proof of payment. Recording a payout is bookkeeping, not a promise that money has left the bank.',
           ],
         },
         {
@@ -135,7 +136,7 @@ export const POLICY_DOCS = [
           h: '4. الكسب بيشتغل إزاى',
           p: [
             'المهمة بتتحقق على السيرفر قبل أى إضافة. أى claim اتدفع قبل كده مش بيتدفع تانى.',
-            'مكافآت المزوّدين (عروض، استبيانات، إعلانات) مبتتضافش غير لما المزوّد نفسه يبعت callback موقّع. المزوّد غير المفعّل مش ممكن تكسب منه، والواجهة بتقول عليه "مش مفعّل".',
+            'مكافآت المزوّدين (عروض واستبيانات) مبتتضافش غير لما المزوّد نفسه يبعت callback موقّع. المزوّد غير المفعّل مش ممكن تكسب منه، والواجهة بتقول عليه "مش مفعّل".',
             'الأرصدة بتتحسب من سجل معاملات بيضيف بس. مفيش عمود رصيد مخزّن يقدر يختلف عن السجل، والداتابيز بترفض تعديل أو حذف أى قيد.',
           ],
         },
@@ -150,9 +151,10 @@ export const POLICY_DOCS = [
         {
           h: '6. السحب',
           p: [
-            'السحب مش مفتوح دلوقتى. مفيش مزوّد تحويل متوصل، فالـendpoint بيرفض كل طلب ومفيش فلوس بتتحرك.',
-            'لما السحب يفتح، الحد الأدنى وأى رسوم هيظهروا فى صفحة المحفظة قبل ما تطلب. الطلب بيحجز المبلغ من رصيدك المتاح، والرفض بيرجّعه بالكامل.',
-            'الدفع بيتسجل بمرجع من مزوّد الدفع بس. تسجيل الدفع محاسبة، مش وعد إن الفلوس خرجت من البنك.',
+            'السحب مش مفتوح النهاردة. ولحد ما يفتح، الـendpoint بيرفض كل طلب ومفيش فلوس بتتحرك.',
+            'السحب بيتفتح بس بعد إعلان رسمى فى الصفحة دى وفى صفحة المحفظة. وأى كلام قبل الإعلان ده إن السحب فتح مش صحيح.',
+            'لما السحب يفتح، كل طلب بيتراجع من شخص والتحويل بيتبعت بالإيد. الحد الأدنى والرسوم بيظهروا فى صفحة المحفظة قبل ما تطلب. والطلب بيحجز المبلغ من رصيدك المتاح، ولو اترفض بيرجع لك بالكامل.',
+            'الدفعة بتتسجل برقم عملية التحويل وإثبات الدفع. وتسجيل الدفعة محاسبة، مش وعد إن الفلوس خرجت من البنك.',
           ],
         },
         {
@@ -203,8 +205,8 @@ export const POLICY_DOCS = [
   },
   {
     key: 'privacy',
-    version: 2,
-    effectiveAt: '2026-12-30',
+    version: 3,
+    effectiveAt: '2027-01-02',
     en: {
       title: 'Privacy Policy',
       summary: 'What data EarnHub collects, why, who it is shared with, how long it is kept, and how to exercise your rights.',
@@ -223,9 +225,10 @@ export const POLICY_DOCS = [
           'To answer support requests and to meet legal obligations.',
           'Marketing messages are optional, off by default, and separate from account emails. Turning them off never blocks your account.',
         ] },
-        { h: '4. Sharing with reward providers (BitLabs and Prodege)', p: [
-          'Some earning tasks come from an external reward provider. Our current provider is BitLabs, a platform operated by Prodege, LLC. When you open a provider task, we send the provider a random user identifier for your account together with the task identifier. That identifier is not your email address, your display name or your password, and on its own it does not identify you as a person.',
-          'The provider reports the result back to us through a signed server callback: the identifier we sent, whether the task was completed or rejected, and the reward amount the provider reports. We use the identifier only to match that completion to your account and to credit the reward in the ledger. We do not use it for advertising, profiling or resale.',
+        { h: '4. Sharing with our reward provider (Moonetix)', p: [
+          'Some earning tasks come from an external reward provider. Our reward provider is Moonetix. The offers, surveys and games on the Offers screen are Moonetix\'s own catalogue, and opening one takes you to Moonetix\'s page.',
+          'Moonetix receives nothing unless it is active for this deployment. While it is not active, the Offers screen says so, no task can be completed and no data is sent. If we add another provider, this page is updated before it is activated.',
+          'When you open a task from Moonetix, we send Moonetix an identifier for your account and the identifier of the task. That identifier is not your email address, your display name or your password, and on its own it does not identify you as a person. Moonetix reports the result back to us through a signed server callback: the identifier we sent, whether the task was completed, rejected or reversed, and the amount it will pay for it. We use the identifier only to match that completion to your account and to credit the reward in the ledger. We do not use it for advertising, profiling or resale.',
           'We do not share your email address, display name, password or support messages with the provider unless a specific integration requires it and this page says so.',
           'This sharing only happens after you accept this policy. You can stop it at any time by not opening provider tasks, and the rest of the platform keeps working. Stopping it does not cancel rewards already credited for tasks you completed.',
           'What the provider does with the data it collects on its own pages is governed by its own privacy policy, not by this one.',
@@ -268,9 +271,10 @@ export const POLICY_DOCS = [
           'للرد على طلبات الدعم والوفاء بالالتزامات القانونية.',
           'الرسائل التسويقية اختيارية ومقفولة افتراضياً ومنفصلة عن إيميلات الحساب. وقفلها عمره ما بيمنع حسابك.',
         ] },
-        { h: '4. المشاركة مع مزوّدين المكافآت (BitLabs وProdege)', p: [
-          'فيه مهام كسب بتيجى من مزوّد خارجى. المزوّد الحالى بتاعنا هو BitLabs، منصة بتشغّلها شركة Prodege, LLC. لما تفتح مهمة مزوّد، بنبعت للمزوّد معرّف مستخدم عشوائى خاص بحسابك مع معرّف المهمة. المعرّف ده مش بريدك ولا اسمك ولا كلمة السر، وهو لوحده مش بيعرّف عنك كشخص.',
-          'المزوّد بيرجّع لنا النتيجة من خلال callback موقّع من السيرفر: المعرّف اللى بعتناه، وهل المهمة اتكملت ولا اترفضت، وقيمة المكافأة اللى المزوّد بيقولها. بنستخدم المعرّف بس لمطابقة الإنجاز بحسابك ولإضافة المكافأة فى سجل المعاملات. مش بنستخدمه للإعلانات ولا للتحليل ولا للبيع.',
+        { h: '4. المشاركة مع مزوّد المكافآت (Moonetix)', p: [
+          'فيه مهام كسب بتيجى من مزوّد خارجى. مزوّد المكافآت بتاعنا هو Moonetix. العروض والاستبيانات والألعاب اللى فى صفحة العروض كتالوج Moonetix نفسه، ولما تفتح واحدة بتتحول لصفحة Moonetix.',
+          'Moonetix مابيوصلهوش حاجة غير لما يكون مفعّل على النشرة دى. وطول ما هو مش مفعّل، صفحة العروض بتقول كده، ومفيش مهمة ممكن تتكمل ومفيش بيانات بتتبعت. ولو ضفنا مزوّد تانى، الصفحة دى بتتحدث قبل ما يتفعّل.',
+          'لما تفتح مهمة من Moonetix، بنبعت لـMoonetix معرّف خاص بحسابك ومعرّف المهمة. المعرّف ده مش بريدك ولا اسمك الظاهر ولا كلمة السر، وهو لوحده مش بيعرّف عنك كشخص. وMoonetix بيرجّع لنا النتيجة من خلال callback موقّع من السيرفر: المعرّف اللى بعتناه، وهل المهمة اتكملت ولا اترفضت ولا اتعكست، والمبلغ اللى هيدفعه عنها. بنستخدم المعرّف بس لمطابقة الإنجاز بحسابك ولإضافة المكافأة فى سجل المعاملات. مش بنستخدمه للإعلانات ولا للتحليل ولا للبيع.',
           'مبنشاركش بريدك ولا اسمك ولا كلمة السر ولا رسايل الدعم مع المزوّد غير لو تكامل معيّن بيطلب كده والصفحة دى بتقول كده.',
           'المشاركة دى بتحصل بس بعد ما توافق على السياسة دى. تقدر توقفها فى أى وقت بمجرد إنك متفتحش مهام مزوّدين، وباقى المنصة بتفضل شغالة. إيقافها مش بيلغى مكافآت اتضافت خلاص عن مهام خلّصتها.',
           'اللى المزوّد بيعمله بالبيانات اللى بيجمعها على صفحاته بتحكمه سياسة الخصوصية بتاعته، مش السياسة دى.',
@@ -363,14 +367,14 @@ export const POLICY_DOCS = [
   },
   {
     key: 'rewards',
-    version: 1,
-    effectiveAt: '2026-12-30',
+    version: 2,
+    effectiveAt: '2027-01-02',
     en: {
       title: 'Rewards Policy',
       summary: 'How rewards are earned, verified, held, approved, reversed, and what the platform will not promise.',
       sections: [
         { h: '1. How you earn', p: [
-          'Onboarding tasks are checked on the server. Provider tasks (offers, surveys, rewarded ads) pay only when the provider confirms with a signed callback.',
+          'Onboarding tasks are checked on the server. Provider tasks (offers and surveys) pay only when the provider confirms with a signed callback.',
           'No task is credited from what the browser says. A claim is verified, then written to the ledger once.',
         ] },
         { h: '2. Verification periods', p: [
@@ -382,16 +386,17 @@ export const POLICY_DOCS = [
           'A reward can also be reversed by an administrator, but only with a written reason that appears in your transaction history, and only when the reward was not legitimately earned.',
         ] },
         { h: '4. Currency and amounts', p: [
-          'Amounts are stored in integer cents and shown in USD. Where a provider reports a different local currency, the platform records the provider figure alongside the credit.',
-          'The platform does not apply a hidden exchange rate: what is credited is what the provider reported.',
+          'Every amount in your wallet is shown in Nova, where 100 Nova = 1 USD. Nova is the unit the interface uses to display your balance; it is not a separate currency and it is not a promise of any exchange rate beyond that fixed ratio. Internally the platform records amounts as whole numbers of cents, so no dollar balance is stored and no stored figure is converted when the display unit changes.',
+          'A provider can report a reward in its own unit. The platform converts that figure at the rate configured for that provider, credits the converted amount, and keeps the provider\'s own figure with the record of the credit. The amount shown in your transaction history is the credited amount.',
         ] },
         { h: '5. Withdrawal minimums and fees', p: [
-          'Withdrawals are closed today: no payout provider is connected and the endpoint refuses every request.',
-          'When they open, the minimum and any fee will be shown before you confirm. Fees are never deducted silently.',
+          'Withdrawals are not open today. Until they open, the withdrawal endpoint refuses every request and no money moves.',
+          'Withdrawals open only after an official announcement on this page and on the wallet page. Anything said before that announcement that withdrawals are open is not correct.',
+          'When they open, every request is reviewed by a person and the transfer is sent by hand. The minimum is 600 Nova, the fee is 3% of the requested amount, and rewards become withdrawable after a 50-day holding period. All of these are shown before you confirm, and fees are never deducted silently.',
         ] },
         { h: '6. Provider conditions', p: [
           'Each provider has its own rules about eligible countries, allowed traffic and payment timing. A provider can refuse a completion that the platform cannot override.',
-          'A provider shown as "not active" cannot be earned from at all.',
+          'A provider shown as "not active" cannot be earned from at all. Integrating a provider does not activate it: an inactive provider shows no offers and can credit nothing until the platform turns it on.',
         ] },
         { h: '7. No guaranteed earnings', p: [
           'There is no guaranteed income, no guaranteed task availability and no promised payout date.',
@@ -404,7 +409,7 @@ export const POLICY_DOCS = [
       summary: 'إزاى المكافأة بتتكسب وبتتحقق وبتتحجز وبتتأكد وبتتعكس، واللى المنصة مش بتوعد بيه.',
       sections: [
         { h: '1. بتكسب إزاى', p: [
-          'مهام البداية بتتحقق على السيرفر. مهام المزوّدين (عروض، استبيانات، إعلانات) بتدفع بس لما المزوّد يأكد بـcallback موقّع.',
+          'مهام البداية بتتحقق على السيرفر. مهام المزوّدين (عروض واستبيانات) بتدفع بس لما المزوّد يأكد بـcallback موقّع.',
           'مفيش مهمة بتتضاف من كلام المتصفح. المطالبة بتتحقق، وبعدها بتتكتب فى سجل المعاملات مرة واحدة.',
         ] },
         { h: '2. مدة التحقق', p: [
@@ -416,16 +421,17 @@ export const POLICY_DOCS = [
           'المكافأة ممكن كمان تتعكس من الأدمن، بس بسبب مكتوب بيظهر فى سجل معاملاتك، وبس لما تكون المكافأة ما اتكسبتش بشكل شرعى.',
         ] },
         { h: '4. العملة والمبالغ', p: [
-          'المبالغ بتتخزن بالسنت الصحيح وبتتعرض بالدولار. ولما المزوّد يبلّغ بعملة محلية تانية، المنصة بتسجل رقم المزوّد جنب القيد.',
-          'المنصة مبتطبّقش سعر صرف مخفى: اللى بيتضاف هو اللى المزوّد أبلغ عنه.',
+          'كل مبلغ فى محفظتك معروض بالنوفا، و100 نوفا = 1 دولار. النوفا هى وحدة العرض اللى الواجهة بتستخدمها لرصيدك؛ ماهياش عملة منفصلة، ومفيش وعد بسعر صرف غير النسبة الثابتة دى. داخليًا المنصة بتسجل المبالغ كأعداد صحيحة من السنتات، فمفيش رصيد بالدولار متخزن، ومفيش رقم متخزن بيتحول لما وحدة العرض تتغير.',
+          'المزوّد ممكن يبلّغ عن المكافأة بوحدته هو. المنصة بتحوّل الرقم ده بسعر الصرف المظبوط على المزوّد، وبتقيد المبلغ بعد التحويل، وبتسجل رقم المزوّد نفسه مع قيد المكافأة. والمبلغ اللى بيظهر فى سجل معاملاتك هو المبلغ اللى اتقيد.',
         ] },
         { h: '5. حد السحب والرسوم', p: [
-          'السحب مقفول دلوقتى: مفيش مزوّد تحويل متوصل والـendpoint بيرفض كل طلب.',
-          'لما يفتح، الحد الأدنى وأى رسوم هيظهروا قبل ما تأكد. والرسوم عمرها ما بتتخصم فى الخفاء.',
+          'السحب مش مفتوح النهاردة. ولحد ما يفتح، الـendpoint بيرفض كل طلب ومفيش فلوس بتتحرك.',
+          'السحب بيتفتح بس بعد إعلان رسمى فى الصفحة دى وفى صفحة المحفظة. وأى كلام قبل الإعلان ده إن السحب فتح مش صحيح.',
+          'لما يفتح، كل طلب بيتراجع من شخص والتحويل بيتبعت بالإيد. الحد الأدنى 600 Nova، والرسوم 3% من مبلغ الطلب، والمكافآت بتبقى قابلة للسحب بعد فترة احتفاظ 50 يوم. كل ده بيظهر قبل ما تأكد، والرسوم عمرها ما بتتخصم فى الخفاء.',
         ] },
         { h: '6. شروط المزوّدين', p: [
           'كل مزوّد عنده قواعده فى البلاد المؤهلة ونوع الترافيك وتوقيت الدفع. والمزوّد يقدر يرفض إنجاز والمنصة مش قادرة تلغى قراره.',
-          'المزوّد المكتوب عليه "مش مفعّل" مش ممكن تكسب منه خالص.',
+          'المزوّد المكتوب عليه "مش مفعّل" مش ممكن تكسب منه خالص. وربط مزوّد مش معناه تفعيله: المزوّد غير المفعّل مش بيعرض عروض ومش بيقدر يضيف أى مكافأة لحد ما المنصة تفتحه.',
         ] },
         { h: '7. مفيش أرباح مضمونة', p: [
           'مفيش دخل مضمون ولا ضمان لتوفر المهام ولا تاريخ دفع موعود بيه.',

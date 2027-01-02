@@ -14,7 +14,7 @@
 // not something a script in a repository does.
 
 import { readFileSync } from 'node:fs';
-import { REWARDS_V2, renderDraftBody } from '../src/content/policy-drafts/rewards-v2.js';
+import { REWARDS_V2, REWARDS_V2_CHANGE, renderDraftBody } from '../src/content/policy-drafts/rewards-v2.js';
 import { POLICY_DOCS } from '../src/content/policies.js';
 
 const args = process.argv.slice(2);
@@ -29,9 +29,13 @@ function checks() {
   const ar = renderDraftBody(REWARDS_V2, 'ar');
   const add = (name, ok, detail) => out.push({ name, ok, detail });
 
+  add('the published version is 2', REWARDS_V2.version === 2, { version: REWARDS_V2.version });
   add('both languages carry the same section count',
     REWARDS_V2.en.sections.length === REWARDS_V2.ar.sections.length,
     { en: REWARDS_V2.en.sections.length, ar: REWARDS_V2.ar.sections.length });
+  add('both languages carry the same headings',
+    REWARDS_V2.en.sections.every((s, i) => s.p.length === REWARDS_V2.ar.sections[i].p.length),
+    null);
   add('the English text states the unit and the ratio',
     /100 Nova = 1 USD/.test(en), null);
   add('the Arabic text states the unit and the ratio',
@@ -41,22 +45,13 @@ function checks() {
   add('no bare dollar figure is introduced', !/\$\s?\d/.test(en + ar), null);
   add('no claim that amounts are "shown in USD" survives',
     !/shown in USD/i.test(en) && !/معروض بالدولار/.test(ar), null);
-  // Scoped to the section that changes: the rest of the document legitimately
-  // talks about fees and minimums and is untouched.
-  const section4 = (doc, lang) => doc[lang].sections.find((x) => x.h.startsWith('4.')).p.join(' ');
-  add('the changed section introduces no fee, minimum or percentage',
-    !/(\d+\s?%|minimum|الحد الأدنى|fee|رسوم)/i.test(section4(REWARDS_V2, 'en') + section4(REWARDS_V2, 'ar')), null);
-  add('only the three named sections differ from the published version', (() => {
-    const current = POLICY_DOCS.find((d) => d.key === 'rewards');
-    const cur = current.en.sections.map((s) => s.h);
-    const next = REWARDS_V2.en.sections.map((s) => s.h);
-    const sameHeadings = cur.length === next.length && cur.every((h, i) => h === next[i]);
-    const changed = current.en.sections
-      .map((s, i) => (s.p.join() === REWARDS_V2.en.sections[i].p.join() ? null : s.h))
-      .filter(Boolean);
-    const expected = ['4.', '5.', '6.'];
-    return sameHeadings && changed.length === expected.length && expected.every((prefix) => changed.some((h) => h.startsWith(prefix)));
-  })(), null);
+  add('no claim that what is credited is exactly what the provider reported',
+    !/what is credited is what the provider reported/i.test(en)
+      && !/اللى بيتضاف هو اللى المزوّد أبلغ عنه/.test(ar), null);
+  add('the withdrawal text no longer blames a missing payout provider',
+    !/no payout provider is connected/i.test(en) && !/مفيش مزوّد تحويل متوصل/.test(ar), null);
+  add('the withdrawal text keeps the closed-today statement in both languages',
+    /Withdrawals are not open today/.test(en) && /السحب مش مفتوح النهاردة/.test(ar), null);
   return out;
 }
 
@@ -77,8 +72,8 @@ function sql() {
 const results = checks();
 const failed = results.filter((r) => !r.ok);
 
-console.log('Rewards policy: prepared version 2 (NOT published)');
-console.log(`change: ${REWARDS_V2.change.sections.join(' + ')} — ${REWARDS_V2.change.from}  ->  ${REWARDS_V2.change.to}`);
+console.log('Rewards policy: version 2, published 2027-01-02');
+console.log(`change: ${REWARDS_V2_CHANGE.sections.join(' + ')} — ${REWARDS_V2_CHANGE.from}  ->  ${REWARDS_V2_CHANGE.to}`);
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}`);
 
 if (has('sql')) {

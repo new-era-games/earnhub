@@ -1,6 +1,8 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp } from './helpers.js';
+import { insertTask } from '../src/db/repo.js';
+import { newId } from '../src/core/ids.js';
 
 // The panel had no way to see or pause a task: an operator could only change
 // the database. The reward stays out of reach on purpose — what a task pays is
@@ -20,6 +22,11 @@ describe('admin task management', () => {
     };
     readOnly = await makeRole('ro-tasks@test.local', 'read_only');
     support = await makeRole('sup-tasks@test.local', 'support_admin');
+    await insertTask(ctx.db, {
+      id: newId('tsk'), slug: 'test-provider-task', title: 'Provider task fixture',
+      description: 'Fixture', category: 'offer', rewardCents: 5, verification: 'provider',
+      provider: 'ads', sortOrder: 90,
+    });
     const u = await ctx.register('task-user@test.local');
     userToken = u.body.token;
   });
@@ -27,8 +34,8 @@ describe('admin task management', () => {
   it('lists every task with its status, reward and payout total', async () => {
     const res = await ctx.request('/api/admin/tasks', { token: admin.token });
     assert.equal(res.status, 200);
-    assert.ok(res.body.tasks.length >= 5);
-    const ad = res.body.tasks.find((t) => t.slug === 'watch-rewarded-ad');
+    assert.ok(res.body.tasks.length >= 3);
+    const ad = res.body.tasks.find((t) => t.slug === 'test-provider-task');
     assert.equal(ad.status, 'active');
     assert.equal(ad.rewardCents, 5);
     assert.equal(ad.verification, 'provider');
@@ -56,14 +63,14 @@ describe('admin task management', () => {
 
   it('pausing a task removes it from what a user can claim, and the audit records it', async () => {
     const task = (await ctx.request('/api/admin/tasks', { token: admin.token })).body.tasks
-      .find((t) => t.slug === 'watch-rewarded-ad');
+      .find((t) => t.slug === 'test-provider-task');
     const res = await ctx.request(`/api/admin/tasks/${task.id}/status`, {
       method: 'POST', token: admin.token, body: { status: 'paused', note: 'pre-launch readiness' },
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.task.status, 'paused');
     const mine = await ctx.request('/api/tasks', { token: userToken });
-    assert.equal(mine.body.tasks.find((t) => t.slug === 'watch-rewarded-ad'), undefined, 'a paused task is not offered');
+    assert.equal(mine.body.tasks.find((t) => t.slug === 'test-provider-task'), undefined, 'a paused task is not offered');
     const audit = await ctx.db.get("SELECT * FROM admin_audit_log WHERE action = 'task.paused' AND target_id = ?", [task.id]);
     assert.ok(audit, 'the pause is in the audit log');
     const again = await ctx.request(`/api/admin/tasks/${task.id}/status`, {
@@ -75,7 +82,7 @@ describe('admin task management', () => {
     });
     assert.equal(back.body.task.status, 'active');
     const restored = await ctx.request('/api/tasks', { token: userToken });
-    assert.ok(restored.body.tasks.find((t) => t.slug === 'watch-rewarded-ad'), 'and it comes back');
+    assert.ok(restored.body.tasks.find((t) => t.slug === 'test-provider-task'), 'and it comes back');
   });
 
   it('refuses an unknown status and an unknown task', async () => {

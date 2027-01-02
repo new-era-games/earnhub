@@ -15,19 +15,20 @@ const LANGS = ['en', 'ar'];
 // policy from their own modules.
 const EXPECTED = [
   'about', 'how-to-earn', 'faq', 'withdrawals', 'security', 'terms', 'privacy', 'contact',
+  'rewards-policy',
 ];
 
 const files = contentPageFiles({ css, site: 'https://example.test' });
 const byPath = (path) => files.find((f) => f.path === path);
 
 describe('content pages (Arabic + English)', () => {
-  it('covers the eight public pages in both languages', () => {
+  it('covers the public pages in both languages', () => {
     assert.deepEqual(CONTENT_PAGES.map((p) => p.path).sort(),
       ['about', 'contact', 'how-to-earn', 'security', 'withdrawals']);
     const paths = [...new Set(files.map((f) => f.path))].sort();
     assert.deepEqual(paths,
       EXPECTED.map((p) => `/${p}/`).concat(EXPECTED.map((p) => `/ar/${p}/`)).sort());
-    assert.equal(files.length, 16);
+    assert.equal(files.length, EXPECTED.length * 2);
   });
 
   it('every page carries a title, a lede and real sections in both languages', () => {

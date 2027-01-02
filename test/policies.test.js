@@ -140,7 +140,7 @@ describe('terms and policies: versions, consent, publication', () => {
     assert.ok(report.body.acceptances.every((a) => a.docKey === 'terms'));
 
     const versions = await ctx.request('/api/admin/policies', { token: admin.token });
-    assert.ok(versions.body.versions.some((v) => v.key === 'terms' && v.version === 2));
+    assert.ok(versions.body.versions.some((v) => v.key === 'terms' && v.version === POLICY_DOCS.find((d) => d.key === 'terms').version));
     assert.ok(versions.body.reviewItems.length >= 4);
     assert.ok(versions.body.reviewItems.every((i) => i.note.length > 10));
   });

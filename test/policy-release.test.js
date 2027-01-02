@@ -7,19 +7,20 @@ import { POLICY_DOCS } from '../src/content/policies.js';
 import { publishVersion, consentStatus, recordAcceptances, acceptanceReport } from '../src/services/policies.js';
 
 describe('prepared rewards policy version 2', () => {
-  it('the published policy is still version 1: the draft is not live', () => {
+  it('the published policy is version 2 and no longer describes amounts in USD', () => {
     const rewards = POLICY_DOCS.find((d) => d.key === 'rewards');
-    assert.equal(rewards.version, 1);
-    assert.match(JSON.stringify(rewards.en.sections), /shown in USD/);
+    assert.equal(rewards.version, 2);
+    assert.match(JSON.stringify(rewards.en.sections), /100 Nova = 1 USD/);
+    assert.equal(/shown in USD/.test(JSON.stringify(rewards.en.sections)), false);
   });
 
-  it('the draft changes only the named sections and keeps the rest byte-identical', () => {
+  it('the draft module points at the published document, not a second copy', () => {
     const current = POLICY_DOCS.find((d) => d.key === 'rewards');
-    const changed = current.en.sections
-      .map((s, i) => (s.p.join('|') === REWARDS_V2.en.sections[i].p.join('|') ? null : s.h))
-      .filter(Boolean);
-    assert.deepEqual(changed, ['4. Currency and amounts', '5. Withdrawal minimums and fees', '6. Provider conditions']);
-    assert.equal(current.en.sections.length, REWARDS_V2.en.sections.length);
+    assert.equal(REWARDS_V2, current);
+    assert.deepEqual(
+      REWARDS_V2.en.sections.map((s) => s.h),
+      current.en.sections.map((s) => s.h),
+    );
   });
 
   it('the Arabic draft is the same change, not a shorter message', () => {
@@ -52,6 +53,8 @@ describe('prepared rewards policy version 2', () => {
 });
 
 describe('re-acceptance when a new version is published', () => {
+  const BASE = POLICY_DOCS.find((d) => d.key === 'rewards').version;
+  const NEXT = BASE + 1;
   let ctx;
   let existing;
   let existingToken;
@@ -76,14 +79,14 @@ describe('re-acceptance when a new version is published', () => {
     const status = await ctx.request('/api/policies/status', { token: existingToken });
     const rewards = status.body.required.find((r) => r.key === 'rewards');
     assert.ok(rewards, 'rewards is required when configured');
-    assert.equal(rewards.version, 1);
+    assert.equal(rewards.version, BASE);
     assert.equal(rewards.accepted, true);
   });
 
-  it('publishing version 2 makes the existing acceptance stale', async () => {
+  it('publishing the next version makes the existing acceptance stale', async () => {
     for (const lang of ['en', 'ar']) {
       await publishVersion(ctx.db, {
-        key: 'rewards', lang, version: 2, effectiveAt: '2027-01-02',
+        key: 'rewards', lang, version: NEXT, effectiveAt: '2027-02-01',
         title: REWARDS_V2[lang].title,
         body: renderDraftBody(REWARDS_V2, lang),
         summary: REWARDS_V2[lang].summary,
@@ -92,7 +95,7 @@ describe('re-acceptance when a new version is published', () => {
     const status = await ctx.request('/api/policies/status', { token: existingToken });
     assert.equal(status.body.needsAcceptance.includes('rewards'), true);
     const rewards = status.body.required.find((r) => r.key === 'rewards');
-    assert.equal(rewards.version, 2);
+    assert.equal(rewards.version, NEXT);
     assert.equal(rewards.accepted, false);
   });
 
@@ -101,7 +104,7 @@ describe('re-acceptance when a new version is published', () => {
       method: 'POST', token: existingToken, body: { keys: ['rewards'] },
     });
     assert.equal(accept.status, 200);
-    assert.equal(accept.body.recorded[0].version, 2);
+    assert.equal(accept.body.recorded[0].version, NEXT);
     assert.equal(accept.body.status.needsAcceptance.includes('rewards'), false);
 
     const row = await ctx.db.get(
@@ -129,13 +132,13 @@ describe('re-acceptance when a new version is published', () => {
       "SELECT version FROM policy_acceptances WHERE user_id = ? AND doc_key = 'rewards' ORDER BY version",
       [existing.id],
     );
-    assert.deepEqual(rows.map((r) => r.version), [1, 2]);
+    assert.deepEqual(rows.map((r) => r.version), [BASE, NEXT]);
     const report = await acceptanceReport(ctx.db, { key: 'rewards' });
-    assert.ok(report.some((r) => r.version === 1 && r.email === 'policy-existing@test.local'));
-    assert.ok(report.some((r) => r.version === 2));
+    assert.ok(report.some((r) => r.version === BASE && r.email === 'policy-existing@test.local'));
+    assert.ok(report.some((r) => r.version === NEXT));
   });
 
-  it('a new user after the publication is asked for version 2, and cannot skip it', async () => {
+  it('a new user after the publication is asked for the new version, and cannot skip it', async () => {
     const refused = await ctx.register('policy-new-skip@test.local', { acceptedPolicies: ['terms', 'privacy'] });
     assert.equal(refused.status, 400);
     assert.equal(refused.body.error.details.missing.includes('rewards'), true);
@@ -144,13 +147,13 @@ describe('re-acceptance when a new version is published', () => {
     assert.equal(reg.status, 201);
     const status = await ctx.request('/api/policies/status', { token: reg.body.token });
     const rewards = status.body.required.find((r) => r.key === 'rewards');
-    assert.equal(rewards.version, 2);
+    assert.equal(rewards.version, NEXT);
     assert.equal(rewards.accepted, true);
   });
 
   it('an acceptance row cannot be edited afterwards', async () => {
     await assert.rejects(
-      () => ctx.db.run("UPDATE policy_acceptances SET version = 9 WHERE doc_key = 'rewards' AND version = 2"),
+      () => ctx.db.run("UPDATE policy_acceptances SET version = 99 WHERE doc_key = 'rewards' AND version = ?", [NEXT]),
       /immutable|not allowed|TRIGGER|abort/i,
     );
   });
