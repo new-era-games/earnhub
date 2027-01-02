@@ -25,8 +25,8 @@ export const DICT = {
   },
   'task.invite-a-friend.title': { en: 'Invite a friend who completes a task', ar: 'ادعُ صاحبك وخلّيه يخلّص مهمة' },
   'task.invite-a-friend.body': {
-    en: 'Share your referral code. The reward unlocks once your friend finishes their first verified task.',
-    ar: 'شارك كود الدعوة بتاعك. المكافأة بتتفتح لما صاحبك يخلّص أول مهمة متحقق منها.',
+    en: 'Share your referral code. The reward unlocks once your friend has earned 100 Nova in total.',
+    ar: 'شارك كود الدعوة بتاعك. المكافأة بتتأهل لما صاحبك يجمع 100 Nova من مهامه (إجمالى مكتسب، مش الرصيد).',
   },
   'task.watch-rewarded-ad.title': { en: 'Watch a rewarded ad', ar: 'اتفرج على إعلان مكافأة' },
   'task.watch-rewarded-ad.body': {
