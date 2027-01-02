@@ -70,7 +70,7 @@ describe('a new person, from sign-up to a closed withdrawal', () => {
     });
     assert.ok([200, 201, 409].includes(again.status));
     const wallet = await ctx.request('/api/wallet', { token });
-    assert.equal(wallet.body.wallet.balances.availableCents, 20, 'paid once');
+    assert.equal(wallet.body.wallet.balances.availableCents, 5, 'paid once');
   });
 
   it('has a referral code and a wallet that adds up', async () => {
@@ -78,8 +78,8 @@ describe('a new person, from sign-up to a closed withdrawal', () => {
     assert.equal(ref.status, 200);
     const wallet = await ctx.request('/api/wallet', { token });
     const b = wallet.body.wallet.balances;
-    assert.equal(b.availableCents + b.pendingCents + b.reservedCents + b.paidCents, 20);
-    assert.equal(b.availableCents, 20);
+    assert.equal(b.availableCents + b.pendingCents + b.reservedCents + b.paidCents, 5);
+    assert.equal(b.availableCents, 5);
   });
 
   it('opens a support ticket and replies in the same thread', async () => {
@@ -102,7 +102,7 @@ describe('a new person, from sign-up to a closed withdrawal', () => {
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'WITHDRAWALS_DISABLED');
     const wallet = await ctx.request('/api/wallet', { token });
-    assert.equal(wallet.body.wallet.balances.availableCents, 20, 'nothing moved');
+    assert.equal(wallet.body.wallet.balances.availableCents, 5, 'nothing moved');
   });
 
   it('has only its own notifications, and no offer to complete', async () => {

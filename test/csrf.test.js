@@ -57,7 +57,7 @@ describe('cookie sessions and CSRF protection', () => {
       headers: { cookie: `eh_session=${session}; eh_csrf=${csrf}`, 'x-csrf-token': csrf, 'idempotency-key': 'csrf-claim-3' },
     });
     assert.equal(res.status, 201);
-    assert.equal(res.body.rewardCents, 20);
+    assert.equal(res.body.rewardCents, 5);
   });
 
   it('still accepts bearer-token clients without a CSRF token', async () => {

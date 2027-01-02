@@ -2,6 +2,7 @@ import { errors } from '../core/errors.js';
 import { newId, md5Hex } from '../core/ids.js';
 import { getUserById, insertProviderEventIfAbsent, markProviderEventProcessed, nowIso, getLedgerEntryByKey } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
+import { rewardReferralIfQualified } from './tasks.js';
 import { reverseRewardSafely } from './rewards.js';
 import { flagActivity } from './fraud.js';
 
@@ -107,6 +108,7 @@ export async function handleCpxPostback(ctx, params, ip) {
       createdBy: 'provider:cpx',
     });
     await markProviderEventProcessed(db, 'cpx', eventId, duplicate ? 'duplicate' : 'credited');
+    if (!duplicate) await rewardReferralIfQualified(db, ctx.config, userId);
     return { ok: true, duplicate, credited: !duplicate, transId, amountCents, balance: entry };
   }
 

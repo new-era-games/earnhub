@@ -2,13 +2,16 @@ import { errors } from '../core/errors.js';
 import { newId } from '../core/ids.js';
 import {
   getTask, getCompletionByKey, getCompletionForTask, insertCompletionIfAbsent,
-  getUserById, markReferralRewarded, listTasks, nowIso,
+  getUserById, markReferralRewarded, listTasks, nowIso, totalEarnedCents,
 } from '../db/repo.js';
 import { postLedgerEntry, getBalance } from './ledger.js';
 import { enforceDailyCap, flagActivity } from './fraud.js';
 import { enforceTaskRule } from './task-rules.js';
 
-export const REFERRAL_REWARD_CENTS = 50;
+export const REFERRAL_REWARD_CENTS = 8;
+// The invited account has to have earned this much in total before the referral
+// pays. A single one-step task (5 Nova) is not enough on its own.
+export const REFERRAL_QUALIFY_CENTS = 100;
 
 const normalizeCompletion = (c) => ({
   id: c.id,
@@ -116,15 +119,30 @@ export async function claimTask(ctx, user, taskIdOrSlug, idempotencyKey, ip) {
   return { duplicate, completion: normalizeCompletion(completion), entry, balanceCents };
 }
 
+// Called from the provider credit paths: the credit is already posted, so a
+// referral problem is logged and never thrown back at the provider.
+export async function rewardReferralIfQualified(db, config, userId) {
+  try {
+    return await maybeRewardReferrer(db, config, userId);
+  } catch (err) {
+    console.error('[earnhub] referral check failed:', err?.message || err);
+    return null;
+  }
+}
+
 /**
- * The referral bonus is paid only after the invited account has a
- * server-verified earning event, and only once per invited account.
+ * The referral bonus is paid once the invited account has earned 100 Nova in
+ * total, and only once per invited account.
  */
 export async function maybeRewardReferrer(db, config, invitedUserId, ip = null) {
   const invited = await getUserById(db, invitedUserId);
   if (!invited || !invited.referred_by) return null;
   if (invited.referral_rewarded_at) return null;
   if (invited.referred_by === invited.id) return null;
+  // Qualification is total earned, not the current balance: spending or
+  // withdrawing later must not take a referral back.
+  const earned = await totalEarnedCents(db, invitedUserId);
+  if (earned < REFERRAL_QUALIFY_CENTS) return null;
 
   // Two accounts that signed up from the same network referring each other is
   // the classic farm shape. It is recorded as a signal before the bonus posts;
@@ -150,7 +168,7 @@ export async function maybeRewardReferrer(db, config, invitedUserId, ip = null) 
     refType: 'referral',
     refId: invitedUserId,
     idempotencyKey: `referral:${invitedUserId}`,
-    memo: 'Referral bonus: invited account completed its first verified task',
+    memo: 'Referral bonus: invited account earned 100 Nova',
   });
   await flagActivity(db, {
     userId: invited.referred_by,

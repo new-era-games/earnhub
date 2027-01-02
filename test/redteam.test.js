@@ -382,15 +382,24 @@ describe('red team: referral farming', () => {
     const entries = await ctx.db.all('SELECT COUNT(*) AS n FROM ledger_entries');
     assert.equal(Number(entries[0].n), 0);
 
-    // When the invited account completes its first verified task, the bonus is
-    // posted and the same-network signal is on the record.
+    // A single small task is not enough: the invited account has to earn 100
+    // Nova in total before the bonus is posted.
     await ctx.request('/api/me', { method: 'PATCH', token: invited.body.token, body: { country: 'EG' } });
     const tasks = (await ctx.request('/api/tasks', { token: invited.body.token })).body.tasks;
     const task = tasks.find((t) => t.verification === 'server' && t.claimable !== false);
     await ctx.request(`/api/tasks/${task.id}/claim`, {
       method: 'POST', token: invited.body.token, headers: { 'idempotency-key': 'rt-farm-claim-1' },
     });
-    const bonus = await ctx.db.all("SELECT COUNT(*) AS n FROM ledger_entries WHERE kind = 'referral_reward'");
+    let bonus = await ctx.db.all("SELECT COUNT(*) AS n FROM ledger_entries WHERE kind = 'referral_reward'");
+    assert.equal(Number(bonus[0].n), 0, 'one task is not 100 Nova');
+    // Push the invited account's total earned over the bar: the bonus lands once.
+    const { postLedgerEntry } = await import('../src/services/ledger.js');
+    const { maybeRewardReferrer } = await import('../src/services/tasks.js');
+    await postLedgerEntry(ctx.db, {
+      userId: invited.body.user.id, kind: 'task_reward', amountCents: 95, idempotencyKey: 'rt-farm-earn-1',
+    });
+    await maybeRewardReferrer(ctx.db, ctx.config, invited.body.user.id);
+    bonus = await ctx.db.all("SELECT COUNT(*) AS n FROM ledger_entries WHERE kind = 'referral_reward'");
     assert.equal(Number(bonus[0].n), 1);
     const flags = await ctx.db.all("SELECT kind FROM activity_log WHERE kind = 'referral_same_network'");
     assert.ok(flags.length >= 1, 'the same-network referral is recorded for review');

@@ -45,6 +45,9 @@ Authentication: `Authorization: Bearer <token>` (or the `eh_session` cookie set 
 | POST | `/api/admin/withdrawals/:id/decision` | `{decision: approve\|reject, note?}`; moves a request to `approved` or `rejected`; never executes a payout |
 | POST | `/api/admin/withdrawals/:id/payment` | `{idempotencyKey, providerRef, proofType?, proofRef?, note?, paidAt?}`; records a manual payout, requires an `approved` request, sets `paid`; never calls a provider and never moves money |
 | GET | `/api/admin/withdrawals/payments` | every recorded payout with its reference and proof |
+| GET | `/api/admin/tasks` | every task with status, reward and paid total |
+| POST | `/api/admin/tasks/:id/status` | `{status: active\|paused}`; the change is written to the audit log |
+| POST | `/api/admin/tasks/:id/reward` | `{rewardCents, note?}`; 0 to 100000; applies to new completions only; the old and new amount are written to the audit log |
 | GET | `/api/admin/audit-log` | admin action history |
 | GET | `/api/admin/activity` | fraud signals + provider events |
 

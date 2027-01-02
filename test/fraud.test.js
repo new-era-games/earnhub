@@ -66,7 +66,7 @@ describe('fraud prevention and activity monitoring', () => {
   });
 
   it('flags when a user hits the daily earning cap', async () => {
-    const ctx = await makeApp({ DAILY_EARNING_CAP_CENTS: '5' });
+    const ctx = await makeApp({ DAILY_EARNING_CAP_CENTS: '4' });
     const user = await ctx.register('capflag@test.local', { country: 'Egypt' });
     await ctx.request('/api/tasks/profile-country/claim', {
       method: 'POST', token: user.body.token, headers: { 'idempotency-key': 'cap-flag-1' },

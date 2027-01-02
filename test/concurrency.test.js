@@ -35,7 +35,7 @@ describe('two requests at once still move money once', () => {
     ]);
     const codes = [a.status, b.status].sort();
     assert.ok(codes.every((c) => c === 201 || c === 200), `both answers must be a success or a clean duplicate, got ${codes}`);
-    assert.equal((await wallet()).availableCents, before + 20, 'exactly one reward');
+    assert.equal((await wallet()).availableCents, before + 5, 'exactly one reward');
   });
 
   it('a second pair of claims with a different key still credits nothing more', async () => {

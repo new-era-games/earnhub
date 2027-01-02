@@ -545,14 +545,34 @@ export async function adminStats(db) {
 
 /* ----------------------------- task rules ------------------------------ */
 
+export async function totalEarnedCents(db, userId) {
+  // Everything the account has earned, whatever bucket it now sits in: a
+  // withdrawal or a hold does not undo earning.
+  const row = await db.get(
+    `SELECT COALESCE(SUM(amount_cents), 0) AS n FROM ledger_entries
+      WHERE user_id = ?
+        AND amount_cents > 0
+        AND kind IN ('task_reward','offer_reward','survey_reward','ad_reward','reward_released')`,
+    [userId],
+  );
+  return Number(row.n);
+}
+
 export async function countActiveReferrals(db, userId) {
   const row = await db.get(
     `SELECT COUNT(*) AS n FROM users u
       WHERE u.referred_by = ?
-        AND EXISTS (SELECT 1 FROM task_completions c WHERE c.user_id = u.id)`,
-    [userId],
+        AND (SELECT COALESCE(SUM(le.amount_cents), 0) FROM ledger_entries le
+              WHERE le.user_id = u.id AND le.amount_cents > 0
+                AND le.kind IN ('task_reward','offer_reward','survey_reward','ad_reward','reward_released')) >= ?`,
+    [userId, 100],
   );
   return Number(row.n);
+}
+
+export async function setTaskReward(db, id, rewardCents) {
+  const res = await db.run('UPDATE tasks SET reward_cents = ? WHERE id = ?', [rewardCents, id]);
+  return res.changes;
 }
 
 export async function countTasksForUser(db, userId) {
