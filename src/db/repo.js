@@ -134,11 +134,12 @@ export async function getTask(db, id) {
 
 export async function insertTask(db, t) {
   await db.run(
-    `INSERT INTO tasks (id, slug, title, description, category, reward_cents, currency,
+    `INSERT INTO tasks (id, slug, title, description, description_ar, category, reward_cents, currency,
        verification, provider, status, sort_order, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
-      t.id, t.slug, t.title, t.description, t.category, t.rewardCents, t.currency ?? 'USD',
+      t.id, t.slug, t.title, t.description, t.descriptionAr ?? null, t.category, t.rewardCents,
+      t.currency ?? 'USD',
       t.verification, t.provider ?? null, t.status ?? 'active', t.sortOrder ?? 100, t.createdAt ?? nowIso(),
     ],
   );
@@ -568,6 +569,13 @@ export async function countActiveReferrals(db, userId) {
     [userId, 100],
   );
   return Number(row.n);
+}
+
+export async function setTaskDescription(db, id, { description, descriptionAr }) {
+  return db.run(
+    'UPDATE tasks SET description = ?, description_ar = ? WHERE id = ?',
+    [description, descriptionAr, id],
+  );
 }
 
 export async function setTaskReward(db, id, rewardCents) {

@@ -1814,8 +1814,8 @@ const DICT = {
   'admin.sys.lastAudit': { en: 'Last audited action: {action} at {at} UTC.', ar: 'آخر حركة متسجلة: {action} الساعة {at} UTC.' },
   'admin.sys.noAudit': { en: 'No admin action has been recorded yet.', ar: 'مفيش حركة أدمن متسجلة لسه.' },
   'admin.tasks.lede': {
-    en: 'Every task on the platform, including paused ones, with what it pays and what it has paid out. A task can be paused here; its reward is not editable from this screen.',
-    ar: 'كل مهام المنصة، بما فيها الموقوفة، ومكافأة كل واحدة وإجمالى اللى اتدفع. تقدر توقف مهمة من هنا؛ لكن مكافأتها مش قابلة للتعديل من الشاشة دى.',
+    en: 'Every task on the platform, including paused ones, with what it pays and what it has paid out. A task can be paused here, and its reward can be changed: every change lands in the audit log.',
+    ar: 'كل مهام المنصة، بما فيها الموقوفة، ومكافأة كل واحدة وإجمالى اللى اتدفع. تقدر توقف مهمة من هنا، وتغيّر مكافأتها كمان: وكل تغيير بيتسجل فى سجل الحركات.',
   },
   'admin.tasks.active': { en: 'active', ar: 'شغالة' },
   'admin.tasks.paused': { en: 'paused', ar: 'موقوفة' },
@@ -1835,6 +1835,14 @@ const DICT = {
     ar: 'تغيير المكافأة بيسرى على الإكمالات الجديدة بس. وكل تغيير بيتسجل فى سجل حركات الأدمن بالقيمة القديمة والجديدة.',
   },
   'admin.tasks.rewardEdit': { en: 'Reward', ar: 'المكافأة' },
+  'admin.tasks.descriptionEdit': { en: 'Description', ar: 'الوصف' },
+  'admin.tasks.descTitle': { en: 'Description for {title}', ar: 'وصف {title}' },
+  'admin.tasks.descHintEn': { en: 'The English sentence users read on the task card.', ar: 'الجملة الإنجليزية اللى المستخدم بيقراها على كارت المهمة.' },
+  'admin.tasks.descHintAr': { en: 'The Arabic sentence. Leave it empty to show the English one.', ar: 'الجملة العربية. سيبها فاضية عشان تظهر الإنجليزية.' },
+  'admin.tasks.descLabelEn': { en: 'English description', ar: 'الوصف بالإنجليزى' },
+  'admin.tasks.descLabelAr': { en: 'Arabic description', ar: 'الوصف بالعربى' },
+  'admin.tasks.descConfirm': { en: 'Change the description of {title}?', ar: 'تغيّر وصف {title}؟' },
+  'admin.tasks.descSaved': { en: 'Description updated.', ar: 'الوصف اتحدّث.' },
   'admin.tasks.rewardTitle': { en: 'Reward for {title}', ar: 'مكافأة {title}' },
   'admin.tasks.rewardLabel': { en: 'New reward in Nova (1 Nova = 1 cent)', ar: 'المكافأة الجديدة بالنوفا (١ نوفا = ١ سنت)' },
   'admin.tasks.rewardHint': { en: 'Now: {current}. The change applies to new completions; past payments never move.', ar: 'دلوقتى: {current}. التغيير بيسرى على الإكمالات الجديدة؛ اللي اتدفع قبل كده مابيتغيّرش.' },
@@ -3844,7 +3852,11 @@ function taskTitle(task) {
 
 function taskDescription(task) {
   const key = `task.${task.slug}.body`;
-  return DICT[key] ? t(key) : task.description;
+  if (DICT[key]) return t(key);
+  // The server carries both languages; a task with no Arabic copy keeps the
+  // English sentence rather than showing nothing.
+  if (LANG === 'ar' && task.descriptionAr) return task.descriptionAr;
+  return task.description;
 }
 
 function categoryLabel(category) {
@@ -4833,7 +4845,11 @@ async function adminTasks(draw) {
               })}</div>
             </div>
             <div class="nowrap">
-              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-reward"
+              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-description"
+                data-id="${esc(task.id)}" data-title="${esc(task.title)}"
+                data-description="${esc(task.description || '')}" data-description-ar="${esc(task.descriptionAr || '')}">
+                ${t('admin.tasks.descriptionEdit')}</button>
+              <button class="btn btn-sm" data-action="admin-task-reward"
                 data-id="${esc(task.id)}" data-reward="${task.rewardCents}" data-title="${esc(task.title)}">
                 ${t('admin.tasks.rewardEdit')}</button>
               <button class="btn btn-sm" data-action="admin-task-status"
@@ -5576,6 +5592,34 @@ async function handleAction(action, node, form, submitter = null) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-task-description') {
+      const currentEn = node.dataset.description || '';
+      const currentAr = node.dataset.descriptionAr || '';
+      const nextEn = await askText({
+        title: t('admin.tasks.descTitle', { title: node.dataset.title }),
+        hint: t('admin.tasks.descHintEn'),
+        label: t('admin.tasks.descLabelEn'),
+        required: true,
+        value: currentEn,
+      });
+      if (nextEn === null) return;
+      const nextAr = await askText({
+        title: t('admin.tasks.descTitle', { title: node.dataset.title }),
+        hint: t('admin.tasks.descHintAr'),
+        label: t('admin.tasks.descLabelAr'),
+        required: false,
+        value: currentAr,
+      });
+      if (nextAr === null) return;
+      if (nextEn.trim() === currentEn.trim() && nextAr.trim() === currentAr.trim()) return;
+      if (!window.confirm(t('admin.tasks.descConfirm', { title: node.dataset.title }))) return;
+      await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/description`, {
+        method: 'POST', body: { description: nextEn.trim(), descriptionAr: nextAr.trim() },
+      });
+      toast(t('admin.tasks.descSaved'));
+      render();
+      return;
+    }
     if (action === 'admin-task-reward') {
       const current = Number(node.dataset.reward);
       const answer = await askText({

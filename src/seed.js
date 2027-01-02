@@ -9,6 +9,7 @@ export const SEED_TASKS = [
     slug: 'profile-country',
     title: 'Add your country to your profile',
     description: 'Set the country you live in from the Profile tab. Payouts and tax rules depend on it later.',
+    descriptionAr: 'حدّد البلد اللى بتعيش فيه من تاب البروفايل. طرق الدفع وقواعد الضرايب بتعتمد عليه بعدين.',
     category: 'onboarding',
     rewardCents: 5,
     verification: 'server',
@@ -17,7 +18,8 @@ export const SEED_TASKS = [
   {
     slug: 'invite-a-friend',
     title: 'Invite a friend who completes a task',
-    description: 'Share your referral code. The reward unlocks once your friend finishes their first verified task.',
+    description: 'Share your referral code. The reward unlocks once your friend has earned 100 Nova in total.',
+    descriptionAr: 'شارك كود الدعوة بتاعك. المكافأة بتتأهل لما صاحبك يجمع 100 Nova من مهامه (إجمالى مكتسب، مش الرصيد).',
     category: 'onboarding',
     rewardCents: 8,
     verification: 'server',
@@ -57,6 +59,7 @@ export async function seed({ db, config, quiet = false }) {
     if (existingTasks.has(task.slug)) continue;
     await insertTask(db, {
       id: newId('tsk'), slug: task.slug, title: task.title, description: task.description,
+      descriptionAr: task.descriptionAr ?? null,
       category: task.category, rewardCents: task.rewardCents, currency: config.currency,
       verification: task.verification, provider: task.provider ?? null,
       status: 'active', sortOrder: task.sortOrder, createdAt: nowIso(),

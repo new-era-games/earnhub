@@ -31,6 +31,7 @@ export async function listAvailableTasks(db, userId) {
       slug: t.slug,
       title: t.title,
       description: t.description,
+      descriptionAr: t.description_ar || null,
       category: t.category,
       rewardCents: Number(t.reward_cents),
       currency: t.currency,

@@ -28,7 +28,7 @@ import {
   listActivity, adminStats, listProviderEvents, listWithdrawalPayments, nowIso,
   withdrawalStatusTotals, getWithdrawalDetail,
   listAllLedgerEntries, listActivityFiltered, getLedgerEntryById, getLedgerEntryByKey,
-  listTasksForAdmin, setTaskStatus, setTaskReward, getTask, revokeAllSessions,
+  listTasksForAdmin, setTaskStatus, setTaskReward, setTaskDescription, getTask, revokeAllSessions,
 } from '../../db/repo.js';
 
 /**
@@ -294,6 +294,7 @@ export function registerAdminRoutes(router, ctx) {
         slug: row.slug,
         title: row.title,
         description: row.description,
+        descriptionAr: row.description_ar || null,
         category: row.category,
         rewardCents: Number(row.reward_cents),
         currency: row.currency,
@@ -328,6 +329,34 @@ export function registerAdminRoutes(router, ctx) {
       ip: clientIp(request), createdAt: nowIso(),
     });
     return json({ task: { id: task.id, slug: task.slug, rewardCents: cents, previousRewardCents: before } });
+  });
+
+  // The task copy is operator-editable in both languages the app ships, for the
+  // same reason the reward is: what the platform says a task is, is the owner's
+  // decision. The old and the new text both go to the audit log.
+  router.post('/api/admin/tasks/:id/description', async (request, { auth, params }) => {
+    const actor = requireCapability(auth, 'settings.write');
+    const body = await readJson(request);
+    const description = String(body.description ?? '').trim();
+    const descriptionAr = String(body.descriptionAr ?? '').trim();
+    if (!description) throw errors.badRequest('description is required');
+    if (description.length > 600) throw errors.badRequest('description must be 600 characters or fewer');
+    if (descriptionAr.length > 600) throw errors.badRequest('descriptionAr must be 600 characters or fewer');
+    const task = await getTask(ctx.db, params.id);
+    if (!task) throw errors.notFound('Task not found');
+    const before = { en: task.description || '', ar: task.description_ar || '' };
+    const after = { en: description, ar: descriptionAr };
+    if (before.en === after.en && before.ar === after.ar) {
+      return json({ task: { id: task.id, slug: task.slug, description: after.en, descriptionAr: after.ar }, unchanged: true });
+    }
+    await setTaskDescription(ctx.db, task.id, { description: after.en, descriptionAr: after.ar });
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: actor.id, action: 'task.description_changed',
+      targetType: 'task', targetId: task.id,
+      details: { slug: task.slug, from: before, to: after, note: body.note ? String(body.note) : null },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ task: { id: task.id, slug: task.slug, description: after.en, descriptionAr: after.ar, previous: before } });
   });
 
   router.post('/api/admin/tasks/:id/status', async (request, { auth, params }) => {

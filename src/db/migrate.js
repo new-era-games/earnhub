@@ -293,6 +293,7 @@ export const MIGRATIONS = [
   { version: 18, name: 'policy_acceptance_language', up: migrateAcceptanceLanguage },
   { version: 19, name: 'withdrawal_fx_provenance', up: migrateWithdrawalFxProvenance },
   { version: 20, name: 'manual_payout_methods', up: migrateManualPayoutMethods },
+  { version: 21, name: 'task_description_arabic', up: migrateTaskDescriptionArabic },
 ];
 
 /**
@@ -509,6 +510,19 @@ async function migratePolicies(db) {
     BEGIN SELECT RAISE(ABORT, 'policy_acceptances is append-only: updates are not allowed'); END`);
   await db.exec(`CREATE TRIGGER IF NOT EXISTS policy_acceptances_no_delete BEFORE DELETE ON policy_acceptances
     BEGIN SELECT RAISE(ABORT, 'policy_acceptances is append-only: deletes are not allowed'); END`);
+}
+
+
+/** Tasks carry their copy in both languages the app ships: `description` is the
+ * English text and `description_ar` the Arabic one. Older rows keep NULL and the
+ * client falls back to the English sentence. */
+async function migrateTaskDescriptionArabic(db) {
+  try {
+    await db.exec('ALTER TABLE tasks ADD COLUMN description_ar TEXT');
+  } catch (err) {
+    // A database created from schema.sql already has the column.
+    if (!/duplicate column/i.test(String(err && err.message ? err.message : err))) throw err;
+  }
 }
 
 export async function migrate(db, log = () => {}) {

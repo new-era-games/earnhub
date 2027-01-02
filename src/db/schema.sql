@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   slug         TEXT NOT NULL UNIQUE,
   title        TEXT NOT NULL,
   description  TEXT NOT NULL,
+  description_ar TEXT,
   category     TEXT NOT NULL CHECK (category IN ('onboarding','microtask','survey','ad','offer')),
   reward_cents INTEGER NOT NULL CHECK (reward_cents >= 0),
   currency     TEXT NOT NULL DEFAULT 'USD',
