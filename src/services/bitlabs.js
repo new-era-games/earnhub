@@ -6,6 +6,7 @@ import {
   recordProviderCallbackHash, insertProviderRevenueIfAbsent, setProviderRevenueStatus, nowIso,
 } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
+import { rewardReferralIfQualified } from './tasks.js';
 import { flagActivity } from './fraud.js';
 import { bitlabsPostbackAdapter } from '../providers/bitlabs-postback.js';
 
@@ -180,6 +181,7 @@ async function creditReward(ctx, { parsed, eventKey, payload, ip }) {
   });
   await markProviderEventProcessed(db, 'bitlabs', eventKey,
     credited ? `credited:${path}` : 'credited:zero-value');
+  if (credited) await rewardReferralIfQualified(db, config, userId);
 
   return {
     ok: true, duplicate: false, credited, reversed: false, tx, path,

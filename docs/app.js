@@ -1821,14 +1821,17 @@ async function adminTasks(draw) {
               })}</div>
             </div>
             <div class="nowrap">
-              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-status"
+              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-reward"
+                data-id="${esc(task.id)}" data-reward="${task.rewardCents}" data-title="${esc(task.title)}">
+                ${t('admin.tasks.rewardEdit')}</button>
+              <button class="btn btn-sm" data-action="admin-task-status"
                 data-id="${esc(task.id)}" data-status="${task.status === 'active' ? 'paused' : 'active'}">
                 ${task.status === 'active' ? t('admin.tasks.pause') : t('admin.tasks.resume')}</button>` : ''}
             </div>
           </div>`).join('')}
       </div>
     </div>
-    <p class="tiny muted mt-sm">${t('admin.tasks.rewardLocked')}</p>`);
+    <p class="tiny muted mt-sm">${t('admin.tasks.rewardNote')}</p>`);
 }
 
 async function adminWithdrawals(draw) {
@@ -2561,6 +2564,28 @@ async function handleAction(action, node, form, submitter = null) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-task-reward') {
+      const current = Number(node.dataset.reward);
+      const answer = await askText({
+        title: t('admin.tasks.rewardTitle', { title: node.dataset.title }),
+        hint: t('admin.tasks.rewardHint', { current: money(current) }),
+        label: t('admin.tasks.rewardLabel'),
+        required: true,
+        value: String(current),
+      });
+      if (answer === null) return;
+      const nova = Number(String(answer).replace(',', '.'));
+      if (!Number.isFinite(nova) || nova < 0) { toast(t('admin.tasks.rewardBad')); return; }
+      const rewardCents = Math.round(nova);
+      if (rewardCents === current) return;
+      if (!window.confirm(t('admin.tasks.rewardConfirm', { from: money(current), to: money(rewardCents) }))) return;
+      await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/reward`, {
+        method: 'POST', body: { rewardCents },
+      });
+      toast(t('admin.tasks.rewardSaved'));
+      render();
+      return;
+    }
     if (action === 'admin-task-status') {
       const status = node.dataset.status;
       const verb = status === 'paused' ? t('admin.tasks.pause') : t('admin.tasks.resume');

@@ -5,8 +5,8 @@ import { insertTask } from '../src/db/repo.js';
 import { newId } from '../src/core/ids.js';
 
 // The panel had no way to see or pause a task: an operator could only change
-// the database. The reward stays out of reach on purpose — what a task pays is
-// the owner's decision, not a field on a screen.
+// the database. A reward can be changed from the panel now, but only by someone
+// who may write settings, and every change lands in the audit log.
 describe('admin task management', () => {
   let ctx; let admin; let userToken; let readOnly; let support;
 
@@ -95,5 +95,79 @@ describe('admin task management', () => {
       method: 'POST', token: admin.token, body: { status: 'paused' },
     });
     assert.equal(missing.status, 404);
+  });
+});
+
+describe('admin task reward editing', () => {
+  let ctx; let admin; let readOnly; let support; let task;
+
+  before(async () => {
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0' });
+    admin = await ctx.makeAdmin();
+    await ctx.db.run("UPDATE users SET admin_role = 'super_admin' WHERE id = ?", [admin.user.id]);
+    const makeRole = async (email, role) => {
+      const reg = await ctx.register(email);
+      await ctx.db.run("UPDATE users SET role = 'admin', admin_role = ? WHERE id = ?", [role, reg.body.user.id]);
+      const login = await ctx.request('/api/auth/login', { method: 'POST', body: { email, password: 'TestPassword123' } });
+      return login.body.token;
+    };
+    readOnly = await makeRole('ro-reward@test.local', 'read_only');
+    support = await makeRole('sup-reward@test.local', 'support_admin');
+    await insertTask(ctx.db, {
+      id: newId('tsk'), slug: 'reward-fixture-task', title: 'Reward fixture',
+      description: 'Fixture', category: 'offer', rewardCents: 20, verification: 'provider',
+      provider: 'ads', sortOrder: 91,
+    });
+    task = (await ctx.request('/api/admin/tasks', { token: admin.token })).body.tasks
+      .find((t) => t.slug === 'reward-fixture-task');
+  });
+
+  it('changes a reward and writes the old and new amount to the audit log', async () => {
+    const res = await ctx.request(`/api/admin/tasks/${task.id}/reward`, {
+      method: 'POST', token: admin.token, body: { rewardCents: 7 },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.task.rewardCents, 7);
+    const audit = await ctx.db.get(
+      "SELECT details FROM admin_audit_log WHERE action = 'task.reward_changed' ORDER BY created_at DESC LIMIT 1",
+    );
+    assert.ok(audit, 'the change is in the audit log');
+    const details = typeof audit.details === 'string' ? JSON.parse(audit.details) : audit.details;
+    assert.equal(Number(details.from), 20);
+    assert.equal(Number(details.to), 7);
+  });
+
+  it('keeps a paused task paused and leaves past payments alone', async () => {
+    await ctx.request(`/api/admin/tasks/${task.id}/reward`, {
+      method: 'POST', token: admin.token, body: { rewardCents: 9 },
+    });
+    const row = await ctx.db.get('SELECT reward_cents FROM tasks WHERE id = ?', [task.id]);
+    assert.equal(Number(row.reward_cents), 9);
+  });
+
+  it('refuses a reward below zero or above the cap', async () => {
+    const below = await ctx.request(`/api/admin/tasks/${task.id}/reward`, {
+      method: 'POST', token: admin.token, body: { rewardCents: -1 },
+    });
+    assert.equal(below.status, 400);
+    const above = await ctx.request(`/api/admin/tasks/${task.id}/reward`, {
+      method: 'POST', token: admin.token, body: { rewardCents: 100001 },
+    });
+    assert.equal(above.status, 400);
+    const missing = await ctx.request('/api/admin/tasks/tsk_nope/reward', {
+      method: 'POST', token: admin.token, body: { rewardCents: 5 },
+    });
+    assert.equal(missing.status, 404);
+  });
+
+  it('refuses a role without settings.write', async () => {
+    const ro = await ctx.request(`/api/admin/tasks/${task.id}/reward`, {
+      method: 'POST', token: readOnly, body: { rewardCents: 5 },
+    });
+    assert.equal(ro.status, 403);
+    const sup = await ctx.request(`/api/admin/tasks/${task.id}/reward`, {
+      method: 'POST', token: support, body: { rewardCents: 5 },
+    });
+    assert.equal(sup.status, 403);
   });
 });

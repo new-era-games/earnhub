@@ -28,7 +28,7 @@ import {
   listActivity, adminStats, listProviderEvents, listWithdrawalPayments, nowIso,
   withdrawalStatusTotals, getWithdrawalDetail,
   listAllLedgerEntries, listActivityFiltered, getLedgerEntryById, getLedgerEntryByKey,
-  listTasksForAdmin, setTaskStatus, getTask, revokeAllSessions,
+  listTasksForAdmin, setTaskStatus, setTaskReward, getTask, revokeAllSessions,
 } from '../../db/repo.js';
 
 /**
@@ -305,6 +305,29 @@ export function registerAdminRoutes(router, ctx) {
         claimable: row.status === 'active',
       })),
     });
+  });
+
+  // What a task pays is the owner's decision, but every change has to leave a
+  // record: who changed it, from what to what, and when.
+  router.post('/api/admin/tasks/:id/reward', async (request, { auth, params }) => {
+    const actor = requireCapability(auth, 'settings.write');
+    const body = await readJson(request);
+    const cents = Number(body.rewardCents);
+    if (!Number.isInteger(cents) || cents < 0 || cents > 100000) {
+      throw errors.badRequest('rewardCents must be a whole number between 0 and 100000');
+    }
+    const task = await getTask(ctx.db, params.id);
+    if (!task) throw errors.notFound('Task not found');
+    const before = Number(task.rewardCents ?? task.reward_cents ?? 0);
+    if (before === cents) return json({ task: { id: task.id, slug: task.slug, rewardCents: cents }, unchanged: true });
+    await setTaskReward(ctx.db, task.id, cents);
+    await insertAudit(ctx.db, {
+      id: newId('aud'), adminUserId: actor.id, action: 'task.reward_changed',
+      targetType: 'task', targetId: task.id,
+      details: { slug: task.slug, from: before, to: cents, note: body.note ? String(body.note) : null },
+      ip: clientIp(request), createdAt: nowIso(),
+    });
+    return json({ task: { id: task.id, slug: task.slug, rewardCents: cents, previousRewardCents: before } });
   });
 
   router.post('/api/admin/tasks/:id/status', async (request, { auth, params }) => {

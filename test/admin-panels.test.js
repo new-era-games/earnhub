@@ -46,7 +46,7 @@ describe('admin panels: ledger, reversal, fraud, providers', () => {
       method: 'POST', token: admin.token, body: { reason: 'short' },
     });
     assert.equal(res.status, 400);
-    assert.equal(await getBalance(ctx.db, user.id), 20);
+    assert.equal(await getBalance(ctx.db, user.id), 5);
   });
 
   it('reverses a reward, notifies the user and audits the action', async () => {

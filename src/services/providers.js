@@ -5,6 +5,7 @@ import {
   insertProviderEventIfAbsent, markProviderEventProcessed, getUserById, nowIso,
 } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
+import { rewardReferralIfQualified } from './tasks.js';
 import { flagActivity } from './fraud.js';
 import { adapterFor } from '../providers/registry.js';
 
@@ -149,6 +150,7 @@ export async function handleProviderCallback(ctx, providerKey, rawBody, signatur
   });
 
   await markProviderEventProcessed(db, providerKey, eventId, duplicate ? 'duplicate' : 'credited');
+  if (!duplicate) await rewardReferralIfQualified(db, ctx.config, userId);
   return {
     duplicate, credited: !duplicate, provider: providerKey, eventId,
     amountCents: Number(entry.amount_cents ?? entry.amountCents),

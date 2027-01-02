@@ -59,9 +59,9 @@ describe('tasks and reward claims', () => {
       method: 'POST', token, headers: { 'idempotency-key': 'claim-country-2' },
     });
     assert.equal(res.status, 201);
-    assert.equal(res.body.rewardCents, 20);
-    assert.equal(res.body.balanceCents, 20);
-    assert.equal(await getBalance(ctx.db, userId), 20);
+    assert.equal(res.body.rewardCents, 5);
+    assert.equal(res.body.balanceCents, 5);
+    assert.equal(await getBalance(ctx.db, userId), 5);
   });
 
   it('replays the same claim without paying twice', async () => {
@@ -70,7 +70,7 @@ describe('tasks and reward claims', () => {
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.duplicate, true);
-    assert.equal(await getBalance(ctx.db, userId), 20);
+    assert.equal(await getBalance(ctx.db, userId), 5);
   });
 
   it('refuses a second claim of the same task with a new key', async () => {
@@ -79,7 +79,7 @@ describe('tasks and reward claims', () => {
     });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'ALREADY_COMPLETED');
-    assert.equal(await getBalance(ctx.db, userId), 20);
+    assert.equal(await getBalance(ctx.db, userId), 5);
   });
 
   it('refuses an idempotency key reused across different tasks', async () => {
@@ -111,13 +111,13 @@ describe('tasks and reward claims', () => {
     })));
     const created = results.filter((r) => r.status === 201).length;
     assert.equal(created, 1);
-    assert.equal(await getBalance(ctx.db, fresh.body.user.id), 20);
+    assert.equal(await getBalance(ctx.db, fresh.body.user.id), 5);
     const entries = await ctx.db.get('SELECT COUNT(*) AS n FROM ledger_entries WHERE user_id = ?', [fresh.body.user.id]);
     assert.equal(Number(entries.n), 1);
   });
 
   it('enforces the daily earning cap', async () => {
-    const capped = await makeApp({ DAILY_EARNING_CAP_CENTS: '10' });
+    const capped = await makeApp({ DAILY_EARNING_CAP_CENTS: '4' });
     const res = await capped.register('cap@test.local');
     await capped.request('/api/me', { method: 'PATCH', token: res.body.token, body: { country: 'Egypt' } });
     const claim = await capped.request('/api/tasks/profile-country/claim', {
@@ -131,7 +131,7 @@ describe('tasks and reward claims', () => {
   it('shows the wallet summary from the ledger', async () => {
     const res = await ctx.request('/api/wallet', { token });
     assert.equal(res.status, 200);
-    assert.equal(res.body.wallet.balanceCents, 20);
+    assert.equal(res.body.wallet.balanceCents, 5);
     assert.equal(res.body.entries.length, 1);
     assert.equal(res.body.entries[0].kind, 'task_reward');
   });

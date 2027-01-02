@@ -5,6 +5,7 @@ import {
   getLedgerEntryByKey, nowIso,
 } from '../db/repo.js';
 import { postLedgerEntry } from './ledger.js';
+import { rewardReferralIfQualified } from './tasks.js';
 import { reverseRewardSafely } from './rewards.js';
 import { flagActivity } from './fraud.js';
 import {
@@ -232,6 +233,9 @@ async function creditReward(ctx, { parsed, user }) {
     createdBy: 'moonetix',
   });
   await markProviderEventProcessed(db, 'moonetix', parsed.eventId, 'credited');
+  // An offer credit can be the earning that takes an invited account to the
+  // referral bar, so the check runs here too.
+  await rewardReferralIfQualified(db, ctx.config, user.id);
   return {
     ok: true, credited: true, reversed: false,
     tx: parsed.tx, amountCents: parsed.amountCents, entryId: entry?.id ?? null,

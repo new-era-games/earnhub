@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#0b1020" />
 <title>EarnHub Admin</title>
-<meta name="description" content="EarnHub: earn rewards from rewarded ads, paid surveys, microtasks, sponsored offers and referrals. Balances are ledger-backed and server-verified." />
+<meta name="description" content="EarnHub: earn rewards from offers, surveys, small tasks and referrals. Balances are ledger-backed and server-verified." />
 <meta property="og:title" content="EarnHub — Global Rewards Platform" />
-<meta property="og:description" content="Rewards from rewarded ads, paid surveys, microtasks, sponsored offers and referrals. Every balance comes from a ledger entry." />
+<meta property="og:description" content="Rewards from offers, surveys, small tasks and referrals. Every balance comes from a ledger entry." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="EarnHub" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -1473,8 +1473,8 @@ const DICT = {
   'landing.h1b': { en: 'Every Nova ', ar: 'كل نوفا ' },
   'landing.h1span': { en: 'ledger-verified.', ar: 'متسجل فى سجل المعاملات' },
   'landing.lede': {
-    en: 'EarnHub pays for rewarded ads, paid surveys, micro-tasks, sponsored offers and referrals. Every balance is computed on the server from an append-only transaction ledger — never from what the browser claims.',
-    ar: 'EarnHub بيدفع مقابل إعلانات مكافأة، استبيانات مدفوعة، مهام صغيرة، عروض مموّلة، ودعوات. كل رصيد بيتحسب على السيرفر من سجل معاملات مش بيتمسح ولا يتعدّل — مش من كلام المتصفح.',
+    en: 'EarnHub pays for offers, surveys, small tasks and referrals. Every balance is computed on the server from an append-only transaction ledger — never from what the browser claims.',
+    ar: 'EarnHub بيدفع مقابل عروض واستبيانات ومهام صغيرة ودعوات. كل رصيد بيتحسب على السيرفر من سجل معاملات مش بيتمسح ولا يتعدّل — مش من كلام المتصفح.',
   },
   'landing.cta.dashboard': { en: 'Open dashboard', ar: 'افتح لوحة الحساب' },
   'landing.cta.register': { en: 'Create free account', ar: 'اعمل حساب مجانى' },
@@ -1487,8 +1487,8 @@ const DICT = {
   },
   'landing.f2.title': { en: 'Real earning paths', ar: 'طرق كسب حقيقية' },
   'landing.f2.body': {
-    en: 'Rewarded ads, surveys and offers are wired as provider integrations with signed callbacks — enabled only once a provider is connected.',
-    ar: 'الإعلانات والاستبيانات والعروض متوصّلة كتكاملات مزوّدين بـcallbacks موقّعة — ومبتتفعّلش غير لما المزوّد يتوصل فعلاً.',
+    en: 'The partner offer wall is wired as a provider integration with signed callbacks — enabled only once the provider is connected.',
+    ar: 'حائط عروض الشريك متوصّل كتكامل مزوّد بـcallbacks موقّعة — ومبيتفعّلش غير لما المزوّد يتوصل فعلاً.',
   },
   'landing.f3.title': { en: 'Referrals that pay out once', ar: 'دعوات بتدفع مرة واحدة' },
   'landing.f3.body': {
@@ -1506,15 +1506,15 @@ const DICT = {
     en: 'append-only entries, database-level overdraft protection',
     ar: 'قيود بتتضاف بس ومبتتعدلش، وحماية من الرصيد السالب على مستوى الداتابيز',
   },
-  'landing.row.providers.title': { en: 'Rewarded ads · surveys · offers', ar: 'إعلانات مكافأة · استبيانات · عروض' },
+  'landing.row.providers.title': { en: 'Offers · surveys · games', ar: 'عروض · استبيانات · ألعاب' },
   'landing.row.providers.body': {
-    en: 'Earn from offers, surveys and rewarded ads. Every reward is recorded in your ledger the moment it is confirmed.',
-    ar: 'اكسب من العروض والاستبيانات والإعلانات. كل مكافأة بتتسجل في سجلك أول ما تتأكد.',
+    en: 'Earn from offers, surveys and games on the partner wall. Every reward is recorded in your ledger the moment it is confirmed.',
+    ar: 'اكسب من العروض والاستبيانات والألعاب على حائط الشريك. كل مكافأة بتتسجل في سجلك أول ما تتأكد.',
   },
   'landing.row.withdrawals.title': { en: 'Withdrawals', ar: 'السحب' },
   'landing.row.withdrawals.body': {
-    en: 'no payout provider connected — the endpoint refuses and moves no money',
-    ar: 'مفيش مزوّد تحويل متوصل — الـendpoint بيرفض ومفيش فلوس بتتحرك',
+    en: 'closed today — the endpoint refuses and moves no money',
+    ar: 'مقفول النهاردة — الـendpoint بيرفض ومفيش فلوس بتتحرك',
   },
   'landing.noFake': {
     en: 'No fake earnings and no simulated payment confirmations exist in this build.',
@@ -1830,6 +1830,17 @@ const DICT = {
     en: 'The reward is not editable here on purpose: what a task pays is a money decision, not a screen setting.',
     ar: 'المكافأة مش قابلة للتعديل هنا بقصد: اللى بتدفعه المهمة قرار مالى، مش إعداد شاشة.',
   },
+  'admin.tasks.rewardNote': {
+    en: 'Changing a reward affects new completions only. Every change is written to the admin audit log with the old and the new amount.',
+    ar: 'تغيير المكافأة بيسرى على الإكمالات الجديدة بس. وكل تغيير بيتسجل فى سجل حركات الأدمن بالقيمة القديمة والجديدة.',
+  },
+  'admin.tasks.rewardEdit': { en: 'Reward', ar: 'المكافأة' },
+  'admin.tasks.rewardTitle': { en: 'Reward for {title}', ar: 'مكافأة {title}' },
+  'admin.tasks.rewardLabel': { en: 'New reward in Nova (1 Nova = 1 cent)', ar: 'المكافأة الجديدة بالنوفا (١ نوفا = ١ سنت)' },
+  'admin.tasks.rewardHint': { en: 'Now: {current}. The change applies to new completions; past payments never move.', ar: 'دلوقتى: {current}. التغيير بيسرى على الإكمالات الجديدة؛ اللي اتدفع قبل كده مابيتغيّرش.' },
+  'admin.tasks.rewardConfirm': { en: 'Change the reward from {from} to {to}?', ar: 'تغيّر المكافأة من {from} لـ{to}؟' },
+  'admin.tasks.rewardSaved': { en: 'Reward updated.', ar: 'المكافأة اتحدّثت.' },
+  'admin.tasks.rewardBad': { en: 'Enter a reward of 0 Nova or more.', ar: 'اكتب مكافأة ٠ نوفا أو أكتر.' },
   'admin.set.saved': { en: 'Settings saved', ar: 'الإعدادات اتحفظت' },
   'admin.set.currencies': { en: 'Currencies', ar: 'العملات' },
   'admin.set.currenciesNote': { en: 'Balances are in USD. EGP is a display estimate, and only users whose country is Egypt see it.', ar: 'الأرصدة بالدولار. الجنيه تقدير للعرض بس، وبيظهر للمستخدمين اللي دولتهم مصر فقط.' },
@@ -2437,7 +2448,7 @@ function translate(lang, key, vars) {
  * the site has one source of truth per subject.
  */
 
-const CONTENT_UPDATED = '2026-12-31';
+const CONTENT_UPDATED = '2027-01-02';
 
 const CONTENT_PAGES = [
   /* --------------------------------- about -------------------------------- */
@@ -2453,7 +2464,7 @@ const CONTENT_PAGES = [
           h: 'What EarnHub is',
           p: [
             'EarnHub is a rewards platform. You complete a task or an offer in the browser, the server checks it, and a reward is written to your account once.',
-            'The earning paths are rewarded ads, paid surveys, micro-tasks, sponsored offers and referrals. A provider path is credited only when the provider itself sends a signed callback. A platform task is credited only when the server verifies the completion.',
+            'The earning paths are offers, surveys, small tasks and referrals. A provider path is credited only when the provider itself sends a signed callback. A platform task is credited only when the server verifies the completion.',
           ],
         },
         {
@@ -2498,7 +2509,7 @@ const CONTENT_PAGES = [
           h: 'EarnHub إيه',
           p: [
             'EarnHub منصة مكافآت. بتخلّص مهمة أو عرض من المتصفح، والسيرفر بيتحقق منه، والمكافأة بتتكتب فى حسابك مرة واحدة.',
-            'طرق الكسب هى إعلانات المكافأة، والاستبيانات المدفوعة، والمهام الصغيرة، والعروض المموّلة، والدعوات. مسار المزوّد بيتضاف بس لما المزوّد نفسه يبعت callback موقّع، والمهمة الداخلية بتتضاف بس لما السيرفر يتأكد من الإنجاز.',
+            'طرق الكسب هى العروض، والاستبيانات، والمهام الصغيرة، والدعوات. مسار المزوّد بيتضاف بس لما المزوّد نفسه يبعت callback موقّع، والمهمة الداخلية بتتضاف بس لما السيرفر يتأكد من الإنجاز.',
           ],
         },
         {
@@ -2574,7 +2585,7 @@ const CONTENT_PAGES = [
           ],
         },
         {
-          h: '5. Provider offers, surveys and ads',
+          h: '5. Provider offers and surveys',
           p: [
             'A provider reward is credited only when the provider sends a signed callback to EarnHub. If a provider reports a conversion before confirming it, the amount is shown as pending: visible, but not spendable and not withdrawable.',
             'If the provider reverses a conversion later, the reversal is recorded as its own entry with the provider reference and appears in your statement. You can dispute it through support.',
@@ -2633,7 +2644,7 @@ const CONTENT_PAGES = [
           ],
         },
         {
-          h: '٥. عروض واستبيانات وإعلانات المزوّدين',
+          h: '٥. عروض واستبيانات المزوّدين',
           p: [
             'مكافأة المزوّد بتتضاف بس لما المزوّد يبعت callback موقّع لـEarnHub. لو المزوّد أبلغ عن تحويل قبل ما يأكده، المبلغ بيظهر «معلّق»: بتشوفه، بس مش قابل للصرف ولا للسحب.',
             'ولو المزوّد رجع التحويل بعدين، الإرجاع بيتسجل كقيد مستقل بمرجع المزوّد وبيبان فى كشف حسابك، وتقدر تعترض عليه عن طريق الدعم.',
@@ -4822,14 +4833,17 @@ async function adminTasks(draw) {
               })}</div>
             </div>
             <div class="nowrap">
-              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-status"
+              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-reward"
+                data-id="${esc(task.id)}" data-reward="${task.rewardCents}" data-title="${esc(task.title)}">
+                ${t('admin.tasks.rewardEdit')}</button>
+              <button class="btn btn-sm" data-action="admin-task-status"
                 data-id="${esc(task.id)}" data-status="${task.status === 'active' ? 'paused' : 'active'}">
                 ${task.status === 'active' ? t('admin.tasks.pause') : t('admin.tasks.resume')}</button>` : ''}
             </div>
           </div>`).join('')}
       </div>
     </div>
-    <p class="tiny muted mt-sm">${t('admin.tasks.rewardLocked')}</p>`);
+    <p class="tiny muted mt-sm">${t('admin.tasks.rewardNote')}</p>`);
 }
 
 async function adminWithdrawals(draw) {
@@ -5562,6 +5576,28 @@ async function handleAction(action, node, form, submitter = null) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-task-reward') {
+      const current = Number(node.dataset.reward);
+      const answer = await askText({
+        title: t('admin.tasks.rewardTitle', { title: node.dataset.title }),
+        hint: t('admin.tasks.rewardHint', { current: money(current) }),
+        label: t('admin.tasks.rewardLabel'),
+        required: true,
+        value: String(current),
+      });
+      if (answer === null) return;
+      const nova = Number(String(answer).replace(',', '.'));
+      if (!Number.isFinite(nova) || nova < 0) { toast(t('admin.tasks.rewardBad')); return; }
+      const rewardCents = Math.round(nova);
+      if (rewardCents === current) return;
+      if (!window.confirm(t('admin.tasks.rewardConfirm', { from: money(current), to: money(rewardCents) }))) return;
+      await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/reward`, {
+        method: 'POST', body: { rewardCents },
+      });
+      toast(t('admin.tasks.rewardSaved'));
+      render();
+      return;
+    }
     if (action === 'admin-task-status') {
       const status = node.dataset.status;
       const verb = status === 'paused' ? t('admin.tasks.pause') : t('admin.tasks.resume');
