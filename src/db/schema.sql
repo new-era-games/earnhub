@@ -22,10 +22,12 @@ CREATE TABLE IF NOT EXISTS users (
   signup_ip            TEXT,
   risk_score           INTEGER NOT NULL DEFAULT 0,
   email_verified       INTEGER NOT NULL DEFAULT 0,
+  google_sub           TEXT,
   created_at           TEXT NOT NULL,
   updated_at           TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users(referred_by);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub);
 CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at);
 
 CREATE TABLE IF NOT EXISTS sessions (

@@ -34,6 +34,14 @@ export function loadConfig(overrides = {}) {
     sessionTtlHours: Number(env.SESSION_TTL_HOURS || 24 * 7),
     passwordCost: Number(env.PASSWORD_ITERATIONS || env.PASSWORD_SCRYPT_COST || 100000),
     bootstrapSecret: env.BOOTSTRAP_SECRET || '',
+    // Sign in with Google. Both values are Worker secrets; the redirect URI is
+    // config because staging and production answer on different origins. With
+    // either secret missing the feature is off and the button never renders.
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID || '',
+      clientSecret: env.GOOGLE_CLIENT_SECRET || '',
+      redirectUri: env.GOOGLE_REDIRECT_URI || '',
+    },
     withdrawalsEnabled: bool(env.WITHDRAWALS_ENABLED, false),
     // The incident switch. When it is on, every API route except /api/health
     // answers 503 and nothing is written: a security incident or a bad deploy

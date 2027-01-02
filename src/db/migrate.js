@@ -294,6 +294,7 @@ export const MIGRATIONS = [
   { version: 19, name: 'withdrawal_fx_provenance', up: migrateWithdrawalFxProvenance },
   { version: 20, name: 'manual_payout_methods', up: migrateManualPayoutMethods },
   { version: 21, name: 'task_description_arabic', up: migrateTaskDescriptionArabic },
+  { version: 22, name: 'google_sign_in', up: migrateGoogleSignIn },
 ];
 
 /**
@@ -523,6 +524,17 @@ async function migrateTaskDescriptionArabic(db) {
     // A database created from schema.sql already has the column.
     if (!/duplicate column/i.test(String(err && err.message ? err.message : err))) throw err;
   }
+}
+
+
+/** Google sign-in: the provider's stable subject id, one per account. */
+async function migrateGoogleSignIn(db) {
+  try {
+    await db.exec('ALTER TABLE users ADD COLUMN google_sub TEXT');
+  } catch (err) {
+    if (!/duplicate column/i.test(String(err && err.message ? err.message : err))) throw err;
+  }
+  await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub)');
 }
 
 export async function migrate(db, log = () => {}) {

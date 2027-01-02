@@ -1536,6 +1536,16 @@ const DICT = {
   /* ------------------------------- auth ------------------------------- */
   'login.title': { en: 'Welcome back', ar: 'أهلاً برجوعك' },
   'login.sub': { en: 'Sign in to your EarnHub account.', ar: 'ادخل على حسابك فى EarnHub.' },
+  'auth.google': { en: 'Continue with Google', ar: 'تابع بجوجل' },
+  'auth.or': { en: 'or', ar: 'أو' },
+  'auth.googleLinkNeedsPassword': {
+    en: 'This email already has a password. Sign in with your password first.',
+    ar: 'الإيميل ده عنده باسورد بالفعل. سجّل دخول بالباسورد الأول.',
+  },
+  'auth.googleFailed': {
+    en: 'Google sign-in did not complete. Try again.',
+    ar: 'تسجيل الدخول بجوجل مكملش. جرّب تانى.',
+  },
   'login.submit': { en: 'Sign in', ar: 'دخول' },
   'login.newHere': { en: 'New here?', ar: 'أول مرة معانا؟' },
   'login.createLink': { en: 'Create an account', ar: 'اعمل حساب' },
@@ -3063,6 +3073,7 @@ const state = {
   snapshot: null,
   unread: 0,
   view: 'home',
+  googleEnabled: false,
 };
 
 const el = (id) => document.getElementById(id);
@@ -3644,6 +3655,16 @@ function renderLanding() {
     </footer>`;
 }
 
+// The Google button is rendered only when the deployment has both the client id
+// and the secret: a deployment without them shows the same screen as before.
+function googleBlock() {
+  if (ADMIN_ONLY || !state.googleEnabled) return '';
+  return `
+    <a class="btn btn-ghost btn-block btn-lg mt" href="/api/auth/google/start" data-action="google-start">
+      ${icon('user')}<span>${t('auth.google')}</span></a>
+    <div class="row" style="gap:10px;align-items:center;margin:14px 0"><hr class="grow" /><span class="tiny muted">${t('auth.or')}</span><hr class="grow" /></div>`;
+}
+
 function authCard(title, subtitle, fieldsHtml, submitLabel, action, footerHtml) {
   return `
     <div class="auth">
@@ -3651,6 +3672,7 @@ function authCard(title, subtitle, fieldsHtml, submitLabel, action, footerHtml) 
         <span class="icon-tile">${icon('nova')}</span>
         <h1 class="auth-title">${title}</h1>
         <p class="small auth-sub">${subtitle}</p>
+        ${googleBlock()}
         <form id="auth-form" data-action="${action}" class="mt" novalidate>
           ${fieldsHtml}
           <button class="btn btn-primary btn-block btn-lg" type="submit">${submitLabel}</button>
@@ -6129,6 +6151,14 @@ window.addEventListener('hashchange', render);
     if (match) { location.hash = `#/${match}`; }
   }
   if (state.mode === 'live') {
+    // Whether this deployment has Google sign-in configured. Asked once per
+    // load; a deployment without it never renders the button.
+    try {
+      const g = await api('/api/auth/google/available');
+      state.googleEnabled = Boolean(g && g.enabled);
+    } catch {
+      state.googleEnabled = false;
+    }
     try {
       const me = await api('/api/auth/me');
       state.user = me.user;
@@ -6136,6 +6166,19 @@ window.addEventListener('hashchange', render);
       state.user = null;
     }
     await refreshConsent();
+    // The callback comes back to the app root with the outcome in the query.
+    const params = new URLSearchParams(location.search);
+    const googleError = params.get('google_error');
+    if (googleError) {
+      const key = googleError === 'GOOGLE_LINK_REQUIRES_PASSWORD' ? 'auth.googleLinkNeedsPassword' : 'auth.googleFailed';
+      toast(t(key), 'err');
+    }
+    if (params.get('google') || googleError) {
+      params.delete('google');
+      params.delete('google_error');
+      const qs = params.toString();
+      history.replaceState(null, '', `${location.pathname}${qs ? `?${qs}` : ''}${location.hash || '#/dashboard'}`);
+    }
   }
   if (!location.hash) {
     location.hash = ADMIN_ONLY ? (state.user ? '#/admin' : '#/login') : (state.user ? '#/dashboard' : '#/');
