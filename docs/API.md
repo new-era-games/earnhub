@@ -48,6 +48,7 @@ Authentication: `Authorization: Bearer <token>` (or the `eh_session` cookie set 
 | GET | `/api/admin/tasks` | every task with status, reward and paid total |
 | POST | `/api/admin/tasks/:id/status` | `{status: active\|paused}`; the change is written to the audit log |
 | POST | `/api/admin/tasks/:id/reward` | `{rewardCents, note?}`; 0 to 100000; applies to new completions only; the old and new amount are written to the audit log |
+| POST | `/api/admin/tasks/:id/description` | `{description, descriptionAr, note?}`; up to 600 characters each, English required; the old and new text in both languages are written to the audit log |
 | GET | `/api/admin/audit-log` | admin action history |
 | GET | `/api/admin/activity` | fraud signals + provider events |
 

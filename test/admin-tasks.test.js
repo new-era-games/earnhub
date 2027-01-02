@@ -171,3 +171,67 @@ describe('admin task reward editing', () => {
     assert.equal(sup.status, 403);
   });
 });
+
+describe('admin task description editing', () => {
+  let ctx; let admin; let readOnly; let task;
+
+  before(async () => {
+    ctx = await makeApp({ REWARD_MATURITY_DAYS: '0' });
+    admin = await ctx.makeAdmin();
+    await ctx.db.run("UPDATE users SET admin_role = 'super_admin' WHERE id = ?", [admin.user.id]);
+    const reg = await ctx.register('ro-desc@test.local');
+    await ctx.db.run("UPDATE users SET role = 'admin', admin_role = 'read_only' WHERE id = ?", [reg.body.user.id]);
+    const login = await ctx.request('/api/auth/login', {
+      method: 'POST', body: { email: 'ro-desc@test.local', password: 'TestPassword123' },
+    });
+    readOnly = login.body.token;
+    await insertTask(ctx.db, {
+      id: newId('tsk'), slug: 'desc-fixture-task', title: 'Description fixture',
+      description: 'Old English copy.', category: 'offer', rewardCents: 5, verification: 'provider',
+      provider: 'ads', sortOrder: 92,
+    });
+    task = (await ctx.request('/api/admin/tasks', { token: admin.token })).body.tasks
+      .find((t) => t.slug === 'desc-fixture-task');
+  });
+
+  it('sets both languages and audits the old and new text', async () => {
+    const res = await ctx.request(`/api/admin/tasks/${task.id}/description`, {
+      method: 'POST', token: admin.token,
+      body: { description: 'New English copy.', descriptionAr: 'نص عربى جديد.' },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.task.description, 'New English copy.');
+    assert.equal(res.body.task.descriptionAr, 'نص عربى جديد.');
+    const audit = await ctx.db.get(
+      "SELECT details FROM admin_audit_log WHERE action = 'task.description_changed' ORDER BY created_at DESC LIMIT 1",
+    );
+    assert.ok(audit, 'the change is in the audit log');
+    const details = typeof audit.details === 'string' ? JSON.parse(audit.details) : audit.details;
+    assert.equal(details.from.en, 'Old English copy.');
+    assert.equal(details.to.en, 'New English copy.');
+    assert.equal(details.to.ar, 'نص عربى جديد.');
+  });
+
+  it('serves the Arabic copy to users next to the English one', async () => {
+    const user = await ctx.register('desc-reader@test.local', { country: 'Egypt' });
+    const list = await ctx.request('/api/tasks', { token: user.body.token });
+    const row = list.body.tasks.find((t) => t.slug === 'desc-fixture-task');
+    assert.equal(row.description, 'New English copy.');
+    assert.equal(row.descriptionAr, 'نص عربى جديد.');
+  });
+
+  it('refuses an empty English description and a role without settings.write', async () => {
+    const empty = await ctx.request(`/api/admin/tasks/${task.id}/description`, {
+      method: 'POST', token: admin.token, body: { description: '  ', descriptionAr: 'x' },
+    });
+    assert.equal(empty.status, 400);
+    const ro = await ctx.request(`/api/admin/tasks/${task.id}/description`, {
+      method: 'POST', token: readOnly, body: { description: 'Nope.', descriptionAr: '' },
+    });
+    assert.equal(ro.status, 403);
+    const missing = await ctx.request('/api/admin/tasks/tsk_nope/description', {
+      method: 'POST', token: admin.token, body: { description: 'Nope.' },
+    });
+    assert.equal(missing.status, 404);
+  });
+});

@@ -832,7 +832,11 @@ function taskTitle(task) {
 
 function taskDescription(task) {
   const key = `task.${task.slug}.body`;
-  return DICT[key] ? t(key) : task.description;
+  if (DICT[key]) return t(key);
+  // The server carries both languages; a task with no Arabic copy keeps the
+  // English sentence rather than showing nothing.
+  if (LANG === 'ar' && task.descriptionAr) return task.descriptionAr;
+  return task.description;
 }
 
 function categoryLabel(category) {
@@ -1821,7 +1825,11 @@ async function adminTasks(draw) {
               })}</div>
             </div>
             <div class="nowrap">
-              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-reward"
+              ${canWrite ? `<button class="btn btn-sm" data-action="admin-task-description"
+                data-id="${esc(task.id)}" data-title="${esc(task.title)}"
+                data-description="${esc(task.description || '')}" data-description-ar="${esc(task.descriptionAr || '')}">
+                ${t('admin.tasks.descriptionEdit')}</button>
+              <button class="btn btn-sm" data-action="admin-task-reward"
                 data-id="${esc(task.id)}" data-reward="${task.rewardCents}" data-title="${esc(task.title)}">
                 ${t('admin.tasks.rewardEdit')}</button>
               <button class="btn btn-sm" data-action="admin-task-status"
@@ -2564,6 +2572,34 @@ async function handleAction(action, node, form, submitter = null) {
       return;
     }
     if (action === 'retry') { render(); return; }
+    if (action === 'admin-task-description') {
+      const currentEn = node.dataset.description || '';
+      const currentAr = node.dataset.descriptionAr || '';
+      const nextEn = await askText({
+        title: t('admin.tasks.descTitle', { title: node.dataset.title }),
+        hint: t('admin.tasks.descHintEn'),
+        label: t('admin.tasks.descLabelEn'),
+        required: true,
+        value: currentEn,
+      });
+      if (nextEn === null) return;
+      const nextAr = await askText({
+        title: t('admin.tasks.descTitle', { title: node.dataset.title }),
+        hint: t('admin.tasks.descHintAr'),
+        label: t('admin.tasks.descLabelAr'),
+        required: false,
+        value: currentAr,
+      });
+      if (nextAr === null) return;
+      if (nextEn.trim() === currentEn.trim() && nextAr.trim() === currentAr.trim()) return;
+      if (!window.confirm(t('admin.tasks.descConfirm', { title: node.dataset.title }))) return;
+      await api(`/api/admin/tasks/${encodeURIComponent(node.dataset.id)}/description`, {
+        method: 'POST', body: { description: nextEn.trim(), descriptionAr: nextAr.trim() },
+      });
+      toast(t('admin.tasks.descSaved'));
+      render();
+      return;
+    }
     if (action === 'admin-task-reward') {
       const current = Number(node.dataset.reward);
       const answer = await askText({
