@@ -165,6 +165,16 @@ export const DICT = {
   /* ------------------------------- auth ------------------------------- */
   'login.title': { en: 'Welcome back', ar: 'أهلاً برجوعك' },
   'login.sub': { en: 'Sign in to your EarnHub account.', ar: 'ادخل على حسابك فى EarnHub.' },
+  'auth.google': { en: 'Continue with Google', ar: 'تابع بجوجل' },
+  'auth.or': { en: 'or', ar: 'أو' },
+  'auth.googleLinkNeedsPassword': {
+    en: 'This email already has a password. Sign in with your password first.',
+    ar: 'الإيميل ده عنده باسورد بالفعل. سجّل دخول بالباسورد الأول.',
+  },
+  'auth.googleFailed': {
+    en: 'Google sign-in did not complete. Try again.',
+    ar: 'تسجيل الدخول بجوجل مكملش. جرّب تانى.',
+  },
   'login.submit': { en: 'Sign in', ar: 'دخول' },
   'login.newHere': { en: 'New here?', ar: 'أول مرة معانا؟' },
   'login.createLink': { en: 'Create an account', ar: 'اعمل حساب' },

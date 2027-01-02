@@ -1,11 +1,15 @@
 import { errors } from '../../core/errors.js';
 import { json, readJson, clientIp } from '../responses.js';
-import { serializeCookie } from '../cookies.js';
+import { serializeCookie, parseCookies } from '../cookies.js';
 import { registerUser, loginUser, logout, publicUser, EMAIL_RE } from '../../services/auth.js';
 import { getUserByEmail, insertUser, countUsersWithRole, nowIso, insertAudit, revokeAllSessions } from '../../db/repo.js';
 import { hashPassword, passwordProblems } from '../../core/password.js';
 import { newId, newToken, randomReferralCode, sha256, safeEqualHex } from '../../core/ids.js';
 import { flagActivity } from '../../services/fraud.js';
+import {
+  googleConfigured, googleAuthUrl, exchangeCode, verifyIdToken, signInWithGoogle,
+  googleStateCookie,
+} from '../../services/google-auth.js';
 
 function sessionCookie(config, token, expiresAt) {
   return serializeCookie(config.cookieName, token, {
@@ -71,6 +75,69 @@ export function registerAuthRoutes(router, ctx) {
   // never itself the mutation it protects; the session cookie is the only thing
   // that authorises it. The app calls this when a write comes back CSRF_REQUIRED
   // and retries once, which recovers a browser that lost the token cookie.
+
+  // Sign in with Google. Two steps: /start sends the browser to Google with a
+  // state value bound to a short-lived cookie, and /callback verifies what comes
+  // back before any account is touched. The button only renders when the client
+  // id and secret are both configured, so a deployment without them behaves
+  // exactly as it did before.
+  router.get('/api/auth/google/available', async () => json({ enabled: googleConfigured(ctx.config) }));
+
+  router.get('/api/auth/google/start', async (request) => {
+    if (!googleConfigured(ctx.config)) {
+      throw errors.unavailable('GOOGLE_DISABLED', 'Google sign-in is not configured on this deployment');
+    }
+    const state = newToken();
+    const redirectUri = ctx.config.google.redirectUri || `${new URL(request.url).origin}/api/auth/google/callback`;
+    const response = new Response(null, { status: 302 });
+    response.headers.set('location', googleAuthUrl(ctx.config, { state, redirectUri }));
+    response.headers.append('set-cookie', serializeCookie(googleStateCookie, state, {
+      httpOnly: true, secure: ctx.config.cookieSecure, sameSite: 'Lax', maxAge: 600, path: '/',
+    }));
+    return response;
+  });
+
+  router.get('/api/auth/google/callback', async (request) => {
+    if (!googleConfigured(ctx.config)) {
+      throw errors.unavailable('GOOGLE_DISABLED', 'Google sign-in is not configured on this deployment');
+    }
+    const url = new URL(request.url);
+    const code = url.searchParams.get('code') || '';
+    const state = url.searchParams.get('state') || '';
+    const cookies = parseCookies(request.headers.get('cookie') || '');
+    const expected = cookies[googleStateCookie] || '';
+    // The state is compared in constant time against the cookie this browser
+    // was given: a callback that did not start here is refused.
+    if (!code || !state || !expected || !safeEqualHex(sha256(state), sha256(expected))) {
+      throw errors.unauthorized('This Google sign-in did not start from this browser');
+    }
+    const appOrigin = ctx.config.allowedOrigins[0] || url.origin;
+    const redirectUri = ctx.config.google.redirectUri || `${url.origin}/api/auth/google/callback`;
+    let result;
+    try {
+      const idToken = await exchangeCode(ctx.config, { code, redirectUri });
+      const identity = await verifyIdToken(idToken, { clientId: ctx.config.google.clientId });
+      result = await signInWithGoogle(ctx, identity, {
+        ip: clientIp(request), userAgent: request.headers.get('user-agent'),
+      });
+    } catch (err) {
+      // A browser navigation cannot read a JSON error body, so a refusal comes
+      // back to the sign-in screen with the reason in the query string.
+      const code2 = err?.body?.code || err?.code || 'GOOGLE_FAILED';
+      const back = new Response(null, { status: 302 });
+      back.headers.set('location', `${appOrigin}/?google_error=${encodeURIComponent(code2)}#/login`);
+      back.headers.append('set-cookie', serializeCookie(googleStateCookie, '', { maxAge: 0, path: '/' }));
+      return back;
+    }
+    const csrf = newToken();
+    const response = new Response(null, { status: 302 });
+    response.headers.set('location', `${appOrigin}/?google=ok#/${result.created ? 'dashboard' : 'dashboard'}`);
+    response.headers.append('set-cookie', sessionCookie(ctx.config, result.token, result.expiresAt));
+    response.headers.append('set-cookie', csrfCookie(ctx.config, csrf, result.expiresAt));
+    response.headers.append('set-cookie', serializeCookie(googleStateCookie, '', { maxAge: 0, path: '/' }));
+    return response;
+  });
+
   router.get('/api/auth/csrf', async (request, { auth }) => {
     if (!auth) throw errors.unauthorized();
     const csrf = newToken();
