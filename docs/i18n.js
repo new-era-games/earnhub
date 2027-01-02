@@ -102,8 +102,8 @@ export const DICT = {
   'landing.h1b': { en: 'Every Nova ', ar: 'كل نوفا ' },
   'landing.h1span': { en: 'ledger-verified.', ar: 'متسجل فى سجل المعاملات' },
   'landing.lede': {
-    en: 'EarnHub pays for rewarded ads, paid surveys, micro-tasks, sponsored offers and referrals. Every balance is computed on the server from an append-only transaction ledger — never from what the browser claims.',
-    ar: 'EarnHub بيدفع مقابل إعلانات مكافأة، استبيانات مدفوعة، مهام صغيرة، عروض مموّلة، ودعوات. كل رصيد بيتحسب على السيرفر من سجل معاملات مش بيتمسح ولا يتعدّل — مش من كلام المتصفح.',
+    en: 'EarnHub pays for offers, surveys, small tasks and referrals. Every balance is computed on the server from an append-only transaction ledger — never from what the browser claims.',
+    ar: 'EarnHub بيدفع مقابل عروض واستبيانات ومهام صغيرة ودعوات. كل رصيد بيتحسب على السيرفر من سجل معاملات مش بيتمسح ولا يتعدّل — مش من كلام المتصفح.',
   },
   'landing.cta.dashboard': { en: 'Open dashboard', ar: 'افتح لوحة الحساب' },
   'landing.cta.register': { en: 'Create free account', ar: 'اعمل حساب مجانى' },
@@ -116,8 +116,8 @@ export const DICT = {
   },
   'landing.f2.title': { en: 'Real earning paths', ar: 'طرق كسب حقيقية' },
   'landing.f2.body': {
-    en: 'Rewarded ads, surveys and offers are wired as provider integrations with signed callbacks — enabled only once a provider is connected.',
-    ar: 'الإعلانات والاستبيانات والعروض متوصّلة كتكاملات مزوّدين بـcallbacks موقّعة — ومبتتفعّلش غير لما المزوّد يتوصل فعلاً.',
+    en: 'The partner offer wall is wired as a provider integration with signed callbacks — enabled only once the provider is connected.',
+    ar: 'حائط عروض الشريك متوصّل كتكامل مزوّد بـcallbacks موقّعة — ومبيتفعّلش غير لما المزوّد يتوصل فعلاً.',
   },
   'landing.f3.title': { en: 'Referrals that pay out once', ar: 'دعوات بتدفع مرة واحدة' },
   'landing.f3.body': {
@@ -135,15 +135,15 @@ export const DICT = {
     en: 'append-only entries, database-level overdraft protection',
     ar: 'قيود بتتضاف بس ومبتتعدلش، وحماية من الرصيد السالب على مستوى الداتابيز',
   },
-  'landing.row.providers.title': { en: 'Rewarded ads · surveys · offers', ar: 'إعلانات مكافأة · استبيانات · عروض' },
+  'landing.row.providers.title': { en: 'Offers · surveys · games', ar: 'عروض · استبيانات · ألعاب' },
   'landing.row.providers.body': {
-    en: 'Earn from offers, surveys and rewarded ads. Every reward is recorded in your ledger the moment it is confirmed.',
-    ar: 'اكسب من العروض والاستبيانات والإعلانات. كل مكافأة بتتسجل في سجلك أول ما تتأكد.',
+    en: 'Earn from offers, surveys and games on the partner wall. Every reward is recorded in your ledger the moment it is confirmed.',
+    ar: 'اكسب من العروض والاستبيانات والألعاب على حائط الشريك. كل مكافأة بتتسجل في سجلك أول ما تتأكد.',
   },
   'landing.row.withdrawals.title': { en: 'Withdrawals', ar: 'السحب' },
   'landing.row.withdrawals.body': {
-    en: 'no payout provider connected — the endpoint refuses and moves no money',
-    ar: 'مفيش مزوّد تحويل متوصل — الـendpoint بيرفض ومفيش فلوس بتتحرك',
+    en: 'closed today — the endpoint refuses and moves no money',
+    ar: 'مقفول النهاردة — الـendpoint بيرفض ومفيش فلوس بتتحرك',
   },
   'landing.noFake': {
     en: 'No fake earnings and no simulated payment confirmations exist in this build.',

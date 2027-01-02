@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeApp, fundReserve, noPlatformFee } from './helpers.js';
 import { getBalance } from '../src/services/ledger.js';
+import { insertTask } from '../src/db/repo.js';
+import { newId } from '../src/core/ids.js';
 
 /**
  * Three sentences the drafted policies make, checked against what the platform
@@ -39,6 +41,11 @@ test('"a rejection returns the amount in full"', async () => {
 test('"no data is sent to any provider" while none is active', async () => {
   const ctx = await makeApp();
   const user = await ctx.register('claim-prov@test.local', { country: 'Egypt' });
+  await insertTask(ctx.db, {
+    id: newId('tsk'), slug: 'test-provider-task', title: 'Provider task fixture',
+    description: 'Fixture', category: 'offer', rewardCents: 5, verification: 'provider',
+    provider: 'ads', sortOrder: 90,
+  });
   const tasks = await ctx.request('/api/tasks', { token: user.body.token });
   assert.equal(tasks.status, 200);
   // The catalogue lists provider-shaped tasks so the page is not empty, and says

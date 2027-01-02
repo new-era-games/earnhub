@@ -1,6 +1,8 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp, fundReserve, noPlatformFee } from './helpers.js';
+import { insertTask } from '../src/db/repo.js';
+import { newId } from '../src/core/ids.js';
 
 // The whole journey a new person takes, in one place, through the real HTTP
 // surface: sign up, verify, earn, wallet, invite, support, notifications,
@@ -13,6 +15,14 @@ describe('a new person, from sign-up to a closed withdrawal', () => {
     ctx = await makeApp({ REWARD_MATURITY_DAYS: '0', WITHDRAWALS_ENABLED: 'false' });
     await noPlatformFee(ctx.db);
     await fundReserve(ctx.db, 100000);
+    // The seed carries onboarding tasks only; the wall is the earning source.
+    // A provider-shaped task is created here so the "not claimable" path is
+    // still exercised.
+    await insertTask(ctx.db, {
+      id: newId('tsk'), slug: 'test-provider-task', title: 'Provider task fixture',
+      description: 'Fixture', category: 'offer', rewardCents: 5, verification: 'provider',
+      provider: 'ads', sortOrder: 90,
+    });
   });
 
   it('signs up, and is told plainly that email verification needs a provider', async () => {
@@ -29,7 +39,7 @@ describe('a new person, from sign-up to a closed withdrawal', () => {
   it('sees the tasks, with the provider ones marked as not claimable', async () => {
     const res = await ctx.request('/api/tasks', { token });
     assert.equal(res.status, 200);
-    const ad = res.body.tasks.find((t) => t.slug === 'watch-rewarded-ad');
+    const ad = res.body.tasks.find((t) => t.slug === 'test-provider-task');
     assert.equal(ad.claimable, false);
     assert.equal(ad.verification, 'provider');
     const own = res.body.tasks.find((t) => t.slug === 'profile-country');
@@ -37,7 +47,7 @@ describe('a new person, from sign-up to a closed withdrawal', () => {
   });
 
   it('is refused when claiming a provider task, with the reason', async () => {
-    const res = await ctx.request('/api/tasks/watch-rewarded-ad/claim', {
+    const res = await ctx.request('/api/tasks/test-provider-task/claim', {
       method: 'POST', token, headers: { 'idempotency-key': 'journey-ad-0001' },
     });
     assert.equal(res.status, 409);

@@ -6,8 +6,8 @@ export const FAQ = [
     id: 'how-earning-works',
     q: { en: 'How does earning work?', ar: 'إزاى الكسب بيشتغل؟' },
     a: {
-      en: 'Tasks you complete are checked on the server. A reward is written to your ledger once, and only after the check passes. Provider rewards (ads, surveys, offers) are only credited when the provider itself sends a signed callback.',
-      ar: 'المهام اللى بتخلصها بتتحقق على السيرفر. المكافأة بتتكتب فى سجل المعاملات مرة واحدة، وبعد ما التحقق ينجح. مكافآت المزوّدين (إعلانات، استبيانات، عروض) مبتتضافش غير لما المزوّد نفسه يبعت callback موقّع.',
+      en: 'Tasks you complete are checked on the server. A reward is written to your ledger once, and only after the check passes. Provider rewards (offers and surveys) are only credited when the provider itself sends a signed callback.',
+      ar: 'المهام اللى بتخلصها بتتحقق على السيرفر. المكافأة بتتكتب فى سجل المعاملات مرة واحدة، وبعد ما التحقق ينجح. مكافآت المزوّدين (عروض واستبيانات) مبتتضافش غير لما المزوّد نفسه يبعت callback موقّع.',
     },
   },
   {
@@ -30,8 +30,8 @@ export const FAQ = [
     id: 'withdrawals',
     q: { en: 'When can I withdraw?', ar: 'أقدر أسحب إمتى؟' },
     a: {
-      en: 'Withdrawals open when a payout provider is connected and the owner has verified liquidity. Until then the endpoint refuses the request and no money moves. The minimum and any fee are shown on the wallet page before you request.',
-      ar: 'السحب بيفتح لما مزوّد تحويل يتوصل ويتأكد إن فيه سيولة. لحد ساعتها الـendpoint بيرفض الطلب ومفيش فلوس بتتحرك. الحد الأدنى وأى رسوم بيظهروا فى صفحة المحفظة قبل ما تطلب.',
+      en: 'Withdrawals are not open today. Until they open, the endpoint refuses every request and no money moves. When they open, every request is reviewed by a person and the transfer is sent by hand, and the minimum and the fee are shown on the wallet page before you request.',
+      ar: 'السحب مش مفتوح النهاردة. ولحد ما يفتح، الـendpoint بيرفض كل طلب ومفيش فلوس بتتحرك. ولما يفتح، كل طلب بيتراجع من شخص والتحويل بيتبعت بالإيد، والحد الأدنى والرسوم بيظهروا فى صفحة المحفظة قبل ما تطلب.',
     },
   },
   {

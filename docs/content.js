@@ -17,7 +17,7 @@
  * the site has one source of truth per subject.
  */
 
-export const CONTENT_UPDATED = '2026-12-31';
+export const CONTENT_UPDATED = '2027-01-02';
 
 export const CONTENT_PAGES = [
   /* --------------------------------- about -------------------------------- */
@@ -33,7 +33,7 @@ export const CONTENT_PAGES = [
           h: 'What EarnHub is',
           p: [
             'EarnHub is a rewards platform. You complete a task or an offer in the browser, the server checks it, and a reward is written to your account once.',
-            'The earning paths are rewarded ads, paid surveys, micro-tasks, sponsored offers and referrals. A provider path is credited only when the provider itself sends a signed callback. A platform task is credited only when the server verifies the completion.',
+            'The earning paths are offers, surveys, small tasks and referrals. A provider path is credited only when the provider itself sends a signed callback. A platform task is credited only when the server verifies the completion.',
           ],
         },
         {
@@ -78,7 +78,7 @@ export const CONTENT_PAGES = [
           h: 'EarnHub إيه',
           p: [
             'EarnHub منصة مكافآت. بتخلّص مهمة أو عرض من المتصفح، والسيرفر بيتحقق منه، والمكافأة بتتكتب فى حسابك مرة واحدة.',
-            'طرق الكسب هى إعلانات المكافأة، والاستبيانات المدفوعة، والمهام الصغيرة، والعروض المموّلة، والدعوات. مسار المزوّد بيتضاف بس لما المزوّد نفسه يبعت callback موقّع، والمهمة الداخلية بتتضاف بس لما السيرفر يتأكد من الإنجاز.',
+            'طرق الكسب هى العروض، والاستبيانات، والمهام الصغيرة، والدعوات. مسار المزوّد بيتضاف بس لما المزوّد نفسه يبعت callback موقّع، والمهمة الداخلية بتتضاف بس لما السيرفر يتأكد من الإنجاز.',
           ],
         },
         {
@@ -154,7 +154,7 @@ export const CONTENT_PAGES = [
           ],
         },
         {
-          h: '5. Provider offers, surveys and ads',
+          h: '5. Provider offers and surveys',
           p: [
             'A provider reward is credited only when the provider sends a signed callback to EarnHub. If a provider reports a conversion before confirming it, the amount is shown as pending: visible, but not spendable and not withdrawable.',
             'If the provider reverses a conversion later, the reversal is recorded as its own entry with the provider reference and appears in your statement. You can dispute it through support.',
@@ -213,7 +213,7 @@ export const CONTENT_PAGES = [
           ],
         },
         {
-          h: '٥. عروض واستبيانات وإعلانات المزوّدين',
+          h: '٥. عروض واستبيانات المزوّدين',
           p: [
             'مكافأة المزوّد بتتضاف بس لما المزوّد يبعت callback موقّع لـEarnHub. لو المزوّد أبلغ عن تحويل قبل ما يأكده، المبلغ بيظهر «معلّق»: بتشوفه، بس مش قابل للصرف ولا للسحب.',
             'ولو المزوّد رجع التحويل بعدين، الإرجاع بيتسجل كقيد مستقل بمرجع المزوّد وبيبان فى كشف حسابك، وتقدر تعترض عليه عن طريق الدعم.',
